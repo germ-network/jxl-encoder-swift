@@ -73,7 +73,8 @@ libjxl-tiny counterpart:
   decision; platform shims use it to gate recompression.
 - `JPEGRecompression.swift` — `JXLSignature`, the two signatures ISO/IEC
   18181-2 defines, and `Encoder.recompressJPEG`, a convenience entry point
-  that composes the ported `JPEGParser` → `JPEGTranscode` → `encodeJPEG` path.
+  that composes the ported `JPEGParser` → `JPEGTranscode` → `encodeJPEG` path and
+  wraps it in the JPEG container (`JXLContainer.swift`).
 - `ReciprocalEstimate.swift` — reproduces Arm's `FPRecipEstimate` as specified in
   the Arm Architecture Reference Manual, to match what the reference gets from
   the hardware instruction. Its header cites libjxl-tiny to explain why the file

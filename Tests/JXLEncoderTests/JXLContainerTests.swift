@@ -285,19 +285,47 @@ struct JPEGCodestreamSplitTests {
 			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil),
 			arguments: acceptance)
 		func reconstructsByteForByte(name: String) throws {
-			Issue.record("pending")
+			let binary = try #require(
+				ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
+			let source = try JPEGParserTests.fixture(name)
+			let container = try #require(Encoder.recompressJPEG(source))
+			#expect(try Self.reconstruct(container, binary: binary) == source)
 		}
 
 		@Test("the acceptance list is exactly the bundled fixtures recompression accepts")
 		func acceptanceIsComplete() throws {
-			Issue.record("pending")
+			let root = try #require(Bundle.module.resourceURL)
+				.appendingPathComponent("Fixtures")
+			let enumerator = try #require(
+				FileManager.default.enumerator(
+					at: root, includingPropertiesForKeys: nil))
+			var accepted: Set<String> = []
+			var bundled = 0
+			for case let url as URL in enumerator where url.pathExtension == "jpg" {
+				bundled += 1
+				let name = String(
+					url.path.dropFirst(root.path.count + 1).dropLast(
+						".jpg".count))
+				let source = [UInt8](try Data(contentsOf: url))
+				if Encoder.recompressJPEG(source) != nil { accepted.insert(name) }
+			}
+			#expect(bundled > Self.acceptance.count)
+			#expect(accepted == Set(Self.acceptance))
 		}
 
 		@Test(
 			"djxl rebuilds spliced Exif with XMP, and a bare XMP tag, byte for byte",
 			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil))
 		func reconstructsSplicedMetadata() throws {
-			Issue.record("pending")
+			let binary = try #require(
+				ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
+			for payloads in [
+				JXLContainerTests.bothMetadata, [JXLContainerTests.xmpTag],
+			] {
+				let source = try JXLContainerTests.jpeg(withAPP1: payloads)
+				let container = try #require(Encoder.recompressJPEG(source))
+				#expect(try Self.reconstruct(container, binary: binary) == source)
+			}
 		}
 	}
 #endif
