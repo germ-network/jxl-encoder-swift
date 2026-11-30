@@ -968,37 +968,22 @@ struct EntropyReferenceTests {
 				heightInBlocks: height, coefficients: coefficients,
 				rawDC: Array(repeating: qdc.map(Float.init), count: 3),
 				quantField: qf)
+			let contextMap = try integers("input.ac_tokens.context_map").map(UInt8.init)
+			let contextCount = Int(try integers("input.ac_tokens.context_count")[0])
 			let actual = SwiftEntropySemanticEncoding.acTokens(
 				group: group, order: Array(repeating: order, count: 3),
-				blockContextMap: .tinyEquivalent)
+				blockContextMap: JPEGBlockContextMap.Result(
+					thresholds: [], contextMap: contextMap,
+					numContexts: contextCount))
 			let differences = actual.differences(from: fixture.expected)
-			if name == "ac_tokens_tiny_map" {
-				#expect(differences.isEmpty, "\(name): \(differences)")
-			} else {
-				let knownDifferences: Set<String> = [
-					"entropy.ac_tokens.context_count",
-					"entropy.ac_tokens.contexts",
-				]
-				#expect(Set(differences.map(\.field)) == knownDifferences)
-				withKnownIssue(
-					Comment(
-						rawValue:
-							"GER-3387: Swift's compact AC map differs from upstream's default categories"
-					)
-				) {
-					#expect(
-						differences.isEmpty,
-						"\(name): \(differences)")
-				}
+			#expect(differences.isEmpty, "\(name): \(differences)")
+			if name == "ac_tokens_default_map" {
 				#expect(
-					actual.differences(
-						from: fixture.expected,
-						excludingFields: knownDifferences
-					).isEmpty)
-				let contextMap = try integers("input.ac_tokens.context_map")
+					JPEGBlockContextMap.Result.pixelDefault.contextMap
+						== contextMap)
 				#expect(
-					contextMap[0] == 0 && contextMap[13] == 7
-						&& contextMap[26] == 7)
+					JPEGBlockContextMap.Result.pixelDefault.numContexts
+						== contextCount)
 			}
 		}
 	}
