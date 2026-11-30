@@ -20,16 +20,19 @@ public enum JXLSignature {
 }
 
 extension Encoder {
-	/// Re-codes a JPEG from its own quantized coefficients, or returns nil if
-	/// this one cannot take that path.
+	/// Re-codes a JPEG from its own quantized coefficients into libjxl's JPEG
+	/// container, whose `jbrd` box lets a decoder rebuild the original file byte
+	/// for byte, or returns nil if this one cannot take that path.
 	///
-	/// A non-JPEG, unsupported layout, or ICC profile outside the admitted
-	/// family, or one whose coded form libjxl's reader would reject, returns
-	/// nil so the caller can decode and re-encode the pixels instead. RGB and
-	/// YCbCr inputs use the coefficient path when all RGB components are 1×1;
-	/// an admitted profile is carried into the output. The output declares no
-	/// orientation, so a caller that must keep a rotated source upright checks
-	/// `JPEGParser.exifOrientation` first.
+	/// A non-JPEG, unsupported layout, ICC profile outside the admitted family
+	/// or one whose coded form libjxl's reader would reject, or a JPEG that
+	/// `jbrd` cannot express (including irregular ICC chunking), returns nil so
+	/// the caller can decode and re-encode the pixels instead. RGB and YCbCr
+	/// inputs use the coefficient path when all RGB components are 1×1; an
+	/// admitted profile is carried into the codestream. The codestream declares
+	/// no orientation although the Exif box carries the tag, so a caller that
+	/// must keep a rotated source upright checks `JPEGParser.exifOrientation`
+	/// first.
 	public static func recompressJPEG(
 		_ data: [UInt8],
 		maxCoefficientBytes: Int = JPEGParser.defaultMaxCoefficientBytes
@@ -38,7 +41,14 @@ extension Encoder {
 		do {
 			let image = try JPEGParser.parse(
 				data, maxCoefficientBytes: maxCoefficientBytes)
-			return try encodeJPEG(try JPEGTranscode(image))
+			let transcode = try JPEGTranscode(image)
+			let (bytes, headerByteCount) = try encodeJPEGCodestream(transcode)
+			return JXLContainer.jpegReconstruction(
+				header: bytes[..<headerByteCount], frame: bytes[headerByteCount...],
+				reconstruction: try JPEGReconstruction(transcode),
+				requiresLevel10: JXLContainer.requiresLevel10(
+					width: transcode.width, height: transcode.height,
+					iccByteCount: transcode.iccProfile?.bytes.count ?? 0))
 		} catch {
 			return nil
 		}

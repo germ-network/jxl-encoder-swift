@@ -144,6 +144,12 @@ struct PortableJPEGRecompressionTests {
 			+ Array(source[2...])
 	}
 
+	/// The codestream the container's `jxlp` boxes carry.
+	static func codestream(_ container: [UInt8]) -> [UInt8]? {
+		JXLContainerTests.boxes(container)
+			.map(JXLContainerTests.codestream)
+	}
+
 	@Test("orientation reads in both byte orders", arguments: [false, true])
 	func readsOrientation(littleEndian: Bool) throws {
 		for orientation in 1...8 {
@@ -172,21 +178,45 @@ struct PortableJPEGRecompressionTests {
 
 	@Test("an upright JPEG recompresses; no EXIF counts as upright")
 	func uprightRecompresses() throws {
-		Issue.record("pending")
+		let upright = try #require(Encoder.recompressJPEG(try Self.jpeg(orientation: 1)))
+		let plain = try #require(Encoder.recompressJPEG(try Self.jpeg(orientation: nil)))
+		#expect(upright.starts(with: JXLSignature.container))
+		#expect(Self.codestream(upright) == Self.codestream(plain))
 	}
 
 	/// Orientation is the caller's to gate: the coefficients cross over as they
 	/// are, and the codestream declares none. The EXIF itself still travels.
 	@Test("orientation does not change the recompressed codestream", arguments: 2...8)
 	func orientationIgnored(orientation: Int) throws {
-		Issue.record("pending")
+		let rotated = try #require(
+			Encoder.recompressJPEG(try Self.jpeg(orientation: orientation)))
+		let plain = try #require(Encoder.recompressJPEG(try Self.jpeg(orientation: nil)))
+		#expect(Self.codestream(rotated) == Self.codestream(plain))
+		let boxes = try #require(JXLContainerTests.boxes(rotated))
+		#expect(boxes.contains { $0.type == "brob" })
 	}
 
 	@Test(
 		"recompression wraps the codestream and its jbrd in the container",
 		arguments: ["small_444", "hopper_420_restart", "jbrd_xmp", "display_p3_profile"])
 	func recompressesIntoContainer(name: String) throws {
-		Issue.record("pending")
+		let source = try JPEGParserTests.fixture(name)
+		let transcode = try JPEGTranscode(JPEGParser.parse(source))
+		let container = try #require(Encoder.recompressJPEG(source))
+		#expect(container.starts(with: JXLSignature.container))
+		let boxes = try #require(
+			JXLContainerTests.boxes(container))
+		#expect(JXLContainerTests.codestream(boxes) == (try Encoder.encodeJPEG(transcode)))
+		#expect(
+			boxes.first { $0.type == "jbrd" }?.contents
+				== (try JPEGReconstruction(transcode)).jbrd)
+		let types = boxes.map(\.type)
+		#expect(types.first == "JXL ")
+		#expect(Array(types.prefix(4)) == ["JXL ", "ftyp", "jxlp", "jbrd"])
+		#expect(types.last == "jxlp")
+		#expect(!types.contains("jxll"))
+		let first = try #require(boxes.first { $0.type == "jxlp" })
+		#expect(Array(first.contents.dropFirst(4)) == (try Self.headerBytes(transcode)))
 	}
 
 	@Test("non-JPEG and unsupported JPEG are declined")
