@@ -352,10 +352,29 @@ struct JPEGReconstructionRetentionTests {
 			+ segment(0xDA, [1, 1, selector, 0, 63, 0]) + entropy + [0xFF, 0xD9]
 	}
 
-	@Test(
-		"pad bits accumulate across restarts and scans in coding order",
-		.disabled("pending implementation"))
-	func paddingBitsAccumulateAcrossRestartsAndScans() throws {}
+	@Test("pad bits accumulate across restarts and scans in coding order")
+	func paddingBitsAccumulateAcrossRestartsAndScans() throws {
+		// One pad group at the restart and one at the end of the scan.
+		#expect(
+			try Self.parse("jbrd_zero_pad_zrl").reconstruction.paddingBits
+				== [Bool](repeating: false, count: 8))
+		let sample = try Self.parse("small_444").reconstruction.paddingBits
+		#expect(sample.count < 8)
+		#expect(sample.allSatisfy { $0 })
+
+		// libjpeg-turbo pads with ones: the groups of three scans, each cut by
+		// restarts, are all ones and come in one run.
+		for (name, groups) in [("scan_420_111_restart", 3), ("hopper_420_restart", 1)] {
+			let data = try JPEGParserTests.fixture(name)
+			let restarts = (0xD0...0xD7).reduce(0) {
+				$0 + JPEGParserTests.markerOffsets(UInt8($1), in: data).count
+			}
+			let bits = try Self.parse(name).reconstruction.paddingBits
+			#expect(bits.allSatisfy { $0 }, "\(name)")
+			#expect(bits.count <= 7 * (restarts + groups), "\(name)")
+			#expect(bits.count >= restarts + groups - 1, "\(name)")
+		}
+	}
 }
 
 /// APP typing follows libjxl `DetectIccProfile` and `DetectBlobs`.

@@ -152,6 +152,10 @@ struct JPEGBitReader {
 	}
 
 	mutating func finish() throws -> Int {
+		let padCount = bitCount & 7
+		for shift in (0..<padCount).reversed() {
+			paddingBits.append((buffer >> (bitCount - padCount + shift)) & 1 == 1)
+		}
 		var unusedBytes = bitCount >> 3
 		while unusedBytes > 0 {
 			index -= 1

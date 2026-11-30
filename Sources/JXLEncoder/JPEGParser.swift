@@ -833,6 +833,7 @@ private struct JPEGSegmentParser {
 		}
 
 		index = try reader.finish()
+		reconstruction.paddingBits += reader.paddingBits
 		return extraZeroRuns
 	}
 
