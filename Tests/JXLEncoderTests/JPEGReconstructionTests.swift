@@ -148,6 +148,11 @@ struct JPEGReconstructionRetentionTests {
 		let redefined = try Self.parse("scan_420_111_dqt_redefined").reconstruction
 		#expect(redefined.componentQuantDefinitions == [1, 2, 0])
 
+		// A definition repeated unchanged stays unused, as in libjxl.
+		let repeated = try Self.parse("jbrd_dqt_repeated").reconstruction
+		#expect(repeated.quantDefinitions.count == 3)
+		#expect(repeated.componentQuantDefinitions == [0, 2, 2])
+
 		// A component no scan selects takes the definition active at EOI.
 		var cut = try JPEGParserTests.fixture("scan_420_111_dqt_redefined")
 		let thirdScan = JPEGParserTests.markerOffsets(0xDA, in: cut)[2]
@@ -628,6 +633,10 @@ struct JPEGDataFieldsTests {
 			$0.quantDefinitions = [definition, definition, other]
 			$0.componentQuantDefinitions = [0, 2, 2]
 		}
+		try fields {
+			$0.quantDefinitions = [definition, other, other]
+			$0.componentQuantDefinitions = [0, 1, 1]
+		}
 		#expect(throws: JPEGReconstructionError.unusedQuantDefinition(position: 1)) {
 			try fields {
 				$0.quantDefinitions = [definition, other, other]
@@ -647,10 +656,14 @@ struct JPEGDataFieldsTests {
 		#expect(throws: JPEGReconstructionError.huffmanCodeCount(90)) {
 			try fields { $0.huffmanCodes = [HuffmanCode](repeating: code, count: 90) }
 		}
+		// 255 codes at the longest length, with the sentinel, overflow the count.
 		var heavy = code
-		heavy.counts[3] = 255
+		heavy.counts = [Int](repeating: 0, count: 17)
+		heavy.counts[16] = 255
+		heavy.values = Array(0..<254) + [256]
 		try fields { $0.huffmanCodes = [code, heavy] }
-		heavy.counts[3] = 256
+		heavy.counts[16] = 256
+		heavy.values = Array(0..<255) + [256]
 		#expect(throws: JPEGReconstructionError.huffmanCountOverflow(code: 1)) {
 			try fields { $0.huffmanCodes = [code, heavy] }
 		}
@@ -661,9 +674,11 @@ struct JPEGDataFieldsTests {
 			}
 		}
 		try fields { $0.scans[0].extraZeroRuns = runs(65555) }
-		#expect(throws: JPEGReconstructionError.tooManyExtraZeroRuns(scan: 0, count: 65556))
+		var multiScan = try JPEGParser.parse(JPEGParserTests.fixture("scan_420_111"))
+		multiScan.reconstruction.scans[2].extraZeroRuns = runs(65556)
+		#expect(throws: JPEGReconstructionError.tooManyExtraZeroRuns(scan: 2, count: 65556))
 		{
-			try fields { $0.scans[0].extraZeroRuns = runs(65556) }
+			try JPEGReconstruction.fields(multiScan, types: [.unknown])
 		}
 
 		try fields { $0.interMarkerData = [[UInt8](repeating: 0, count: 65535)] }

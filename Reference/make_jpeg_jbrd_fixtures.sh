@@ -101,6 +101,27 @@ def merge(data, marker, count):
 
 write("jbrd_merged_tables.jpg", merge(merge(source, 0xDB, 2), 0xC4, 2))
 
+# The same DQT table defined twice in a row: libjxl binds the first definition.
+dqt0 = [seg for seg in segs if seg[0] == 0xDB][0]
+write("jbrd_dqt_repeated.jpg", insert(source, dqt0[2], source[dqt0[1]:dqt0[2]]))
+
+# Longer DHT lists and tails reach the wider U32 selectors of num_huff and
+# tail_data_len.
+dhts = [seg for seg in segs if seg[0] == 0xC4]
+block = source[dhts[0][1]:dhts[-1][2]]
+for repeats in (3, 7):
+    write(f"jbrd_dht_x{repeats}.jpg", insert(source, dhts[-1][2], block * (repeats - 1)))
+write("jbrd_tail_300.jpg", source + bytes(range(256)) + bytes(44))
+write("jbrd_tail_70000.jpg", source + bytes(i * 7 % 251 for i in range(70000)))
+
+# One-component images with ids other than 1 take the custom component type.
+gray = open(f"{core}/hopper_gray_odd.jpg", "rb").read()
+gray_segments = segments(gray)
+custom_gray = bytearray(gray)
+custom_gray[[s for s in gray_segments if s[0] == 0xC0][0][1] + 10] = 7
+custom_gray[gray_segments[-1][1] + 5] = 7
+write("jbrd_custom_gray_id.jpg", custom_gray)
+
 # 8x16 grayscale: block 0 codes one AC then two ZRLs before EOB, block 1 one ZRL
 # before EOB, a restart interval of 1 gives two pad groups, and every pad bit is 0.
 def segment(marker, payload):
@@ -124,4 +145,25 @@ tiny = (
     + b"\xFF\xD9"
 )
 write("jbrd_zero_pad_zrl.jpg", tiny)
+
+# Many blocks ending in ZRL, to reach the wider selectors of the extra-zero-run
+# count and block gaps: codes as above, a plain block is DC 00 + EOB 00 and a
+# ZRL block is DC 00 + ZRL 10 + EOB 00.
+def gray_blocks(blocks, zrl_blocks):
+    bits = "".join("001000" if i in zrl_blocks else "0000" for i in range(blocks))
+    bits += "1" * (-len(bits) % 8)
+    entropy = bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+    height = 8 * blocks
+    return (
+        b"\xFF\xD8"
+        + segment(0xDB, bytes([0x00]) + bytes([1] * 64))
+        + segment(0xC0, bytes([8, height >> 8, height & 255, 0, 8, 1, 1, 0x11, 0]))
+        + dht_dc + dht_ac
+        + segment(0xDA, bytes([1, 1, 0x00, 0, 63, 0]))
+        + entropy
+        + b"\xFF\xD9"
+    )
+
+write("jbrd_zrl_gaps.jpg", gray_blocks(100, {0, 4, 25, 76}))
+write("jbrd_zrl_many.jpg", gray_blocks(40, set(range(25))))
 PY

@@ -60,8 +60,9 @@ struct JPEGReconstructionData: Equatable, Sendable {
 	var comData: [[UInt8]] = []
 	var quantDefinitions: [QuantDefinition] = []
 	/// Per frame component, the position in `quantDefinitions` of the
-	/// definition active when the component's scan began (T.81 semantics), or
-	/// at EOI for a component no scan selects.
+	/// definition active when its scan began (T.81 semantics; the first of a
+	/// run of identical redefinitions), or at EOI for a component no scan
+	/// selects.
 	var componentQuantDefinitions: [Int] = []
 	var huffmanCodes: [HuffmanCode] = []
 	var scans: [Scan] = []
@@ -161,6 +162,7 @@ struct JPEGReconstruction: Equatable, Sendable {
 	/// a byte.
 	static func fields(_ image: JPEGImage, types: [AppMarkerType]) throws -> [UInt8] {
 		let data = image.reconstruction
+		precondition(types.count == data.appData.count)
 		var writer = BitWriter()
 		func u32(_ value: Int, _ distributions: [(offset: UInt32, bitCount: Int)]) {
 			writer.writeU32(UInt32(value), distributions)
@@ -256,7 +258,7 @@ struct JPEGReconstruction: Equatable, Sendable {
 		}
 		if data.markerOrder.contains(0xDD) { bits(16, image.restartInterval) }
 		for (position, scan) in data.scans.enumerated() {
-			// The reader never records reset points.
+			// Reset points mark back-to-back EOB runs, which need Ss > 0; sequential scans have none.
 			u32(0, blockCount)
 			guard scan.extraZeroRuns.count <= 65555 else {
 				throw JPEGReconstructionError.tooManyExtraZeroRuns(
