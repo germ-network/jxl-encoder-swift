@@ -376,13 +376,7 @@ public enum Encoder {
 		let acRange = (2 + dim.dcGroupCount)..<(2 + dim.dcGroupCount + dim.groupCount)
 		var dcGlobal = BitWriter()
 
-		let isStreaming: Bool
 		if case .streaming = analysis.plan {
-			isStreaming = true
-		} else {
-			isStreaming = false
-		}
-		if isStreaming {
 			for index in dcData.indices {
 				var section = BitWriter()
 				try DCGroupEncoder.write(
