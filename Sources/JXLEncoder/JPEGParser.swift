@@ -205,6 +205,7 @@ private struct JPEGSegmentParser {
 				throw JPEGParseError.unexpectedEndOfData
 			}
 			reconstruction.markerOrder.append(marker)
+			let segmentStart = index
 			switch marker {
 			case 0xC0, 0xC1:
 				try readFrameHeader(marker: marker)
@@ -239,6 +240,11 @@ private struct JPEGSegmentParser {
 				try readAdobeTransform()
 			default:
 				try skipSegment(marker: marker)
+			}
+			if marker == 0xFE {
+				reconstruction.comData.append([marker] + data[segmentStart..<index])
+			} else if (0xE0...0xEF).contains(marker) {
+				reconstruction.appData.append([marker] + data[segmentStart..<index])
 			}
 		}
 

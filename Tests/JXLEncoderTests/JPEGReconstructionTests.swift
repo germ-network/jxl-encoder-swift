@@ -59,10 +59,34 @@ struct JPEGReconstructionRetentionTests {
 				== [0xDE, 0xAD, 0xBE, 0xEF, 0x00])
 	}
 
-	@Test(
-		"APP and COM segments keep marker, length and payload in file order",
-		.disabled("pending implementation"))
-	func appAndCOMSegmentsKeepWireBytes() throws {}
+	@Test("APP and COM segments keep marker, length and payload in file order")
+	func appAndCOMSegmentsKeepWireBytes() throws {
+		let plain = try JPEGParserTests.fixture("small_444")
+		let jfif = Array(plain[3..<20])
+		#expect(try JPEGParser.parse(plain).reconstruction.appData == [jfif])
+		#expect(try JPEGParser.parse(plain).reconstruction.comData.isEmpty)
+
+		let comment = try Self.parse("jbrd_com").reconstruction
+		let text = Array("jbrd fixture comment".utf8)
+		#expect(comment.comData == [[0xFE, 0x00, UInt8(text.count + 2)] + text])
+		#expect(comment.appData == [jfif])
+
+		let xmp = try Self.parse("jbrd_xmp").reconstruction
+		#expect(xmp.appData.map(\.first) == [0xE0, 0xE1])
+		#expect(
+			xmp.appData[1].dropFirst(3).starts(
+				with: Array("http://ns.adobe.com/xap/1.0/\0".utf8)))
+
+		// Every APPn segment of a camera file is kept, in marker order, with the
+		// length bytes naming its extent.
+		let camera = try Self.parse("hopper_420_restart").reconstruction
+		let appMarkers = camera.markerOrder.filter { (0xE0...0xEF).contains($0) }
+		#expect(appMarkers.count > 1)
+		#expect(camera.appData.map(\.first) == appMarkers)
+		for app in camera.appData {
+			#expect(app.count == 1 + (Int(app[1]) << 8 | Int(app[2])))
+		}
+	}
 
 	@Test(
 		"DQT definitions keep file order, precision, slot, values and segment end",
