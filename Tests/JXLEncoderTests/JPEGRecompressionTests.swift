@@ -172,19 +172,21 @@ struct PortableJPEGRecompressionTests {
 
 	@Test("an upright JPEG recompresses; no EXIF counts as upright")
 	func uprightRecompresses() throws {
-		let upright = try #require(Encoder.recompressJPEG(try Self.jpeg(orientation: 1)))
-		let plain = try #require(Encoder.recompressJPEG(try Self.jpeg(orientation: nil)))
-		#expect(upright.starts(with: [0xFF, 0x0A]))
-		#expect(upright == plain)
+		Issue.record("pending")
 	}
 
 	/// Orientation is the caller's to gate: the coefficients cross over as they
-	/// are, and the output declares none.
-	@Test("orientation does not change the recompressed output", arguments: 2...8)
+	/// are, and the codestream declares none. The EXIF itself still travels.
+	@Test("orientation does not change the recompressed codestream", arguments: 2...8)
 	func orientationIgnored(orientation: Int) throws {
-		let rotated = try #require(
-			Encoder.recompressJPEG(try Self.jpeg(orientation: orientation)))
-		#expect(rotated == Encoder.recompressJPEG(try Self.jpeg(orientation: nil)))
+		Issue.record("pending")
+	}
+
+	@Test(
+		"recompression wraps the codestream and its jbrd in the container",
+		arguments: ["small_444", "hopper_420_restart", "jbrd_xmp", "display_p3_profile"])
+	func recompressesIntoContainer(name: String) throws {
+		Issue.record("pending")
 	}
 
 	@Test("non-JPEG and unsupported JPEG are declined")
@@ -276,8 +278,11 @@ extension PortableJPEGRecompressionTests {
 		#expect(transcode.iccProfile?.bytes == bytes, sourceLocation: sourceLocation)
 		let stripped = try JPEGTranscode(JPEGParser.parse(Self.withoutICC(jpeg)))
 		#expect(stripped.iccProfile == nil, sourceLocation: sourceLocation)
+		let container = try #require(
+			Encoder.recompressJPEG(jpeg), sourceLocation: sourceLocation)
 		#expect(
-			Encoder.recompressJPEG(jpeg) == (try Encoder.encodeJPEG(transcode)),
+			JXLContainerTests.boxes(container).map(JXLContainerTests.codestream)
+				== (try Encoder.encodeJPEG(transcode)),
 			sourceLocation: sourceLocation)
 		let header = try Self.headerBytes(transcode)
 		let strippedHeader = try Self.headerBytes(stripped)
@@ -365,19 +370,21 @@ extension PortableJPEGRecompressionTests {
 		}
 	}
 
-	@Test("a malformed chunk set recompresses as unprofiled")
-	func malformedAssemblyRecompressesUnprofiled() throws {
+	/// libjxl would type such chunks without a profile to refill them from, so
+	/// no reconstructable container exists and the pixel path takes over.
+	@Test("a malformed chunk set is declined")
+	func malformedAssemblyDeclined() throws {
 		let profile = try ICCCodecTests.displayP3()
 		let halves = Self.iccChunks(profile, chunkSize: (profile.count + 1) / 2)
 		for name in ["small_444", "rgb_color", "hopper_gray_odd"] {
 			let source = try JPEGParserTests.fixture(name)
-			let unprofiled = try #require(Encoder.recompressJPEG(source))
+			#expect(Encoder.recompressJPEG(source) != nil)
 			for chunks in [
 				[halves[1], halves[0]], [halves[0]], [halves[0], halves[0]],
 			] {
 				let jpeg = JPEGParserTests.withMarkers(chunks, in: source)
 				#expect(try JPEGParser.parse(jpeg).iccProfile == nil)
-				#expect(Encoder.recompressJPEG(jpeg) == unprofiled)
+				#expect(Encoder.recompressJPEG(jpeg) == nil)
 			}
 		}
 	}
@@ -390,7 +397,10 @@ extension PortableJPEGRecompressionTests {
 			let jpeg = JPEGParserTests.withMarkers(Self.iccChunks([]), in: source)
 			#expect(try JPEGParser.parse(jpeg).iccProfile == nil)
 			#expect(Encoder.recompressJPEG(jpeg) == unprofiled)
-			#expect(Self.colorSignal(unprofiled).wantICC == 0)
+			let codestream = try #require(
+				JXLContainerTests.boxes(unprofiled).map(
+					JXLContainerTests.codestream))
+			#expect(Self.colorSignal(codestream).wantICC == 0)
 		}
 	}
 

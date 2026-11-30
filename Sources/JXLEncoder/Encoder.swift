@@ -632,6 +632,14 @@ extension Encoder {
 		return writer.take()
 	}
 
+	/// `encodeJPEG`'s codestream and the byte count of its header part (image
+	/// header and ICC, padded to a byte), where a container splits it.
+	static func encodeJPEGCodestream(
+		_ transcode: JPEGTranscode
+	) throws -> (bytes: [UInt8], headerByteCount: Int) {
+		preconditionFailure("not built")
+	}
+
 	/// Returns the entropy codes it settled on, which is what the globals
 	/// carry. Only the tests read them, to check the transmitted context maps
 	/// against the decoder's rules.
