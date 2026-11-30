@@ -106,10 +106,12 @@ struct ImageHeaderTests {
 	@Test(
 		"the U32 size selector matches each dimension",
 		arguments: [
-			1, 7, 9, 15, 17, 255, 257, 513, 8193, 262_145, ImageHeader.maxDimension,
+			1, 7, 9, 15, 17, 255, 257, 512, 513, 8192, 8193, 262_144, 262_145,
+			ImageHeader.maxDimension,
 		])
 	func sizeSelectors(dimension: Int) throws {
-		var bits = HeaderBits(bytes: try header(width: dimension, height: 1000))
+		let bytes = try header(width: dimension, height: 1000, transferFunction: .sRGB)
+		var bits = HeaderBits(bytes: bytes)
 		#expect(bits.read(16) == 0x0AFF)
 		let size = bits.sizeHeader()
 		#expect(size.width == dimension)
@@ -120,6 +122,13 @@ struct ImageHeaderTests {
 			dimension <= 512
 			? 9 : dimension <= 8192 ? 13 : dimension <= 262_144 ? 18 : 30
 		#expect(size.bitCount == 1 + (2 + 13) + 3 + (2 + widthBits))
+		// 8-bit XYB sRGB: all_default metadata and all_default transform data.
+		let contentBits = bits.offset + 2
+		#expect(bytes.count == (contentBits + 7) / 8)
+		if contentBits % 8 != 0 {
+			let paddingMask = UInt8(truncatingIfNeeded: 0xFF << (contentBits % 8))
+			#expect(bytes.last! & paddingMask == 0)
+		}
 	}
 
 }
