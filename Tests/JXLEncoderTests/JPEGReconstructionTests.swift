@@ -268,7 +268,12 @@ struct JPEGReconstructionRetentionTests {
 		#expect(
 			try Self.parse("jbrd_zero_pad_zrl").reconstruction.scans.map(
 				\.extraZeroRuns)
-				== [[.init(blockIndex: 0, count: 2)]])
+				== [
+					[
+						.init(blockIndex: 0, count: 2),
+						.init(blockIndex: 1, count: 1),
+					]
+				])
 		#expect(
 			try Self.parse("small_444").reconstruction.scans.allSatisfy {
 				$0.extraZeroRuns.isEmpty
@@ -417,10 +422,10 @@ struct JPEGReconstructionRetentionTests {
 
 	@Test("pad bits accumulate across restarts and scans in coding order")
 	func paddingBitsAccumulateAcrossRestartsAndScans() throws {
-		// One pad group at the restart and one at the end of the scan.
+		// Four pad bits at the restart and two at the end of the scan.
 		#expect(
 			try Self.parse("jbrd_zero_pad_zrl").reconstruction.paddingBits
-				== [Bool](repeating: false, count: 8))
+				== [Bool](repeating: false, count: 6))
 		// Each group pads to its own byte: 6 bits leave 2, 9 bits leave 7, 15 leave 1.
 		let short = "000000"
 		let long = "000" + "010" + "000"
@@ -583,14 +588,122 @@ struct JPEGReconstructionTypingTests {
 
 @Suite("JPEGData fields")
 struct JPEGDataFieldsTests {
-	@Test(
-		"each unexpressible input throws its error", .disabled("pending implementation"))
-	func unexpressibleInputThrows() throws {}
+	typealias HuffmanCode = JPEGReconstructionData.HuffmanCode
 
-	@Test(
-		"a component's quant_idx is the position of its bound definition",
-		.disabled("pending implementation"))
-	func quantIndexIsBoundDefinitionPosition() throws {}
+	@Test("each unexpressible input throws its error")
+	func unexpressibleInputThrows() throws {
+		let base = try JPEGParser.parse(JPEGParserTests.fixture("small_444"))
+		func fields(_ edit: (inout JPEGReconstructionData) -> Void) throws {
+			var image = base
+			edit(&image.reconstruction)
+			_ = try JPEGReconstruction.fields(
+				image,
+				types: [JPEGReconstruction.AppMarkerType](
+					repeating: .unknown,
+					count: image.reconstruction.appData.count))
+		}
+		try fields { _ in }
+
+		try fields { $0.markerOrder = [UInt8](repeating: 0xE0, count: 16384) }
+		#expect(throws: JPEGReconstructionError.tooManyMarkers(count: 16385)) {
+			try fields { $0.markerOrder = [UInt8](repeating: 0xE0, count: 16385) }
+		}
+
+		let definition = base.reconstruction.quantDefinitions[0]
+		#expect(throws: JPEGReconstructionError.quantDefinitionCount(0)) {
+			try fields { $0.quantDefinitions = [] }
+		}
+		#expect(throws: JPEGReconstructionError.quantDefinitionCount(4)) {
+			try fields {
+				$0.quantDefinitions = [
+					definition, definition, definition, definition,
+				]
+			}
+		}
+
+		// The unused definition must copy its predecessor; the first cannot be unused.
+		var other = definition
+		other.values[5] += 1
+		try fields {
+			$0.quantDefinitions = [definition, definition, other]
+			$0.componentQuantDefinitions = [0, 2, 2]
+		}
+		#expect(throws: JPEGReconstructionError.unusedQuantDefinition(position: 1)) {
+			try fields {
+				$0.quantDefinitions = [definition, other, other]
+				$0.componentQuantDefinitions = [0, 2, 2]
+			}
+		}
+		#expect(throws: JPEGReconstructionError.unusedQuantDefinition(position: 0)) {
+			try fields { $0.componentQuantDefinitions = [1, 1, 1] }
+		}
+
+		let code = base.reconstruction.huffmanCodes[0]
+		try fields { $0.huffmanCodes = [code, code] }
+		try fields { $0.huffmanCodes = [HuffmanCode](repeating: code, count: 89) }
+		#expect(throws: JPEGReconstructionError.huffmanCodeCount(1)) {
+			try fields { $0.huffmanCodes = [code] }
+		}
+		#expect(throws: JPEGReconstructionError.huffmanCodeCount(90)) {
+			try fields { $0.huffmanCodes = [HuffmanCode](repeating: code, count: 90) }
+		}
+		var heavy = code
+		heavy.counts[3] = 255
+		try fields { $0.huffmanCodes = [code, heavy] }
+		heavy.counts[3] = 256
+		#expect(throws: JPEGReconstructionError.huffmanCountOverflow(code: 1)) {
+			try fields { $0.huffmanCodes = [code, heavy] }
+		}
+
+		let runs = { (count: Int) in
+			(0..<count).map {
+				JPEGReconstructionData.ExtraZeroRun(blockIndex: $0, count: 1)
+			}
+		}
+		try fields { $0.scans[0].extraZeroRuns = runs(65555) }
+		#expect(throws: JPEGReconstructionError.tooManyExtraZeroRuns(scan: 0, count: 65556))
+		{
+			try fields { $0.scans[0].extraZeroRuns = runs(65556) }
+		}
+
+		try fields { $0.interMarkerData = [[UInt8](repeating: 0, count: 65535)] }
+		#expect(throws: JPEGReconstructionError.interMarkerDataTooLong(65536)) {
+			try fields { $0.interMarkerData = [[UInt8](repeating: 0, count: 65536)] }
+		}
+
+		try fields { $0.tailData = [UInt8](repeating: 0, count: 4_260_096) }
+		#expect(throws: JPEGReconstructionError.tailDataTooLong(4_260_097)) {
+			try fields { $0.tailData = [UInt8](repeating: 0, count: 4_260_097) }
+		}
+
+		var padding = [Bool](repeating: true, count: (1 << 24) - 1)
+		padding[0] = false
+		try fields { $0.paddingBits = padding }
+		padding.append(false)
+		#expect(throws: JPEGReconstructionError.tooManyPaddingBits(1 << 24)) {
+			try fields { $0.paddingBits = padding }
+		}
+	}
+
+	@Test("a component's quant_idx is the position of its bound definition")
+	func quantIndexIsBoundDefinitionPosition() throws {
+		let image = try JPEGParser.parse(
+			JPEGParserTests.fixture("scan_420_111_dqt_redefined"))
+		let data = image.reconstruction
+		#expect(data.quantDefinitions.count == 3)
+		#expect(data.componentQuantDefinitions == [1, 2, 0])
+		func fields(_ positions: [Int]) throws -> [UInt8] {
+			var edited = image
+			edited.reconstruction.componentQuantDefinitions = positions
+			return try JPEGReconstruction.fields(edited, types: [.unknown])
+		}
+		let bound = try fields([1, 2, 0])
+		#expect(try fields([2, 1, 0]) != bound)
+		// Each definition here differs from its predecessor, so every one must be used.
+		#expect(throws: JPEGReconstructionError.unusedQuantDefinition(position: 1)) {
+			try fields([0, 0, 0])
+		}
+	}
 }
 
 @Suite("JPEG reconstruction")

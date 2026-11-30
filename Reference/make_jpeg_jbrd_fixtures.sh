@@ -80,8 +80,29 @@ write("jbrd_ah_al.jpg", ah_al)
 
 write("jbrd_empty_dht.jpg", insert(source, after(source, 0xC0), b"\xFF\xC4\x00\x02"))
 
-# 8x16 grayscale: block 0 codes one AC then two ZRLs before EOB, block 1 is
-# empty, a restart interval of 1 gives two pad groups, and every pad bit is 0.
+# Luma selects DC table 2 and AC table 0, so the DC and AC selectors differ;
+# table 2 is a copy of table 0.
+segs = segments(source)
+dc0 = [seg for seg in segs if seg[0] == 0xC4][0]
+selectors = bytearray(source)
+sos = segs[-1]
+selectors[sos[1] + 6] = 0x20
+copy = bytearray(source[dc0[1]:dc0[2]])
+copy[4] = 0x02
+write("jbrd_selectors.jpg", insert(bytes(selectors), dc0[2], bytes(copy)))
+
+# Both DQT tables in one segment and the first two DHT tables in another, so
+# only the last table of each segment ends it.
+def merge(data, marker, count):
+    found = [seg for seg in segments(data) if seg[0] == marker][:count]
+    payload = b"".join(data[s + 4:e] for _, s, e in found)
+    merged = b"\xFF" + bytes([marker]) + (len(payload) + 2).to_bytes(2, "big") + payload
+    return data[:found[0][1]] + merged + data[found[-1][2]:]
+
+write("jbrd_merged_tables.jpg", merge(merge(source, 0xDB, 2), 0xC4, 2))
+
+# 8x16 grayscale: block 0 codes one AC then two ZRLs before EOB, block 1 one ZRL
+# before EOB, a restart interval of 1 gives two pad groups, and every pad bit is 0.
 def segment(marker, payload):
     return bytes([0xFF, marker]) + (len(payload) + 2).to_bytes(2, "big") + payload
 
@@ -89,8 +110,9 @@ counts = bytes([0, 3] + [0] * 14)
 dht_dc = segment(0xC4, bytes([0x00]) + counts + bytes([0, 1, 2]))
 dht_ac = segment(0xC4, bytes([0x10]) + counts + bytes([0x00, 0x01, 0xF0]))
 # Codes 00, 01, 10 in value order. Block 0: DC cat 1 (01, 1), AC 0x01 (01, 1),
-# ZRL (10), ZRL (10), EOB (00), then 0000. Block 1: DC cat 0 (00), EOB (00).
-entropy = bytes([0x6E, 0x80]) + b"\xFF\xD0" + bytes([0x00])
+# ZRL (10), ZRL (10), EOB (00), then 0000. Block 1: DC cat 0 (00), ZRL (10),
+# EOB (00), then 00.
+entropy = bytes([0x6E, 0x80]) + b"\xFF\xD0" + bytes([0x20])
 tiny = (
     b"\xFF\xD8"
     + segment(0xDB, bytes([0x00]) + bytes([1] * 64))

@@ -145,7 +145,138 @@ struct JPEGReconstruction: Equatable, Sendable {
 	/// libjxl `JPEGData::VisitFields` written by `Bundle::Write`, zero-padded to
 	/// a byte.
 	static func fields(_ image: JPEGImage, types: [AppMarkerType]) throws -> [UInt8] {
-		fatalError("unimplemented")
+		let data = image.reconstruction
+		var writer = BitWriter()
+		func u32(_ value: Int, _ distributions: [(offset: UInt32, bitCount: Int)]) {
+			writer.writeU32(UInt32(value), distributions)
+		}
+		func bits(_ count: Int, _ value: Int) { writer.write(count, UInt64(value)) }
+		func bool(_ value: Bool) { bits(1, value ? 1 : 0) }
+		let directOneToFour: [(offset: UInt32, bitCount: Int)] = [
+			(1, 0), (2, 0), (3, 0), (4, 0),
+		]
+		let blockCount: [(offset: UInt32, bitCount: Int)] = [
+			(0, 0), (1, 2), (4, 4), (20, 16),
+		]
+		let blockGap: [(offset: UInt32, bitCount: Int)] = [
+			(0, 0), (1, 3), (9, 5), (41, 28),
+		]
+
+		bool(image.components.count == 1)
+		guard data.markerOrder.count <= 16384 else {
+			throw JPEGReconstructionError.tooManyMarkers(count: data.markerOrder.count)
+		}
+		for marker in data.markerOrder { bits(6, Int(marker) - 0xC0) }
+		for (app, type) in zip(data.appData, types) {
+			u32(Int(type.rawValue), [(0, 0), (1, 0), (2, 1), (4, 2)])
+			bits(16, app.count - 1)
+		}
+		for com in data.comData { bits(16, com.count - 1) }
+
+		let quant = data.quantDefinitions
+		guard (1...3).contains(quant.count) else {
+			throw JPEGReconstructionError.quantDefinitionCount(quant.count)
+		}
+		u32(quant.count, directOneToFour)
+		for definition in quant {
+			bits(1, Int(definition.precision))
+			bits(2, Int(definition.slot))
+			bool(definition.isLast)
+		}
+
+		let ids = image.components.map(\.identifier)
+		switch ids {
+		case [1]: bits(2, 0)
+		case [1, 2, 3]: bits(2, 1)
+		case [0x52, 0x47, 0x42]: bits(2, 2)
+		default:
+			bits(2, 3)
+			u32(ids.count, directOneToFour)
+			for id in ids { bits(8, Int(id)) }
+		}
+		for definition in data.componentQuantDefinitions { bits(2, definition) }
+		for position in quant.indices
+		where !data.componentQuantDefinitions.contains(position) {
+			guard position > 0, quant[position].values == quant[position - 1].values
+			else {
+				throw JPEGReconstructionError.unusedQuantDefinition(
+					position: position)
+			}
+		}
+
+		let codes = data.huffmanCodes
+		guard (2...89).contains(codes.count) else {
+			throw JPEGReconstructionError.huffmanCodeCount(codes.count)
+		}
+		u32(codes.count, [(4, 0), (2, 3), (10, 4), (26, 6)])
+		for (position, code) in codes.enumerated() {
+			bool(code.slotID >> 4 != 0)
+			bits(2, Int(code.slotID & 0xF))
+			bool(code.isLast)
+			for count in code.counts {
+				guard count <= 255 else {
+					throw JPEGReconstructionError.huffmanCountOverflow(
+						code: position)
+				}
+				u32(count, [(0, 0), (1, 0), (2, 3), (0, 8)])
+			}
+			for value in code.values {
+				u32(value, [(0, 2), (4, 2), (8, 4), (1, 8)])
+			}
+		}
+
+		for scan in data.scans {
+			u32(scan.components.count, directOneToFour)
+			bits(6, scan.ss)
+			bits(6, scan.se)
+			bits(4, scan.al)
+			bits(4, scan.ah)
+			for component in scan.components {
+				bits(2, component.componentIndex)
+				bits(2, component.acTable)
+				bits(2, component.dcTable)
+			}
+			// last_needed_pass is always 0.
+			u32(0, [(0, 0), (1, 0), (2, 0), (3, 3)])
+		}
+		if data.markerOrder.contains(0xDD) { bits(16, image.restartInterval) }
+		for (position, scan) in data.scans.enumerated() {
+			// The reader never records reset points.
+			u32(0, blockCount)
+			guard scan.extraZeroRuns.count <= 65555 else {
+				throw JPEGReconstructionError.tooManyExtraZeroRuns(
+					scan: position, count: scan.extraZeroRuns.count)
+			}
+			u32(scan.extraZeroRuns.count, blockCount)
+			var next = 0
+			for run in scan.extraZeroRuns {
+				u32(run.count, [(1, 0), (2, 2), (5, 4), (20, 8)])
+				u32(run.blockIndex - next, blockGap)
+				next = run.blockIndex + 1
+			}
+		}
+		for run in data.interMarkerData {
+			guard run.count <= 0xFFFF else {
+				throw JPEGReconstructionError.interMarkerDataTooLong(run.count)
+			}
+			bits(16, run.count)
+		}
+		guard data.tailData.count <= 4_260_096 else {
+			throw JPEGReconstructionError.tailDataTooLong(data.tailData.count)
+		}
+		u32(data.tailData.count, [(0, 0), (1, 8), (257, 16), (65793, 22)])
+		let hasZeroPadding = data.paddingBits.contains(false)
+		bool(hasZeroPadding)
+		if hasZeroPadding {
+			guard data.paddingBits.count < 1 << 24 else {
+				throw JPEGReconstructionError.tooManyPaddingBits(
+					data.paddingBits.count)
+			}
+			bits(24, data.paddingBits.count)
+			for bit in data.paddingBits { bool(bit) }
+		}
+		writer.zeroPadToByte()
+		return writer.take()
 	}
 
 	/// The bytes the jbrd Brotli stream compresses: untyped APP segments, then

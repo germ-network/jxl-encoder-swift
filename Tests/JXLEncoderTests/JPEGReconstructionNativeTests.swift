@@ -10,8 +10,25 @@
 	struct JPEGReconstructionNativeTests {
 		@Test(
 			"fields equal libjxl's for every portable JPEG fixture both sides express",
-			.disabled("pending implementation"))
-		func fieldsMatchLibjxl() throws {}
+			.enabled(if: CoeffOrderNativeIntegrationTests.harness != nil))
+		func fieldsMatchLibjxl() throws {
+			var compared = 0
+			let fixtures = try Self.portableJPEGs()
+			for (name, path) in fixtures {
+				let data = try Array(Data(contentsOf: URL(fileURLWithPath: path)))
+				let image = try JPEGParser.parse(data)
+				let types = try JPEGReconstruction.appMarkerTypes(
+					image.reconstruction.appData)
+				let swift = try JPEGReconstruction.fields(image, types: types)
+				guard let libjxl = try Self.libjxlFields(path: path) else {
+					continue
+				}
+				#expect(swift == libjxl, "\(name)")
+				compared += 1
+			}
+			// The one file libjxl refuses is the D-2 divergence.
+			#expect(compared == fixtures.count - 1)
+		}
 
 		@Test(
 			"libjxl refuses exactly the fixtures whose T.81 binding leaves a differing definition unused",
