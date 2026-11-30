@@ -40,6 +40,11 @@ struct BitWriterTests {
 		#expect(w.take() == [0x42])
 	}
 
+	@Test(
+		"a U32 field takes a matching direct value, else the fewest extra bits, first on ties",
+		.disabled("pending implementation"))
+	func u32SelectorChoice() {}
+
 	@Test("append concatenates at bit granularity")
 	func appendBits() {
 		var a = BitWriter()

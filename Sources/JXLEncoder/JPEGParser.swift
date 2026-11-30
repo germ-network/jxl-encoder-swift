@@ -57,6 +57,9 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidCoefficientRun
 	/// The differential DC predictor left the range 8-bit samples can produce.
 	case dcCoefficientOutOfRange
+	/// An AC magnitude category of 12 bits or more, which 8-bit samples cannot
+	/// produce.
+	case acCoefficientOutOfRange
 	case truncatedEntropyData
 	case missingRestartMarker(expected: Int)
 	case scanComponentNotInFrame(identifier: UInt8)
@@ -88,6 +91,8 @@ public struct JPEGImage: Equatable, Sendable {
 	/// source is unprofiled. Ports libjxl `ParseChunkedMarker`
 	/// (jpeg/enc_jpeg_data.cc), where a malformed chunk set falls back to sRGB.
 	var iccProfile: [UInt8]?
+	/// What rebuilding the file byte for byte needs beyond the fields below.
+	var reconstruction = JPEGReconstructionData()
 
 	public let width: Int
 	public let height: Int

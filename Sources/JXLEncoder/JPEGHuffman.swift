@@ -131,6 +131,9 @@ struct JPEGBitReader {
 	private var buffer: UInt32 = 0
 	private var bitCount = 0
 	private var markerBoundary: Int
+	/// The bits each `finish()` left unread in its last byte, most significant
+	/// first, as libjxl `FinishStream` collects them.
+	private(set) var paddingBits: [Bool] = []
 
 	init(data: [UInt8], index: Int, scanEnd: Int? = nil) {
 		self.data = data

@@ -1,0 +1,149 @@
+/// The facts of a parsed JPEG that its JPEG XL codestream does not carry: what
+/// a decoder needs besides the coefficients, quantizers and sampling to rebuild
+/// the file byte for byte. Mirrors libjxl `jpeg::JPEGData`
+/// (jpeg/jpeg_data.h) less the values the frame codes; names follow libjxl.
+struct JPEGReconstructionData: Equatable, Sendable {
+	/// One DQT table as it appeared on the wire.
+	struct QuantDefinition: Equatable, Sendable {
+		/// 0 for 8-bit values, 1 for 16-bit.
+		var precision: UInt8
+		/// Destination slot, 0...3.
+		var slot: UInt8
+		/// Natural order, as in `JPEGImage.quantTables`.
+		var values: [UInt16]
+		/// Whether this table ends its DQT segment.
+		var isLast: Bool
+	}
+
+	/// One DHT table in libjxl's stored form: the sentinel symbol 256 is added
+	/// at the longest length, except for an empty DHT, which is all zeros.
+	struct HuffmanCode: Equatable, Sendable {
+		/// The raw Tc/Th byte: AC tables are `0x10 | n`.
+		var slotID: UInt8
+		/// 17 entries: `counts[i]` codes of length `i`, `counts[0] == 0`.
+		var counts: [Int]
+		/// Symbols in code order, ending in 256 unless the DHT was empty.
+		var values: [Int]
+		/// Whether this table ends its DHT segment.
+		var isLast: Bool
+	}
+
+	struct ScanComponent: Equatable, Sendable {
+		/// Position of the component in the frame header.
+		var componentIndex: Int
+		var dcTable: Int
+		var acTable: Int
+	}
+
+	/// A block whose coding spent `count` ZRL symbols after its last nonzero
+	/// coefficient, numbered in the scan's coding order.
+	struct ExtraZeroRun: Equatable, Sendable {
+		var blockIndex: Int
+		var count: Int
+	}
+
+	struct Scan: Equatable, Sendable {
+		var components: [ScanComponent]
+		var ss: Int
+		var se: Int
+		var ah: Int
+		var al: Int
+		var extraZeroRuns: [ExtraZeroRun]
+	}
+
+	/// Every marker after SOI through EOI in file order, with 0xFF standing for
+	/// each run of bytes skipped between markers.
+	var markerOrder: [UInt8] = []
+	/// Each APPn segment as marker byte, length bytes and payload.
+	var appData: [[UInt8]] = []
+	/// Each COM segment as marker byte, length bytes and payload.
+	var comData: [[UInt8]] = []
+	var quantDefinitions: [QuantDefinition] = []
+	/// Per frame component, the position in `quantDefinitions` of the
+	/// definition active when the component's scan began (T.81 semantics), or
+	/// at EOI for a component no scan selects.
+	var componentQuantDefinitions: [Int] = []
+	var huffmanCodes: [HuffmanCode] = []
+	var scans: [Scan] = []
+	/// The bytes of each 0xFF entry in `markerOrder`, in order.
+	var interMarkerData: [[UInt8]] = []
+	/// Bytes after EOI.
+	var tailData: [UInt8] = []
+	/// Each pad bit that completed a byte before a restart marker or at the end
+	/// of a scan, most significant first, across all scans.
+	var paddingBits: [Bool] = []
+}
+
+/// A JPEG's `jbrd` box payload with the metadata blobs its typed APP markers
+/// leave to other boxes, as libjxl `EncodeJPEGData` produces them
+/// (jpeg/enc_jpeg_data.cc).
+struct JPEGReconstruction: Equatable, Sendable {
+	/// libjxl `AppMarkerType`: how a decoder refills an APP segment.
+	enum AppMarkerType: UInt32, Equatable, Sendable {
+		case unknown = 0
+		case icc = 1
+		case exif = 2
+		case xmp = 3
+	}
+
+	/// The Fields serialization of `JPEGData`, zero-padded to a byte, followed
+	/// by one Brotli stream of the untyped APP, COM, inter-marker and tail bytes.
+	let jbrd: [UInt8]
+	/// Payload of the APP1 typed `exif`, after its `Exif\0\0` tag.
+	let exif: [UInt8]?
+	/// Payload of the APP1 typed `xmp`, after its XMP namespace tag.
+	let xmp: [UInt8]?
+
+	/// Throws when libjxl's `JPEGData` cannot express `transcode`'s source.
+	init(_ transcode: JPEGTranscode) throws {
+		fatalError("unimplemented")
+	}
+
+	/// `app_marker_type` for each of `appData`, by libjxl `DetectIccProfile`
+	/// then `DetectBlobs`.
+	static func appMarkerTypes(_ appData: [[UInt8]]) throws -> [AppMarkerType] {
+		fatalError("unimplemented")
+	}
+
+	/// libjxl `JPEGData::VisitFields` written by `Bundle::Write`, zero-padded to
+	/// a byte.
+	static func fields(_ image: JPEGImage, types: [AppMarkerType]) throws -> [UInt8] {
+		fatalError("unimplemented")
+	}
+
+	/// The bytes the jbrd Brotli stream compresses: untyped APP segments, then
+	/// COM segments, inter-marker data and tail data.
+	static func brotliInput(
+		_ data: JPEGReconstructionData, types: [AppMarkerType]
+	) -> [UInt8] {
+		fatalError("unimplemented")
+	}
+}
+
+/// Why libjxl's `JPEGData` cannot express a JPEG, so it has no reconstruction.
+enum JPEGReconstructionError: Error, Equatable {
+	/// More than 16384 markers.
+	case tooManyMarkers(count: Int)
+	/// Outside 1...3 DQT definitions.
+	case quantDefinitionCount(Int)
+	/// A definition no component uses that is first or differs from its
+	/// predecessor, so a decoder cannot refill it.
+	case unusedQuantDefinition(position: Int)
+	/// Outside the 2...89 DHT codes the U32 field holds.
+	case huffmanCodeCount(Int)
+	/// 255 codes at the longest length, which the sentinel makes 256.
+	case huffmanCountOverflow(code: Int)
+	/// More than 65555 blocks in one scan ending in extra zero runs.
+	case tooManyExtraZeroRuns(scan: Int, count: Int)
+	/// An inter-marker run over 65535 bytes.
+	case interMarkerDataTooLong(Int)
+	/// Over 4260096 bytes after EOI.
+	case tailDataTooLong(Int)
+	/// More than 2^24 - 1 pad bits: reachable only with `maxCoefficientBytes`
+	/// raised past its default, which bounds a file to 2^21 blocks.
+	case tooManyPaddingBits(Int)
+	/// ICC_PROFILE chunks that are not numbered 1...n with one declared count.
+	case irregularICCChunks
+	/// An APP2 typed ICC while the codestream codes no profile.
+	case uncodedICC
+}

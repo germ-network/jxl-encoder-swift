@@ -127,6 +127,7 @@ The checker proves shape, not completeness of rows within a file: that one row p
 | `ICC` | ICCProfile.swift |
 | `ICCC` | ICCCodec.swift |
 | `IH` | ImageHeader.swift |
+| `JB` | JPEGReconstruction.swift |
 | `JH` | JPEGHuffman.swift |
 | `JO` | JPEGOrientation.swift |
 | `JP` | JPEGParser.swift |

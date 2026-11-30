@@ -196,4 +196,9 @@ struct JPEGHuffmanTests {
 		#expect(reader.read(1) == 0)
 		#expect(try reader.finish() == 5)
 	}
+
+	@Test(
+		"finish collects the unread bits of its last byte, most significant first",
+		.disabled("pending implementation"))
+	func finishCollectsPaddingBits() throws {}
 }
