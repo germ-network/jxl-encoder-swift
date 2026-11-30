@@ -383,12 +383,10 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	/// The production DC token stream of `data` under `tree`, which defaults to
-	/// the tree prepared for `data` alone.
+	/// The production DC token stream of `data` under `tree`.
 	static func modularTokens(
-		data: DCGroupData, tree: ContextTree.Prepared? = nil
+		data: DCGroupData, tree: ContextTree.Prepared
 	) throws -> SemanticDump {
-		let tree = tree ?? ContextTree.prepare(groups: [data], jpegTranscode: false)
 		let tokens = try DCGroupEncoder.dcTokenStream(
 			data: data, groupIndex: 0, tree: tree)
 		var dump = SemanticDump()
@@ -399,12 +397,10 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	/// The production metadata token stream of `data` under `tree`, which
-	/// defaults to the tree prepared for `data` alone.
+	/// The production metadata token stream of `data` under `tree`.
 	static func acMetadataTokens(
-		data: DCGroupData, tree: ContextTree.Prepared? = nil
+		data: DCGroupData, tree: ContextTree.Prepared
 	) throws -> SemanticDump {
-		let tree = tree ?? ContextTree.prepare(groups: [data], jpegTranscode: false)
 		let tokens = try DCGroupEncoder.metadataTokenStream(
 			data: data, streamID: 1 + 2 * tree.dcGroupCount, tree: tree)
 		var dump = SemanticDump()

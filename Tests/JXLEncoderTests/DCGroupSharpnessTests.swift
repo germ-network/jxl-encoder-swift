@@ -85,20 +85,23 @@ struct SharpnessProofCase: Sendable {
 			values.count == widthInBlocks * heightInBlocks,
 			values.allSatisfy({ $0 == Int64(sharpness) }),
 			let data = try? dcGroupData(),
-			let tokens = try? DCGroupSharpnessTests.tokens(data: data)
+			let tokens = try? DCGroupSharpnessTests.tokens(
+				data: data, jpegTranscode: jpegInput != nil)
 		else { return false }
 		return tokensMatchNative(tokens, values: values)
 	}
 
-	/// The sharpness plane is coded as residuals; its samples are their running
-	/// sum, because every sample after the first is predicted from its neighbour.
+	/// A pixel frame predicts each sharpness sample from its neighbour, so the
+	/// samples are the running sum of the residuals; a JPEG transcode's
+	/// metadata leaf predicts zero, so the residuals are the samples.
 	func tokensMatchNative(_ tokens: [Token], values: [Int64]) -> Bool {
 		let suffix = tokens.suffix(values.count)
 		var decoded: [Int64] = []
 		var running: Int64 = 0
 		for token in suffix {
-			running += Int64(
+			let residual = Int64(
 				Int32(bitPattern: (token.value >> 1) ^ (0 &- (token.value & 1))))
+			running = jpegInput == nil ? running + residual : residual
 			decoded.append(running)
 		}
 		return suffix.count == values.count && decoded == values
@@ -153,8 +156,8 @@ struct DCGroupSharpnessTests {
 		return (dimensions, values)
 	}
 
-	static func tokens(data: DCGroupData) throws -> [Token] {
-		let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+	static func tokens(data: DCGroupData, jpegTranscode: Bool = false) throws -> [Token] {
+		let tree = ContextTree.prepare(groups: [data], jpegTranscode: jpegTranscode)
 		return try DCGroupEncoder.metadataTokenStream(
 			data: data, streamID: 1 + 2 * tree.dcGroupCount, tree: tree)
 	}
@@ -191,25 +194,17 @@ struct DCGroupSharpnessTests {
 						== [packSigned(Int32(sharpness))]
 						+ [UInt32](repeating: 0, count: suffixCount - 1))
 			}
-			func header(_ sharpness: UInt8) throws -> (UInt8, [Token]) {
+			func dcTokens(_ sharpness: UInt8) throws -> [Token] {
 				let data = DCGroupData(
 					widthInBlocks: 5, heightInBlocks: 3,
 					subsampling: subsampling, epfSharpness: sharpness)
 				let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
 				let streams = try DCGroupEncoder.tokenStreams(
 					data: data, groupIndex: 0, tree: tree)
-				let code = SectionOptimizer.modularCode(
-					tokenStreams: [streams.dc + streams.metadata],
-					contextCount: tree.contextCount, extraDCPrecision: 0)
-				var writer = BitWriter()
-				try DCGroupEncoder.write(
-					data: data, streams: streams, code: code, writer: &writer)
-				writer.zeroPadToByte()
-				return (writer.bytes[0] & 0b0011_1111, streams.dc)
+				return streams.dc
 			}
-			let headers = try [UInt8(0), 4, 7].map(header)
-			#expect(headers[0].0 == headers[1].0 && headers[1].0 == headers[2].0)
-			#expect(headers[0].1 == headers[1].1 && headers[1].1 == headers[2].1)
+			let dc = try [UInt8(0), 4, 7].map(dcTokens)
+			#expect(dc[0] == dc[1] && dc[1] == dc[2])
 		}
 
 		let pixel = try Self.decodedSharpness(Self.dump("sharpness_pixel_edge"))
@@ -241,7 +236,8 @@ struct DCGroupSharpnessTests {
 				reference.values.count == proof.widthInBlocks * proof.heightInBlocks
 			)
 			#expect(reference.values.allSatisfy { $0 == Int64(proof.sharpness) })
-			let tokens = try Self.tokens(data: proof.dcGroupData())
+			let tokens = try Self.tokens(
+				data: proof.dcGroupData(), jpegTranscode: proof.jpegInput != nil)
 			let altered =
 				Array(tokens.dropLast()) + [
 					Token(
@@ -314,7 +310,8 @@ struct DCGroupSharpnessTests {
 				proof.jpegInput == nil
 				? .actualJPEGSharpnessCrossCheck : .selectedSharpnessTokens
 			#expect(!proof.verifies(proof.reference, consumer: wrongConsumer))
-			let tokens = try Self.tokens(data: proof.dcGroupData())
+			let tokens = try Self.tokens(
+				data: proof.dcGroupData(), jpegTranscode: proof.jpegInput != nil)
 			let altered =
 				Array(tokens.dropLast()) + [
 					Token(

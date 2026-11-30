@@ -3,7 +3,6 @@
 //  JXLEncoder
 //
 //  Builds the selected pinned libjxl modular tree for DC and AC metadata.
-//  The fixed token stream below remains a legacy tiny-tree diagnostic path.
 //
 //  Generator: lib/jxl/modular/encoding/enc_encoding.cc
 //  Upstream: libjxl@a7a9c787341cf703dede03c2009fa460cae5e5df

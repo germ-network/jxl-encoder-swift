@@ -5,7 +5,7 @@ import Testing
 
 /// Frozen bytes from `Reference/legacy-tiny/tools/gentree.cc`, which calls
 /// libjxl-tiny's own `WriteContextTree` and `WriteEntropyCode`.
-@Suite("Legacy tiny-tree byte diagnostics")
+@Suite("Frozen entropy-code bytes")
 struct ContextTreeTests {
 	static func loadReference(
 		_ name: String = "context_tree"
