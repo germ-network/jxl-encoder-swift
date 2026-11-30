@@ -280,6 +280,20 @@ struct JPEGCodestreamSplitTests {
 			return [UInt8](try Data(contentsOf: output))
 		}
 
+		/// Whether `binary --version` names a djxl 0.7 release.
+		static func isDJXL07(_ binary: String) -> Bool {
+			let process = Process()
+			process.executableURL = URL(fileURLWithPath: binary)
+			process.arguments = ["--version"]
+			let output = Pipe()
+			process.standardOutput = output
+			process.standardError = FileHandle.nullDevice
+			guard (try? process.run()) != nil else { return false }
+			let text = output.fileHandleForReading.readDataToEndOfFile()
+			process.waitUntilExit()
+			return String(decoding: text, as: UTF8.self).hasPrefix("djxl v0.7.")
+		}
+
 		@Test(
 			"djxl rebuilds each acceptance JPEG byte for byte",
 			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil),
@@ -289,7 +303,18 @@ struct JPEGCodestreamSplitTests {
 				ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
 			let source = try JPEGParserTests.fixture(name)
 			let container = try #require(Encoder.recompressJPEG(source))
-			#expect(try Self.reconstruct(container, binary: binary) == source)
+			withKnownIssue(
+				"""
+				djxl 0.7.x decodes this source's own cjxl output to pixels too; \
+				the pinned djxl rebuilds it exactly
+				"""
+			) {
+				#expect(
+					(try? Self.reconstruct(container, binary: binary)) == source
+				)
+			} when: {
+				name == "jbrd_empty_dht" && Self.isDJXL07(binary)
+			}
 		}
 
 		@Test("the acceptance list is exactly the bundled fixtures recompression accepts")
