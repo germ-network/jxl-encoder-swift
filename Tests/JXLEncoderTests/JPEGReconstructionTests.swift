@@ -79,13 +79,19 @@ struct JPEGReconstructionRetentionTests {
 
 		// Every APPn segment of a camera file is kept, in marker order, with the
 		// length bytes naming its extent.
-		let camera = try Self.parse("hopper_420_restart").reconstruction
-		let appMarkers = camera.markerOrder.filter { (0xE0...0xEF).contains($0) }
-		#expect(appMarkers.count > 1)
-		#expect(camera.appData.map(\.first) == appMarkers)
-		for app in camera.appData {
-			#expect(app.count == 1 + (Int(app[1]) << 8 | Int(app[2])))
+		// The APP2 and APPE segments take their own readers.
+		var seenMarkers: Set<UInt8> = []
+		for name in ["hopper_420_restart", "p3_desc3300_profile_420", "rgb_p3_profile"] {
+			let camera = try Self.parse(name).reconstruction
+			let appMarkers = camera.markerOrder.filter { (0xE0...0xEF).contains($0) }
+			#expect(appMarkers.count > 1)
+			#expect(camera.appData.map(\.first) == appMarkers)
+			for app in camera.appData {
+				#expect(app.count == 1 + (Int(app[1]) << 8 | Int(app[2])))
+			}
+			seenMarkers.formUnion(appMarkers)
 		}
+		#expect(seenMarkers.isSuperset(of: [0xE2, 0xEE]))
 	}
 
 	@Test("DQT definitions keep file order, precision, slot, values and segment end")
@@ -119,7 +125,7 @@ struct JPEGReconstructionRetentionTests {
 		var wide = try JPEGParserTests.fixture("small_444")
 		let sos = try #require(JPEGParserTests.markerOffsets(0xDA, in: wide).first)
 		let table: [UInt8] =
-			[0xFF, 0xDB, 0x00, 0x83, 0x12] + [UInt8](repeating: 0, count: 0)
+			[0xFF, 0xDB, 0x00, 0x83, 0x12]
 		var payload = table
 		for _ in 0..<64 { payload += [0x01, 0x2C] }
 		wide.insert(contentsOf: payload, at: sos)
@@ -141,6 +147,13 @@ struct JPEGReconstructionRetentionTests {
 		// definition its own scan saw.
 		let redefined = try Self.parse("scan_420_111_dqt_redefined").reconstruction
 		#expect(redefined.componentQuantDefinitions == [1, 2, 0])
+
+		// A component no scan selects takes the definition active at EOI.
+		var cut = try JPEGParserTests.fixture("scan_420_111_dqt_redefined")
+		let thirdScan = JPEGParserTests.markerOffsets(0xDA, in: cut)[2]
+		cut = Array(cut[..<thirdScan]) + [0xFF, 0xD9]
+		let unscanned = try JPEGParser.parse(cut).reconstruction
+		#expect(unscanned.componentQuantDefinitions == [1, 2, 0])
 	}
 
 	@Test(
@@ -203,10 +216,70 @@ struct JPEGReconstructionRetentionTests {
 		.disabled("pending implementation"))
 	func extraZeroRunsCountTrailingZRLs() throws {}
 
-	@Test(
-		"sequential scans refuse EOB runs, AC categories of 12 bits and DC outside Int16",
-		.disabled("pending implementation"))
-	func sequentialScansRefuseUnreconstructableSymbols() throws {}
+	@Test("sequential scans refuse EOB runs, AC categories of 12 bits and DC outside Int16")
+	func sequentialScansRefuseUnreconstructableSymbols() throws {
+		// DC codes 000, 001, 010, 011 for categories 0, 4, 5, 11; AC codes 000...101
+		// for EOB, 0x01, ZRL, EOB1 (0x10), size 12 and size 11.
+		let eob = "000"
+		let emptyBlock = "000" + eob
+		let parse = { (blocks: [String]) throws in
+			_ = try JPEGParser.parse(Self.grayJPEG(blocks: blocks))
+		}
+		try parse([emptyBlock])
+		try parse(["000" + "001" + "1" + eob, "000" + "010" + "010" + eob])
+		try parse(["000" + "101" + "10101010101" + eob])
+
+		#expect(throws: JPEGParseError.invalidCoefficientRun) {
+			try parse(["000" + "011"])
+		}
+		#expect(throws: JPEGParseError.acCoefficientOutOfRange) {
+			try parse(["000" + "100" + "101010101010"])
+		}
+
+		// Sixteen steps of +2047 reach 32752: +15 fits Int16 and +16 does not.
+		let up = (0..<16).map { _ in "011" + "11111111111" + eob }
+		try parse(up + ["001" + "1111" + eob])
+		#expect(throws: JPEGParseError.dcCoefficientOutOfRange) {
+			try parse(up + ["010" + "10000" + eob])
+		}
+		// Sixteen steps of -2047 reach -32752: -16 fits and -17 does not.
+		let down = (0..<16).map { _ in "011" + "00000000000" + eob }
+		try parse(down + ["010" + "01111" + eob])
+		#expect(throws: JPEGParseError.dcCoefficientOutOfRange) {
+			try parse(down + ["010" + "01110" + eob])
+		}
+	}
+
+	/// A one-component 8-pixel-wide baseline JPEG with one 8x8 block per entry
+	/// of `blocks`, each given as the bits of its entropy-coded data.
+	static func grayJPEG(blocks: [String]) -> [UInt8] {
+		func segment(_ marker: UInt8, _ payload: [UInt8]) -> [UInt8] {
+			[0xFF, marker] + [
+				UInt8((payload.count + 2) >> 8), UInt8((payload.count + 2) & 0xFF),
+			]
+				+ payload
+		}
+		var bits = blocks.joined()
+		while !bits.count.isMultiple(of: 8) { bits.append("1") }
+		var entropy: [UInt8] = []
+		for start in stride(from: 0, to: bits.count, by: 8) {
+			let begin = bits.index(bits.startIndex, offsetBy: start)
+			let byte = UInt8(bits[begin..<bits.index(begin, offsetBy: 8)], radix: 2)!
+			entropy.append(byte)
+			if byte == 0xFF { entropy.append(0) }
+		}
+		let height = 8 * blocks.count
+		let counts2 = [UInt8(0), 0, 4] + [UInt8](repeating: 0, count: 13)
+		let counts3 = [UInt8(0), 0, 6] + [UInt8](repeating: 0, count: 13)
+		return [0xFF, 0xD8]
+			+ segment(0xDB, [0] + [UInt8](repeating: 1, count: 64))
+			+ segment(
+				0xC0,
+				[8, UInt8(height >> 8), UInt8(height & 0xFF), 0, 8, 1, 1, 0x11, 0])
+			+ segment(0xC4, [0x00] + counts2 + [0, 4, 5, 11])
+			+ segment(0xC4, [0x10] + counts3 + [0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B])
+			+ segment(0xDA, [1, 1, 0x00, 0, 63, 0]) + entropy + [0xFF, 0xD9]
+	}
 
 	@Test(
 		"pad bits accumulate across restarts and scans in coding order",

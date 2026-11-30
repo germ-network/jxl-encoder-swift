@@ -55,7 +55,7 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidHuffmanCode
 	/// A run length that would place a coefficient past the end of its block.
 	case invalidCoefficientRun
-	/// The differential DC predictor left the range 8-bit samples can produce.
+	/// The DC predictor left the Int16 range libjxl stores coefficients in.
 	case dcCoefficientOutOfRange
 	/// An AC magnitude category of 12 bits or more, which 8-bit samples cannot
 	/// produce.
@@ -835,10 +835,9 @@ private struct JPEGSegmentParser {
 	}
 }
 
-/// Beyond anything an 8-bit frame can produce: the DC coefficient of such a
-/// frame is bounded by ±1024 times the DCT scale, so this only fires on
-/// malformed data, where it stops the predictor accumulating without bound.
-private let dcLimit: Int32 = 1 << 20
+/// libjxl stores each coefficient as an Int16 and refuses a DC predictor that
+/// does not fit, which also stops it accumulating without bound.
+private let dcRange = Int32(Int16.min)...Int32(Int16.max)
 
 private func decodeBlock(
 	into plane: inout [Int32], offset: Int,
@@ -848,7 +847,7 @@ private func decodeBlock(
 	let category = Int(try dc.decode(&reader))
 	if category != 0 {
 		predictor += extend(reader.read(category), category)
-		guard abs(predictor) <= dcLimit else {
+		guard dcRange.contains(predictor) else {
 			throw JPEGParseError.dcCoefficientOutOfRange
 		}
 	}
@@ -860,11 +859,13 @@ private func decodeBlock(
 		let size = Int(symbol & 0x0F)
 		let run = Int(symbol >> 4)
 		if size == 0 {
-			// 0xF0 is a run of 16 zeros; any other zero size ends the block.
-			if run != 15 { return }
+			// Only EOB (0x00) and ZRL (0xF0) have size 0 in a sequential scan.
+			if run == 0 { return }
+			guard run == 15 else { throw JPEGParseError.invalidCoefficientRun }
 			k += 16
 			continue
 		}
+		guard size < 12 else { throw JPEGParseError.acCoefficientOutOfRange }
 		k += run
 		guard k < 64 else { throw JPEGParseError.invalidCoefficientRun }
 		plane[offset + JPEGParser.zigzag[k]] = extend(reader.read(size), size)
