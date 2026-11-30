@@ -14,6 +14,6 @@ Explicit `--allow_jpeg_reconstruction=0` together with `-x strip=exif -x strip=x
 
 ## Distinct input paths and obligations
 
-The pixel path has no original JPEG bytes and does not take this JPEG-container branch. This proof therefore makes no container claim about pixel-only input. For the selected JPEG path, JR-03 and JR-04 remain original, absent Swift decisions with outstanding GER-3388/GER-3389 coverage. The existing implementation's bare codestream behavior is a real difference: pixel source correspondence may be diagnosed separately, but it does not resolve the missing JPEG reconstruction/container and metadata behavior.
+The pixel path has no original JPEG bytes and does not take this JPEG-container branch. This proof therefore makes no container claim about pixel-only input. For the selected JPEG path, `Encoder.recompressJPEG` returns libjxl's container: the `jbrd` reconstruction box, Exif and XMP in `brob` boxes (an empty XMP payload writes none, as libjxl), and `jxll` when level 10 is required. JR-03 and JR-04 are met by it and verified by djxl rebuilding each accepted fixture byte for byte. The public `encodeJPEG` and the pixel path still write a bare codestream.
 
 ICC and orientation decoded meaning remain required. There is no blanket metadata waiver or programme feature exclusion here. No source/spec conflict was identified in this review; this note does not claim broad JPEG XL standard conformance.

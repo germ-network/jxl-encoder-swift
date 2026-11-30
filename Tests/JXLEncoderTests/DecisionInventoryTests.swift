@@ -465,14 +465,13 @@ struct DecisionInventoryTests {
 
 		for id in ["JR-03", "JR-04"] {
 			let row = try #require(rows.first { $0.id == id })
-			#expect(row.swiftSymbol == "(absent)")
+			#expect(row.swiftSymbol == "Encoder.recompressJPEG")
 			#expect(row.path == "jpeg")
-			#expect(row.classification == "original")
+			#expect(row.classification == "faithful")
+			#expect(row.verification == "diffed")
 			#expect(row.config.contains("-e 4 -j 1 --container=0"))
 			#expect(row.config.contains("default reconstruction=1"))
-			#expect(
-				Set(row.replacement.split(separator: ",").map(String.init))
-					== ["GER-3388", "GER-3389"])
+			#expect(row.replacement == "-")
 		}
 	}
 

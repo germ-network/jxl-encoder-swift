@@ -291,7 +291,7 @@
 					distance: distance))
 		}
 
-		/// `Encoder.recompressJPEG` for upright JPEGs only, since its output
+		/// `Encoder.recompressJPEG` for upright JPEGs only, since its codestream
 		/// declares no orientation. Declines a rotation in either the EXIF bytes or
 		/// what ImageIO reports, so the gate agrees with the orientation the pixel
 		/// path bakes through `kCGImageSourceCreateThumbnailWithTransform`.

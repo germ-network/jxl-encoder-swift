@@ -811,7 +811,7 @@ with no flag needed.
 
 The reference plateau is `e3 = e4 = e5 = e6`; `e7` differs by 4–6 bytes and
 is not part of it. `-j 1` output is container-wrapped and carries
-reconstruction data (`jbrd`) this port's bare codestream does not — 536 bytes
+reconstruction data (`jbrd`) that `recompressJPEG` now writes too, though the bare `encodeJPEG` codestream does not — 536 bytes
 for these two files specifically; real-world JPEGs carrying EXIF/ICC metadata
 add more via a `brob` box, so this isn't a fixed per-file constant to
 generalize from.

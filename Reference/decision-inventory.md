@@ -17,8 +17,8 @@ The target configuration is `cjxl -d <D> -e 4 --container=0` for pixels
 
 For the JPEG path, the late `--container=0` argument reset does not change the
 already-copied `params.jpeg_store_metadata`; original JPEG bytes still reach
-the container/reconstruction path. JR-03/04 therefore remain outstanding
-source and metadata obligations. See [the selected JPEG configuration proof](jpeg-container-configuration.md).
+the container/reconstruction path. JR-03/04 are met by the container `recompressJPEG` returns, with `jbrd` and
+`brob` Exif/XMP boxes; orientation from Exif stays the caller's gate. See [the selected JPEG configuration proof](jpeg-container-configuration.md).
 
 `DecisionInventoryTests` (in `JXLEncoderTests`) enforces every rule below.
 
@@ -132,6 +132,7 @@ The checker proves shape, not completeness of rows within a file: that one row p
 | `JO` | JPEGOrientation.swift |
 | `JP` | JPEGParser.swift |
 | `JR` | JPEGRecompression.swift |
+| `JC` | JXLContainer.swift |
 | `JF` | JPEGCfL.swift |
 | `JT` | JPEGTranscode.swift |
 | `LZ` | LZ77.swift |
