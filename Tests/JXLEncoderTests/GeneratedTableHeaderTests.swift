@@ -23,7 +23,6 @@ struct GeneratedTableHeaderTests {
 		let expectedTables = [
 			"Sources/JXLEncoder/StaticEntropyCodes.swift",
 			"Sources/JXLEncoder/ContextTree.swift",
-			"Sources/JXLEncoder/QuantMatrices.swift",
 			"Sources/JXLEncoder/SRGBTransfer.swift",
 		]
 		for expected in expectedTables {

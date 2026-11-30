@@ -534,13 +534,7 @@ struct QuantMatrixFixtureTests {
 			let expected = reference.restricted(to: [category])
 			let actual = emitted.restricted(to: [category])
 			#expect(!expected.fields.isEmpty, "missing \(category) fixture")
-			if category == "inverse_quant_matrix" {
-				withKnownIssue(Comment(rawValue: "GER-3387")) {
-					#expect(actual.differences(from: expected).isEmpty)
-				}
-			} else {
-				#expect(actual.differences(from: expected).isEmpty)
-			}
+			#expect(actual.differences(from: expected).isEmpty)
 		}
 	}
 }

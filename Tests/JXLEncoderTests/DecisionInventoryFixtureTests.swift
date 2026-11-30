@@ -223,7 +223,7 @@ struct DecisionInventoryFixtureTests {
 
 		guard
 			let knownIssue = DecisionInventory.FixtureReference(
-				"Tests/JXLEncoderTests/Fixtures/semantic/edge.sem#inverse_quant_matrix"
+				"Tests/JXLEncoderTests/Fixtures/semantic/edge.sem#ac_entropy_alphabet"
 			)
 		else {
 			Issue.record("invalid known-issue reference")

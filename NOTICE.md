@@ -50,8 +50,7 @@ they were written against full `libjxl`'s source from the start:
 **Generated tables.** These hold upstream constants, extracted by compiler-driven
 generators in `Reference/legacy-tiny/tools/` rather than transcribed by hand:
 `StaticEntropyCodes.swift` (context maps and prefix codes),
-`ContextTree.swift` (the modular context tree's static tokens),
-`QuantMatrices.swift` (DCT8 quantization weights).
+`ContextTree.swift` (the modular context tree's static tokens).
 
 **Test fixtures.** `Tests/*/Fixtures/` holds intermediate dumps and whole-file
 output produced by the reference encoder, used as golden data.

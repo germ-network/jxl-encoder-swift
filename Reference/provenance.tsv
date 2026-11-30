@@ -1,6 +1,5 @@
 # Reference artifact provenance manifest
 Sources/JXLEncoder/ContextTree.swift	table	-	full-libjxl	lib/jxl/modular/encoding/enc_encoding.cc	ContextTree.prepare selects trees for e4 Cheetah pixel and JPEG -j1	DCGroupData dimensions and metadata	libjxl@a7a9c787341cf703dede03c2009fa460cae5e5df	e4 Cheetah pixel; JPEG -j 1	Tests/JXLEncoderTests/ModularDCContractTests.swift
-Sources/JXLEncoder/QuantMatrices.swift	table	-	inherited-tiny	unrecorded	unrecorded	unrecorded	libjxl-tiny (unpinned)	OPTIMIZE_CODE=0	-
 Sources/JXLEncoder/SRGBTransfer.swift	table	-	hand-supplied	unrecorded	unrecorded	unrecorded	IEC 61966-2-1	-	-
 Sources/JXLEncoder/StaticEntropyCodes.swift	table	-	inherited-tiny	Reference/legacy-tiny/tools/gencodes.cc	gencodes	unrecorded	libjxl-tiny (unpinned)	OPTIMIZE_CODE=0	-
 Tests/JXLEncoderTests/Fixtures/cfl_endpoint_444.jpg	fixture	e02a99d7b8c250310e528538c983ad3b73efc7787743326119b52f39dd6aa7ef	libjpeg-turbo	Reference/harness/generate_cfl_endpoint.cc	JPEG_PREFIX=<pinned libjpeg-turbo 3.2.1> Reference/make_cfl_endpoint_fixture.sh	8x8 YCbCr 4:4:4; all quantizers 1; Y AC coefficients 84,84; Cb AC coefficients 128,128; Cr AC zero	libjpeg-turbo 3.2.1	baseline sequential JPEG, one block per component	JPEGCfLTests.jpegCfLUnrepresentableWinnerUsesZeroCorrelation,JPEGCfLIntegrationTests.actualJPEGCfLSerializationCrossCheck

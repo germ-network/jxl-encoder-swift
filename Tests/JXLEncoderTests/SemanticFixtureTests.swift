@@ -32,35 +32,30 @@ struct SemanticCorpusEntry: CustomTestStringConvertible, Sendable {
 		SemanticCorpusEntry(
 			name: "edge", input: .linear(file: "edge_linear"), distance: 1,
 			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"],
-				"inverse_quant_matrix": ["GER-3387"],
+				"ac_entropy_alphabet": ["GER-3386"]
 			]),
 		SemanticCorpusEntry(
 			name: "multigroup", input: .linear(file: "multigroup_linear"), distance: 1,
 			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"],
-				"inverse_quant_matrix": ["GER-3387"],
+				"ac_entropy_alphabet": ["GER-3386"]
 			]),
 		SemanticCorpusEntry(
 			name: "flower_512_d1", input: .srgb8(file: "flower_512"), distance: 1,
 			knownIssues: [
 				"ac_entropy_alphabet": ["GER-3386"],
 				"image_sample_format": ["GER-3387"],
-				"inverse_quant_matrix": ["GER-3387"],
 			]),
 		SemanticCorpusEntry(
 			name: "flower_512_d3", input: .srgb8(file: "flower_512"), distance: 3,
 			knownIssues: [
 				"ac_entropy_alphabet": ["GER-3386"],
 				"image_sample_format": ["GER-3387"],
-				"inverse_quant_matrix": ["GER-3387"],
 			]),
 		SemanticCorpusEntry(
 			name: "flower_1024", input: .srgb8(file: "flower_1024"), distance: 1,
 			knownIssues: [
 				"ac_entropy": ["GER-3386"],
 				"image_sample_format": ["GER-3387"],
-				"inverse_quant_matrix": ["GER-3387"],
 			]),
 	]
 }
