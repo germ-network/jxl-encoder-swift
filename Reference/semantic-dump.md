@@ -330,14 +330,13 @@ coefficient-stage observations as absolute-group/channel-major AC and
 full-frame channel-major DC arrays. Pixel semantic tests compare every Swift
 AC and DC integer against these observations after sorting lifecycle metadata
 by absolute group ID and mapping AC groups into full-frame coordinates.
-Expected per-channel divergences are isolated under GER-3387. Separate synthetic values continue to verify
+Every AC and DC integer matches. Separate synthetic values continue to verify
 placement of channel, group, and block identity; metadata checks full-frame
 group extents and lifecycle.
 
 The eight matrix and DC-constant float fields use `ulps(0)`, preserving
-signed-zero differences. The inverse AC matrix's demonstrated one-ULP entries
-remain a GER-3387 known issue; forward AC matrices and both DC constant sets
-are compared independently.
+signed-zero differences. The forward and inverse AC matrices and both DC
+constant sets are compared independently.
 
 `coeff_order.nondefault_orders` describes the decoded permutation, not the
 signaling syntax. At the pinned e4 configuration upstream clears the signaled

@@ -2,9 +2,10 @@
 //  FastMath.swift
 //  JXLEncoder
 //
-//  Port of the polynomial approximations in libjxl's lib/jxl/base/fast_math-inl.h.
-//  These are deliberately *not* libm: the quantization weights are built with
-//  these exact approximations, and substituting accurate versions changes them.
+//  `log2` and `pow2` follow libjxl's lib/jxl/base/fast_math-inl.h; the ratio
+//  helpers below them are libjxl-tiny's. These are deliberately *not* libm: the
+//  quantization weights and entropy cost estimates are built with these exact
+//  approximations, and substituting accurate versions changes them.
 //
 
 enum FastMath {

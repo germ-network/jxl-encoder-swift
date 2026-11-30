@@ -27,10 +27,15 @@ but the modules themselves are still tiny's structure):
 
 `ACContext` · `ACGroupEncoder` · `ACTokenizer` · `BitWriter` · `ContextTree` ·
 `DCGroupEncoder` · `DCPredictor` · `DCT` · `DistanceParams` · `Encoder` ·
-`EncoderError` · `EntropyCode` · `EntropyCodeWriter` · `FastMath` ·
+`EncoderError` · `EntropyCode` · `EntropyCodeWriter` ·
 `FrameAssembly` · `HistogramCluster` · `HuffmanTree` · `ImageHeader` ·
-`PrefixCodeWriter` · `QuantMatrices` · `Quantizer` · `QuantizeRoundtrip` ·
+`PrefixCodeWriter` · `Quantizer` · `QuantizeRoundtrip` ·
 `Token` · `XYB`
+
+Translated from full `libjxl`, replacing earlier literal tables: `QuantMatrices`
+(`quant_weights.cc`'s `GetQuantWeights`), `SRGBTransfer` (`cms/transfer_functions-inl.h`'s
+`TF_SRGB::DisplayFromEncoded`), and `FastMath`'s `log2`, `pow2` and `pow`
+(`base/fast_math-inl.h`), whose remaining helpers are tiny's.
 
 From full `libjxl` directly, with no `libjxl-tiny` counterpart at all —
 `libjxl-tiny` has neither ANS (prefix codes only), coefficient reordering, nor
@@ -45,8 +50,7 @@ they were written against full `libjxl`'s source from the start:
 (`enc_frame.cc`'s `ComputeJPEGTranscodingData`, `ac_context.h`'s
 `BlockCtxMap::Context`, `enc_context_map.cc`) · `JPEGTranscode` (mirrors
 `enc_frame.cc`'s `ComputeJPEGTranscodingData` ingestion) · `QuantMatrixWriter`
-(`DequantMatricesEncode`/`EncodeQuantTable`) · `SRGBTransfer` (`cms/transfer_functions-inl.h`'s
-`TF_SRGB::DisplayFromEncoded`)
+(`DequantMatricesEncode`/`EncodeQuantTable`)
 
 **Generated tables.** These hold upstream constants, extracted by compiler-driven
 generators in `Reference/legacy-tiny/tools/` rather than transcribed by hand:

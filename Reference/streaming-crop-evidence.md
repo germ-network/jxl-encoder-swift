@@ -21,31 +21,9 @@ The first-group-only settings therefore resolve to the same values as one-shot a
 
 ## Observed differences
 
-`coefficientIntegersMatchPinnedStages` compares every AC and DC integer against the reference harness, which itself emulates the per-DC-group crop (`Reference/harness/src/cmd_pixel_stages.cc:74-75`, `88-89`, `132`). DC matches exactly in all channels. AC differs in 19 coefficients, all by exactly 1 (delta = Swift − reference). `pixel_lifecycle_2057x521` has 2 DC groups (boundary between block columns 255 and 256, x = 2048), 258x66 blocks; `flower_1024` has one DC group, 128x128 blocks. "AC-group edge" is the distance in blocks to a 32-block AC-group boundary.
+`coefficientIntegersMatchPinnedStages` compares every AC and DC integer against the reference harness, which itself emulates the per-DC-group crop (`Reference/harness/src/cmd_pixel_stages.cc:74-75`, `88-89`, `132`).
 
-| fixture | ch | block row, col | k | Swift | ref | delta | to DC boundary | to frame edge | to AC-group edge |
-|---|---|---|---|---|---|---|---|---|---|
-| flower_1024 | c0 | 86, 105 | 16 | 1 | 2 | -1 | n/a | 22 | 9 |
-| flower_1024 | c0 | 101, 69 | 9 | 1 | 2 | -1 | n/a | 26 | 5 |
-| lifecycle | c0 | 3, 79 | 49 | -1 | 0 | -1 | 176 | 3 | 3 |
-| lifecycle | c0 | 7, 206 | 26 | 1 | 0 | +1 | 49 | 7 | 7 |
-| lifecycle | c0 | 24, 189 | 37 | 2 | 1 | +1 | 66 | 24 | 2 |
-| lifecycle | c0 | 28, 203 | 18 | 0 | -1 | +1 | 52 | 28 | 3 |
-| lifecycle | c0 | 29, 107 | 41 | -1 | -2 | +1 | 148 | 29 | 2 |
-| lifecycle | c0 | 35, 5 | 59 | 0 | -1 | +1 | 250 | 5 | 3 |
-| lifecycle | c0 | 38, 222 | 10 | 2 | 1 | +1 | 33 | 27 | 1 |
-| lifecycle | c0 | 39, 87 | 42 | 3 | 2 | +1 | 168 | 26 | 7 |
-| lifecycle | c0 | 39, 200 | 3 | -1 | 0 | -1 | 55 | 26 | 7 |
-| lifecycle | c0 | 47, 143 | 38 | 2 | 1 | +1 | 112 | 18 | 15 |
-| lifecycle | c0 | 52, 73 | 10 | -1 | 0 | -1 | 182 | 13 | 9 |
-| lifecycle | c0 | 61, 194 | 40 | -1 | 0 | -1 | 61 | 4 | 2 |
-| lifecycle | c0 | 63, 50 | 8 | 6 | 7 | -1 | 205 | 2 | 0 |
-| lifecycle | c1 | 5, 161 | 41 | 1 | 0 | +1 | 94 | 5 | 1 |
-| lifecycle | c1 | 39, 196 | 1 | -1 | -2 | +1 | 59 | 26 | 4 |
-| lifecycle | c2 | 39, 196 | 1 | 3 | 4 | -1 | 59 | 26 | 4 |
-| lifecycle | c2 | 61, 137 | 42 | 0 | 1 | -1 | 118 | 4 | 2 |
-
-None is within 33 blocks of the DC boundary or closer than 2 blocks to a frame edge, and `flower_1024` (one DC group, no crop) shows the same kind of difference. They are not cropping-caused; they remain under the quantization-rounding issue.
+No AC or DC integer differs on `flower_1024` or `pixel_lifecycle_2057x521`. Earlier one-unit AC differences came from the stage harness scaling 8-bit input by `/ 255.0f` instead of the public encoder's `* (1.0f / 255)` (`lib/jxl/enc_external_image.cc:75`), through the sRGB linearization; they were not cropping-caused.
 
 ## Exact match where patch geometry acts
 
