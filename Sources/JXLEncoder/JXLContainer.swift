@@ -17,13 +17,17 @@ enum JXLContainer {
 	/// One ISOBMFF box: the 4-byte big-endian size including this 8-byte
 	/// header, the type, then `contents`.
 	static func box(_ type: BoxType, _ contents: [UInt8]) -> [UInt8] {
-		preconditionFailure("not built")
+		let size = contents.count + 8
+		precondition(size <= Int(UInt32.max), "box needs the large-size header")
+		return withUnsafeBytes(of: UInt32(size).bigEndian, Array.init)
+			+ Array(type.rawValue.utf8) + contents
 	}
 
 	/// Whether libjxl signals level 10 for this image: a side over 2^18, more
 	/// than 2^28 pixels, or an ICC profile over 2^22 bytes.
 	static func requiresLevel10(width: Int, height: Int, iccByteCount: Int) -> Bool {
-		preconditionFailure("not built")
+		max(width, height) > 1 << 18 || width * height > 1 << 28
+			|| iccByteCount > 1 << 22
 	}
 
 	/// The signature and `ftyp`, `jxll` when `requiresLevel10`, `header` as the

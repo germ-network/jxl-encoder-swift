@@ -45,12 +45,30 @@ struct JXLContainerTests {
 
 	@Test("a box is its big-endian size with the header, its type, then its contents")
 	func boxHeader() throws {
-		Issue.record("pending")
+		#expect(
+			JXLContainer.box(.jbrd, [1, 2, 3])
+				== [0, 0, 0, 11, 0x6A, 0x62, 0x72, 0x64, 1, 2, 3])
+		#expect(JXLContainer.box(.xml, []) == [0, 0, 0, 8, 0x78, 0x6D, 0x6C, 0x20])
+		let multiByte = JXLContainer.box(.jxlp, [UInt8](repeating: 7, count: 300))
+		#expect(multiByte.prefix(8) == [0, 0, 1, 52, 0x6A, 0x78, 0x6C, 0x70])
+		#expect(multiByte.count == 308)
+		#expect(JXLContainerTests.boxes(multiByte)?.first?.contents.count == 300)
 	}
 
 	@Test("level 10 is required past 2^18 a side, 2^28 pixels or a 2^22-byte profile")
 	func level10Rule() throws {
-		Issue.record("pending")
+		let side = 1 << 18
+		func level10(_ w: Int, _ h: Int, _ icc: Int) -> Bool {
+			JXLContainer.requiresLevel10(width: w, height: h, iccByteCount: icc)
+		}
+		#expect(!level10(side, 1, 0))
+		#expect(level10(side + 1, 1, 0))
+		#expect(!level10(1, side, 0))
+		#expect(level10(1, side + 1, 0))
+		#expect(!level10(16384, 16384, 0))
+		#expect(level10(16384, 16385, 0))
+		#expect(!level10(640, 480, 1 << 22))
+		#expect(level10(640, 480, (1 << 22) + 1))
 	}
 
 	@Test("jxll(10) follows ftyp only when level 10 is required")

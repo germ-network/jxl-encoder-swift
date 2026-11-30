@@ -132,6 +132,7 @@ The checker proves shape, not completeness of rows within a file: that one row p
 | `JO` | JPEGOrientation.swift |
 | `JP` | JPEGParser.swift |
 | `JR` | JPEGRecompression.swift |
+| `JC` | JXLContainer.swift |
 | `JF` | JPEGCfL.swift |
 | `JT` | JPEGTranscode.swift |
 | `LZ` | LZ77.swift |
