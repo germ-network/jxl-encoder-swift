@@ -94,47 +94,56 @@ public enum ImageHeader {
 
 		try SizeHeader(width: width, height: height).write(to: &writer)
 
-		writer.write(1, 0)  // not all default image metadata
-		writer.write(1, 0)  // no extra fields
-		if xybEncoded {
-			writer.write(1, 1)  // floating point samples
-			writer.write(2, 0)  // 32 bits per sample
-			writer.write(4, 7)  // 8 exponent bits
-			writer.write(1, 0)  // modular 16 bit sufficient
-		} else {
-			// A JPEG transcode carries 8-bit samples in their original colour
-			// space, and the sample format is how the decoder learns what range
-			// the reconstructed values live in. Declaring the XYB path's float32
-			// here leaves every coefficient correct and every pixel wrong, which
-			// is exactly what it did.
-			writer.write(1, 0)  // integer samples
-			writer.write(2, 0)  // 8 bits per sample
-			writer.write(1, 1)  // modular 16 bit sufficient
-		}
-		writer.write(2, 0)  // no extra channels
-		writer.write(1, xybEncoded ? 1 : 0)  // xyb encoded
 		// ColorEncoding is all_default when it equals upstream's default: RGB, no
 		// profile, D65, sRGB primaries, sRGB transfer, relative intent (the
 		// intent written below). color_encoding_internal.cc:145-149.
-		if iccProfile == nil, !isGrayscale, transferFunction == .sRGB {
-			writer.write(1, 1)  // all default color encoding
+		let defaultColorEncoding =
+			iccProfile == nil && !isGrayscale && transferFunction == .sRGB
+		// libjxl's `modular_16_bit_buffer_sufficient` for an input of this
+		// format (encode.cc:1328-1331): XYB output never needs more.
+		let bitsPerSample = sampleFormat == .uint8 ? 8 : 32
+		let modular16 = xybEncoded || bitsPerSample <= 12
+		// ImageMetadata is all_default when every field is, which at 8-bit
+		// integer samples is exactly XYB (which implies modular16) with a default
+		// colour encoding
+		// (image_metadata.cc:283-287).
+		if xybEncoded && sampleFormat == .uint8 && defaultColorEncoding {
+			writer.write(1, 1)  // all default image metadata
 		} else {
-			writer.write(1, 0)  // not all default color encoding
-			writer.write(1, iccProfile == nil ? 0 : 1)  // want icc
-			writer.write(2, isGrayscale ? 1 : 0)  // color space
-			// color_encoding_internal.cc:158 skips the enums under want_icc.
-			if iccProfile == nil {
-				writer.write(2, 1)  // D65 white point
-				if !isGrayscale {
-					writer.write(2, 1)  // sRGB primaries
-				}
-				writer.write(1, 0)  // no gamma
-				writer.write(2, 2)  // transfer function selector bits (2 .. 17)
-				writer.write(4, transferFunction.enumValue - 2)
-				writer.write(2, 1)  // relative rendering intent
+			writer.write(1, 0)  // not all default image metadata
+			writer.write(1, 0)  // no extra fields
+			switch sampleFormat {
+			case .uint8:
+				writer.write(1, 0)  // integer samples
+				writer.write(2, 0)  // 8 bits per sample
+			case .float32:
+				writer.write(1, 1)  // floating point samples
+				writer.write(2, 0)  // 32 bits per sample
+				writer.write(4, 7)  // 8 exponent bits
 			}
+			writer.write(1, modular16 ? 1 : 0)  // modular 16 bit sufficient
+			writer.write(2, 0)  // no extra channels
+			writer.write(1, xybEncoded ? 1 : 0)  // xyb encoded
+			if defaultColorEncoding {
+				writer.write(1, 1)  // all default color encoding
+			} else {
+				writer.write(1, 0)  // not all default color encoding
+				writer.write(1, iccProfile == nil ? 0 : 1)  // want icc
+				writer.write(2, isGrayscale ? 1 : 0)  // color space
+				// color_encoding_internal.cc:158 skips the enums under want_icc.
+				if iccProfile == nil {
+					writer.write(2, 1)  // D65 white point
+					if !isGrayscale {
+						writer.write(2, 1)  // sRGB primaries
+					}
+					writer.write(1, 0)  // no gamma
+					writer.write(2, 2)  // transfer selector bits (2 .. 17)
+					writer.write(4, transferFunction.enumValue - 2)
+					writer.write(2, 1)  // relative rendering intent
+				}
+			}
+			writer.write(2, 0)  // no extensions
 		}
-		writer.write(2, 0)  // no extensions
 		writer.write(1, 1)  // all default transform data
 		if let iccProfile, !ICCCodec.write(iccProfile, to: &writer) {
 			throw EncoderError.unsupportedICCProfile

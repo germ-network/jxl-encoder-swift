@@ -41,11 +41,13 @@ struct OneShotByteStabilityTests {
 	// moved to the TF_SRGB translation with the float-reciprocal byte scale, and
 	// again for the size header's ratio form (IH-07, headers.cc:67-94: 600x400 is
 	// 3/2), and for the colour encoding's all_default form (IH-02,
-	// color_encoding_internal.cc:145-149). Only the codestream header changed.
+	// color_encoding_internal.cc:145-149), and for the 8-bit sample format that makes
+	// pixel ImageMetadata all_default (IH-01, image_metadata.cc:283-287). Only the
+	// codestream header changed.
 	static let eightGroup =
-		"c577502f93048946307a3af3455e304bd29ec8060e00f853d8637c84d80f2b56"
+		"0a11c613d493a9b25fed77f78d74e48f1a7de17180fa665435309383f7bb096e"
 	static let resampled =
-		"e035d97133f97a759c1f274a03c13ae3f418c9d5b47e892a7c10d83401f33122"
+		"46fe45a380f80b6526c1be8c1d493582d9acc3d239f5866ac59c0b95187bfdaf"
 	static let jpeg = [
 		"f9e2d3a578b0d7e7d9bd5a527aeb874adbd83cb7666691bff7af919baa153924",
 		"0cd0a6e9df7d3d5341a8bb312f0c06571109c31582fb2dba69f66e26aa2b4b86",

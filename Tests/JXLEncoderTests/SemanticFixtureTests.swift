@@ -42,20 +42,16 @@ struct SemanticCorpusEntry: CustomTestStringConvertible, Sendable {
 		SemanticCorpusEntry(
 			name: "flower_512_d1", input: .srgb8(file: "flower_512"), distance: 1,
 			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"],
-				"image_sample_format": ["GER-3387"],
+				"ac_entropy_alphabet": ["GER-3386"]
 			]),
 		SemanticCorpusEntry(
 			name: "flower_512_d3", input: .srgb8(file: "flower_512"), distance: 3,
 			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"],
-				"image_sample_format": ["GER-3387"],
+				"ac_entropy_alphabet": ["GER-3386"]
 			]),
 		SemanticCorpusEntry(
 			name: "flower_1024", input: .srgb8(file: "flower_1024"), distance: 1,
-			knownIssues: [
-				"image_sample_format": ["GER-3387"]
-			]),
+			knownIssues: [:]),
 	]
 }
 
@@ -253,7 +249,7 @@ struct SemanticFixtureTests {
 			var writer = BitWriter()
 			try ImageHeader.write(
 				width: input.width, height: input.height, transferFunction: .linear,
-				to: &writer)
+				sampleFormat: .float32, to: &writer)
 			try Encoder.encodeFrame(
 				pixelFrame: pixelFrame, params: params,
 				writer: &writer)

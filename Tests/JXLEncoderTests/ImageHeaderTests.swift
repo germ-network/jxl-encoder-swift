@@ -162,19 +162,18 @@ extension ImageHeaderTests {
 					var bits = HeaderBits(bytes: w.take())
 					#expect(bits.read(16) == 0x0AFF)
 					_ = bits.sizeHeader()
-					let metadata: [(Int, UInt64)] =
-						xyb
-						? [
-							(1, 0), (1, 0), (1, 1), (2, 0), (4, 7),
-							(1, 0), (2, 0), (1, 1), (1, 0),
-						]
-						: [
-							(1, 0), (1, 0), (1, 0), (2, 0), (1, 1),
-							(2, 0), (1, 0), (1, 0),
-						]
+					// all_default, extra_fields, 8-bit integer samples, modular 16 bit
+					// (always set for XYB), no extra channels, xyb_encoded.
+					let metadata: [(Int, UInt64)] = [
+						(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (2, 0),
+						(1, xyb ? 1 : 0),
+					]
 					for (count, value) in metadata {
 						#expect(UInt64(bits.read(count)) == value)
 					}
+					#expect(
+						bits.read(1) == 0, "not all default colour encoding"
+					)
 					let label = "xyb \(xyb) gray \(gray) \(tf)"
 					#expect(bits.read(1) == 0, "\(label) want_icc")
 					#expect(

@@ -189,13 +189,18 @@ struct ImageHeaderReferenceTests {
 							bytes: writer.take())
 						_ = bits.read(16)
 						_ = bits.sizeHeader()
-						// Image metadata through xyb_encoded.
-						_ = bits.read(xyb ? 13 : 9)
-						let isDefault = bits.read(1) == 1
+						let isDefault = !gray && !profiled && tf == .sRGB
+						if xyb && isDefault {
+							// The whole ImageMetadata is all_default, colour encoding included.
+							#expect(bits.read(1) == 1)
+							continue
+						}
 						#expect(
-							isDefault
-								== (!gray && !profiled
-									&& tf == .sRGB),
+							bits.read(1) == 0,
+							"metadata is not all_default")
+						_ = bits.read(8)  // through xyb_encoded
+						#expect(
+							(bits.read(1) == 1) == isDefault,
 							"xyb \(xyb) gray \(gray) \(tf) profiled \(profiled)"
 						)
 					}
@@ -205,14 +210,58 @@ struct ImageHeaderReferenceTests {
 	}
 
 	/// 8-bit input declares 8-bit integer samples and float input declares
-	/// float32 with 8 exponent bits; both set modular_16_bit_buffer_sufficient,
-	/// as lossy cjxl does (encode.cc:1316-1333).
-	@Test(.disabled("not yet implemented"))
-	func sampleFormatFieldsFollowInput() throws {}
+	/// float32 with 8 exponent bits. modular_16_bit_buffer_sufficient is set for
+	/// XYB, and otherwise only at 12 bits or fewer (encode.cc:1328-1331).
+	@Test
+	func sampleFormatFieldsFollowInput() throws {
+		for (xyb, format, modular16) in [
+			(true, SampleFormat.uint8, true), (true, .float32, true),
+			(false, .uint8, true), (false, .float32, false),
+		] {
+			var writer = BitWriter()
+			try ImageHeader.write(
+				width: 64, height: 64, transferFunction: .linear, xybEncoded: xyb,
+				isGrayscale: false, sampleFormat: format, to: &writer)
+			var bits = ImageHeaderTests.HeaderBits(bytes: writer.take())
+			_ = bits.read(16)
+			_ = bits.sizeHeader()
+			let label = "xyb \(xyb) \(format)"
+			#expect(bits.read(1) == 0, "\(label) all_default")
+			#expect(bits.read(1) == 0, "\(label) extra_fields")
+			#expect(bits.read(1) == (format == .float32 ? 1 : 0), "\(label) floating")
+			#expect(bits.read(2) == 0, "\(label) bits_per_sample selector")
+			if format == .float32 {
+				#expect(bits.read(4) == 7, "\(label) exponent bits")
+			}
+			#expect(bits.read(1) == (modular16 ? 1 : 0), "\(label) modular16")
+		}
+		var defaults = BitWriter()
+		try ImageHeader.write(
+			width: 64, height: 64, transferFunction: .sRGB, xybEncoded: true,
+			isGrayscale: false, sampleFormat: .uint8, to: &defaults)
+		var bits = ImageHeaderTests.HeaderBits(bytes: defaults.take())
+		_ = bits.read(16)
+		_ = bits.sizeHeader()
+		#expect(bits.read(1) == 1, "8-bit XYB sRGB metadata is all_default")
+		var float = BitWriter()
+		try ImageHeader.write(
+			width: 64, height: 64, transferFunction: .sRGB, xybEncoded: true,
+			isGrayscale: false, sampleFormat: .float32, to: &float)
+		var floatBits = ImageHeaderTests.HeaderBits(bytes: float.take())
+		_ = floatBits.read(16)
+		_ = floatBits.sizeHeader()
+		#expect(floatBits.read(1) == 0, "float32 metadata is not all_default")
+	}
 
 	/// The pixel path's whole header equals cjxl's.
-	@Test(.disabled("not yet implemented"), arguments: goldens)
-	func pixelHeaderMatchesCjxl(golden: Golden) throws {}
+	@Test(arguments: goldens)
+	func pixelHeaderMatchesCjxl(golden: Golden) throws {
+		var writer = BitWriter()
+		try ImageHeader.write(
+			width: golden.width, height: golden.height, transferFunction: .sRGB,
+			xybEncoded: true, isGrayscale: golden.isGrayscale, to: &writer)
+		#expect(writer.take() == golden.bytes)
+	}
 
 	/// The JPEG transcode header equals the committed cjxl -j output's prefix
 	/// (Fixtures/ac_entropy_jpeg_2x1.jxl, 513x267, colour encoding all_default).
@@ -238,7 +287,37 @@ struct ImageHeaderReferenceTests {
 		/// only from `DJXL_REFERENCE`, as in `DJXLReconstructionTests`.
 		@Test(
 			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil),
-			.disabled("not yet implemented"))
-		func djxlDecodesEverySizeFormAsEightBit() throws {}
+			arguments: ImageHeaderReferenceTests.goldens.filter { !$0.isGrayscale })
+		func djxlDecodesEverySizeFormAsEightBit(golden: ImageHeaderReferenceTests.Golden)
+			throws
+		{
+			let binary = try #require(
+				ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
+			let image = try ConcurrentEncodeTests.image(
+				width: golden.width, height: golden.height)
+			let stream = try Encoder.encode(image, distance: 1.0)
+			let directory = FileManager.default.temporaryDirectory
+				.appendingPathComponent("djxl-\(UUID().uuidString)")
+			try FileManager.default.createDirectory(
+				at: directory, withIntermediateDirectories: true)
+			defer { try? FileManager.default.removeItem(at: directory) }
+			let input = directory.appendingPathComponent("in.jxl")
+			let output = directory.appendingPathComponent("out.ppm")
+			try Data(stream).write(to: input)
+			let process = Process()
+			process.executableURL = URL(fileURLWithPath: binary)
+			process.arguments = [input.path, output.path]
+			process.standardOutput = FileHandle.nullDevice
+			process.standardError = FileHandle.nullDevice
+			try process.run()
+			process.waitUntilExit()
+			#expect(process.terminationStatus == 0)
+			let decoded = [UInt8](try Data(contentsOf: output))
+			let header = "P6\n\(golden.width) \(golden.height)\n255\n"
+			#expect(decoded.starts(with: Array(header.utf8)))
+			#expect(
+				decoded.count == header.utf8.count + golden.width * golden.height
+					* 3)
+		}
 	}
 #endif

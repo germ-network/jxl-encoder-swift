@@ -48,17 +48,24 @@ struct LoopFilterTests {
 		var reader = BitReader(bytes: codestream)
 		#expect(reader.read(16) == 0x0AFF)
 		reader.skipSizeHeader()
-		_ = reader.read(1 + 1)
+		let xybEncoded: Bool
 		if reader.read(1) == 1 {
-			_ = reader.read(2 + 4 + 1)
+			// All-default ImageMetadata is XYB; transform data follows.
+			xybEncoded = true
+			_ = reader.read(1)
 		} else {
-			_ = reader.read(2 + 1)
+			_ = reader.read(1)  // extra_fields
+			if reader.read(1) == 1 {
+				_ = reader.read(2 + 4 + 1)
+			} else {
+				_ = reader.read(2 + 1)
+			}
+			_ = reader.read(2)
+			xybEncoded = reader.read(1) == 1
+			// Colour encoding (all_default, or the explicit fields), extensions
+			// and transform data.
+			_ = reader.read(reader.read(1) == 1 ? 3 : 19)
 		}
-		_ = reader.read(2)
-		let xybEncoded = reader.read(1) == 1
-		// Colour encoding (all_default, or the explicit fields), extensions and
-		// transform data.
-		_ = reader.read(reader.read(1) == 1 ? 3 : 19)
 		reader.alignToByte()
 
 		_ = reader.read(1 + 2 + 1)
