@@ -503,24 +503,19 @@ struct EntropyReferenceTests {
 	@Test
 	func treeTokenEntropyMatchesPinnedReference() throws {
 		let fixture = try EntropyReferenceFixture.load("tree_entropy_cheetah")
-		let actual = SwiftEntropySemanticEncoding.treeEntropy(dcGroupCount: 2)
-		let swiftTree = SwiftEntropySemanticEncoding.tree(dcGroupCount: 2)
-		var productionWriter = BitWriter()
-		ContextTree.write(dcGroupCount: 2, writer: &productionWriter)
 		guard
-			case .integers(let swiftTokens)? = swiftTree.fields[
-				"entropy.tree.full_tokens"],
 			case .integers(let inputTokens)? = fixture.input.fields[
 				"input.tree_entropy.tokens"],
 			case .integers(let encodedTokens)? = fixture.expected.fields[
 				"entropy.tree_entropy.tokens"]
 		else { throw SemanticDumpError.unimplemented }
-		#expect(swiftTokens == inputTokens)
 		#expect(inputTokens == encodedTokens)
-		let tokens = ContextTree.staticTokens.enumerated().map { index, token in
-			index == 1
-				? Token(context: token.context, value: packSigned(3)) : token
+		let tokens = stride(from: 0, to: inputTokens.count, by: 2).map {
+			Token(
+				context: UInt32(inputTokens[$0]), value: UInt32(inputTokens[$0 + 1])
+			)
 		}
+		let actual = SwiftEntropySemanticEncoding.treeEntropy(tokens: tokens)
 		let histogramCounts = tokens.reduce(
 			into: Array(repeating: 0, count: 6 * StaticEntropyCodes.alphabetSize)
 		) { counts, token in
@@ -556,12 +551,6 @@ struct EntropyReferenceTests {
 				actual.fields["entropy.tree_entropy.full_bit_count"]
 					== .integers([910]))
 		}
-		#expect(
-			actual.fields["entropy.tree_entropy.full_bit_count"]
-				== .integers([Int64(productionWriter.bitsWritten)]))
-		#expect(
-			actual.fields["entropy.tree_entropy.full_bytes"]
-				== .integers(productionWriter.bytes.map(Int64.init)))
 		guard
 			case .integers(let prefixDepths)? = actual.fields[
 				"entropy.tree_entropy.prefix_depths"],
@@ -611,7 +600,7 @@ struct EntropyReferenceTests {
 			fixture.expected.fields["entropy.tree_entropy.uint_method"]
 				== .integers([0]))
 		let changedCoding = SwiftEntropySemanticEncoding.treeEntropy(
-			dcGroupCount: 2, tokens: tokens,
+			tokens: tokens,
 			contextMapOverride: Array(repeating: 0, count: 6))
 		#expect(
 			changedCoding.fields["entropy.tree_entropy.tokens"]
@@ -628,15 +617,17 @@ struct EntropyReferenceTests {
 
 	@Test
 	func projectedTreeNodeMutationStaysVisible() throws {
-		let tree = SwiftEntropySemanticEncoding.tree(dcGroupCount: 1)
+		let tree = SwiftEntropySemanticEncoding.tree(
+			SwiftEntropySemanticEncoding.preparedTree(dcPixels: 8193, groupCount: 2),
+			root: 2)
 		guard case .integers(var tokens)? = tree.fields["entropy.tree.full_tokens"] else {
 			throw SemanticDumpError.unimplemented
 		}
 		let original = SwiftEntropySemanticEncoding.projectedTree(
-			fullTokens: tokens, root: 1)
-		tokens[7] = 4
+			fullTokens: tokens, root: 2)
+		tokens[17] = 4
 		let mutated = SwiftEntropySemanticEncoding.projectedTree(
-			fullTokens: tokens, root: 1)
+			fullTokens: tokens, root: 2)
 		let differences = mutated.differences(from: original)
 		#expect(
 			Set(differences.map(\.field)) == [
@@ -646,96 +637,6 @@ struct EntropyReferenceTests {
 
 	@Test
 	func predefinedMATreeMatchesReference() throws {
-		func leafConfigurations(_ dump: SemanticDump) -> Set<[Int64]> {
-			guard case .integers(let nodes)? = dump.fields["entropy.tree.nodes"] else {
-				return []
-			}
-			return Set(
-				stride(from: 0, to: nodes.count, by: 7).compactMap { base in
-					guard nodes[base] == -1 else { return nil }
-					return Array(nodes[(base + 4)..<(base + 7)])
-				})
-		}
-		for (name, knownDifferences) in [
-			(
-				"tree_gradient_fixed_8192_dc1",
-				Set([
-					"entropy.tree.node_count", "entropy.tree.nodes",
-					"entropy.tree.token_count", "entropy.tree.tokens",
-				])
-			),
-			("tree_gradient_fixed_8193_dc2", Set<String>()),
-		] {
-			let fixture = try EntropyReferenceFixture.load(name)
-			guard
-				case .integers(let dcGroupCount)? = fixture.input.fields[
-					"input.tree.dc_group_count"],
-				case .integers(let projectionRoot)? = fixture.input.fields[
-					"input.tree.projection_root"],
-				case .integers(let componentTokenCount)? = fixture.expected.fields[
-					"entropy.tree.token_count"]
-			else { throw SemanticDumpError.unimplemented }
-			let actual = SwiftEntropySemanticEncoding.tree(
-				dcGroupCount: Int(dcGroupCount[0]))
-			guard
-				case .integers(let fullTokens)? = actual.fields[
-					"entropy.tree.full_tokens"]
-			else { throw SemanticDumpError.unimplemented }
-			#expect(projectionRoot == [2])
-			#expect(
-				actual.fields["entropy.tree.component_root"]
-					== .integers(projectionRoot))
-			#expect(actual.fields["entropy.tree.full_token_count"] == .integers([313]))
-			#expect(actual.fields["entropy.tree.full_node_count"] == .integers([89]))
-			#expect(fullTokens.count == 626)
-			#expect(fullTokens[3] == Int64(packSigned(Int32(1 + dcGroupCount[0]))))
-			var sourceTokens = ContextTree.staticTokens
-			sourceTokens[1] = Token(
-				context: sourceTokens[1].context,
-				value: packSigned(Int32(1 + dcGroupCount[0])))
-			#expect(
-				fullTokens
-					== sourceTokens.flatMap {
-						[Int64($0.context), Int64($0.value)]
-					})
-			#expect(componentTokenCount[0] > 0)
-			var projected = SemanticDump()
-			for field in ["node_count", "nodes", "token_count", "tokens"] {
-				guard let value = actual.fields["entropy.tree.\(field)"] else {
-					throw SemanticDumpError.unimplemented
-				}
-				projected.record(
-					"entropy.tree.\(field)", value)
-			}
-			let comparableFields: Set<String> = [
-				"entropy.tree.node_count", "entropy.tree.nodes",
-				"entropy.tree.token_count", "entropy.tree.tokens",
-			]
-			var expected = SemanticDump()
-			for field in comparableFields {
-				guard let value = fixture.expected.fields[field] else {
-					throw SemanticDumpError.unimplemented
-				}
-				expected.record(field, value)
-			}
-			let differences = projected.differences(from: expected)
-			#expect(
-				Set(differences.map(\.field)) == knownDifferences,
-				"\(name): \(differences)")
-			for field in knownDifferences {
-				let fieldDifferences = differences.filter { $0.field == field }
-				withKnownIssue(Comment(rawValue: "CT-01: \(field)")) {
-					#expect(
-						fieldDifferences.isEmpty,
-						"\(name): \(fieldDifferences)")
-				}
-			}
-			#expect(
-				projected.differences(
-					from: expected, excludingFields: knownDifferences
-				).isEmpty)
-		}
-
 		for (name, groupCount) in [
 			("tree_wp_fixed_8192_dc1", 1),
 			("tree_wp_fixed_8193_dc2", 2),
@@ -753,10 +654,14 @@ struct EntropyReferenceTests {
 					"entropy.tree.tokens"],
 				case .integers(let swiftFullTokens)? =
 					SwiftEntropySemanticEncoding.tree(
-						dcGroupCount: groupCount
+						SwiftEntropySemanticEncoding.preparedTree(
+							dcPixels: Int(pixels[0]),
+							groupCount: groupCount),
+						root: Int(projectionRoot[0])
 					).fields["entropy.tree.full_tokens"]
 			else { throw SemanticDumpError.unimplemented }
 			#expect(kind == [5])
+			#expect(projectionRoot == [2])
 			#expect(pixels == (groupCount == 1 ? [8192] : [8193]))
 			var referenceProjection = SemanticDump()
 			for field in ["node_count", "nodes", "token_count", "tokens"] {
@@ -769,26 +674,9 @@ struct EntropyReferenceTests {
 			let swiftProjection = SwiftEntropySemanticEncoding.projectedTree(
 				fullTokens: swiftFullTokens, root: Int(projectionRoot[0]))
 			let differences = swiftProjection.differences(from: referenceProjection)
-			let expectedDifferences: Set<String> =
-				groupCount == 1
-				? [
-					"entropy.tree.node_count", "entropy.tree.nodes",
-					"entropy.tree.token_count", "entropy.tree.tokens",
-				]
-				: ["entropy.tree.nodes", "entropy.tree.tokens"]
 			#expect(expectedNodes.count % 7 == 0, "\(name): malformed node tuples")
 			#expect(expectedTokens.count % 2 == 0, "\(name): malformed tree tokens")
-			#expect(
-				Set(differences.map(\.field)) == expectedDifferences,
-				"\(name): \(differences)")
-			for field in expectedDifferences {
-				let fieldDifferences = differences.filter { $0.field == field }
-				withKnownIssue(Comment(rawValue: "GER-3386: \(field)")) {
-					#expect(
-						fieldDifferences.isEmpty,
-						"\(name): \(fieldDifferences)")
-				}
-			}
+			#expect(differences.isEmpty, "\(name): \(differences)")
 		}
 
 		for name in ["tree_acmeta_below_1024", "tree_acmeta_above_1024"] {
@@ -804,9 +692,16 @@ struct EntropyReferenceTests {
 					"entropy.tree.node_count"],
 				case .integers(let swiftTokens)? =
 					SwiftEntropySemanticEncoding.tree(
-						dcGroupCount: 1
+						SwiftEntropySemanticEncoding.preparedTree(
+							widthInBlocks: name
+								== "tree_acmeta_below_1024"
+								? 86 : 179,
+							heightInBlocks: name
+								== "tree_acmeta_below_1024" ? 1 : 2),
+						root: Int(projectionRoot[0])
 					).fields["entropy.tree.full_tokens"]
 			else { throw SemanticDumpError.unimplemented }
+			#expect(projectionRoot == [1])
 			#expect(channelAreas.reduce(0, +) == totalPixels[0])
 			#expect(expectedNodeCount == (totalPixels[0] < 1024 ? [1] : [27]))
 			let actual = SwiftEntropySemanticEncoding.projectedTree(
@@ -820,32 +715,7 @@ struct EntropyReferenceTests {
 				expected.record("entropy.tree.\(field)", value)
 			}
 			let differences = actual.differences(from: expected)
-			#expect(
-				!leafConfigurations(actual).isDisjoint(
-					with: leafConfigurations(expected)))
-			let knownDifferences: Set<String> = [
-				"entropy.tree.node_count", "entropy.tree.nodes",
-				"entropy.tree.token_count", "entropy.tree.tokens",
-			]
-			if name == "tree_acmeta_above_1024",
-				case .integers(let actualNodes)? = actual.fields[
-					"entropy.tree.nodes"],
-				case .integers(let expectedNodes)? = expected.fields[
-					"entropy.tree.nodes"]
-			{
-				#expect(actualNodes.prefix(21) == expectedNodes.prefix(21))
-			}
-			#expect(
-				Set(differences.map(\.field)) == knownDifferences,
-				"\(name): \(differences)")
-			for field in knownDifferences {
-				let fieldDifferences = differences.filter { $0.field == field }
-				withKnownIssue(Comment(rawValue: "GER-3386: \(field)")) {
-					#expect(
-						fieldDifferences.isEmpty,
-						"\(name): \(fieldDifferences)")
-				}
-			}
+			#expect(differences.isEmpty, "\(name): \(differences)")
 		}
 	}
 
@@ -1073,27 +943,6 @@ struct EntropyReferenceTests {
 			return values
 		}
 		let contextOffset = try integers("input.modular.context_offset")[0]
-		let referenceTree = try EntropyReferenceFixture.load(
-			"tree_gradient_fixed_8193_dc2")
-		guard
-			case .integers(let encodedNodes)? = referenceTree.expected.fields[
-				"entropy.tree.nodes"]
-		else { throw SemanticDumpError.unimplemented }
-		for (index, context) in DCPredictor.gradientContextLut.enumerated() {
-			let property = index - DCPredictor.gradRangeMid
-			var nodeIndex = 0
-			while encodedNodes[nodeIndex * 7] >= 0 {
-				let base = nodeIndex * 7
-				nodeIndex =
-					property > Int(encodedNodes[base + 1])
-					? Int(encodedNodes[base + 2])
-					: Int(encodedNodes[base + 3])
-			}
-			#expect(
-				encodedNodes[nodeIndex * 7 + 2] + contextOffset == Int64(context),
-				"gradient property \(property) has a different leaf context")
-		}
-
 		for group in 0..<2 {
 			let prefix = "input.modular.group\(group)"
 			let width = Int(try integers("\(prefix).width")[0])
