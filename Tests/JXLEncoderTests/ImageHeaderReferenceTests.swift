@@ -189,7 +189,8 @@ struct ImageHeaderReferenceTests {
 							bytes: writer.take())
 						_ = bits.read(16)
 						_ = bits.sizeHeader()
-						_ = bits.read(xyb ? 13 : 9)  // image metadata through xyb_encoded
+						// Image metadata through xyb_encoded.
+						_ = bits.read(xyb ? 13 : 9)
 						let isDefault = bits.read(1) == 1
 						#expect(
 							isDefault
