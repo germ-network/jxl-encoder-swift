@@ -289,3 +289,63 @@ struct QuantizerTests {
 	}
 
 }
+
+extension QuantizerTests {
+	private static func scale(globalScale: Int) -> Float {
+		Float(Double(globalScale) * (1.0 / Double(1 << 16)))
+	}
+
+	@Test("inverse AC quant rounds the inverse global scale before dividing by quant")
+	func inverseQuantACRoundsInverseScaleFirst() {
+		let scale = Self.scale(globalScale: 3)
+		let expected = Float(65536.0 / 3.0) / Float(41)
+		#expect(
+			Quantizer.inverseQuantAC(scale: scale, quant: 41).bitPattern
+				== expected.bitPattern)
+		let singleReciprocal = Float(1.0 / Double(scale * Float(41)))
+		#expect(singleReciprocal.bitPattern != expected.bitPattern)
+	}
+
+	/// The arithmetic identity behind `inverseQuantAC` and the inverse scale in
+	/// `DCGroupEncoder`: `scale` is exact in float, so its reciprocal is the same
+	/// double quotient as upstream's `65536 / global_scale`.
+	@Test("the inverse global scale equals upstream's 65536/gs quotient for every global scale")
+	func inverseScaleMatchesUpstreamQuotient() {
+		var mismatches = 0
+		for globalScale in 1...32768 {
+			let scale = Self.scale(globalScale: globalScale)
+			let expected = Float(65536.0 / Double(globalScale))
+			if (1 / scale).bitPattern != expected.bitPattern
+				|| Quantizer.inverseQuantAC(scale: scale, quant: 1).bitPattern
+					!= expected.bitPattern
+			{
+				mismatches += 1
+			}
+		}
+		#expect(mismatches == 0)
+	}
+
+	@Test("the Y roundtrip dequantizes with upstream's inverse AC quant")
+	func roundtripUsesInverseQuantAC() {
+		let quant: Int32 = 41
+		var differing = 0
+		for globalScale in 1...512 {
+			let scale = Self.scale(globalScale: globalScale)
+			let coefficients = (0..<DCT.blockSize).map { Float($0 + 3) * 0.37 }
+			let result = Quantizer.roundtripYBlockAC(
+				coefficients: coefficients[...], quant: quant, scale: scale)
+			let inverse = Quantizer.inverseQuantAC(scale: scale, quant: quant)
+			let forward = QuantMatrices.matrix(channel: 1)
+			for k in 0..<DCT.blockSize {
+				let adjusted = Quantizer.adjustQuantBias(
+					channel: 1, quantized: result.quantized[k])
+				let expected =
+					(adjusted * forward[forward.startIndex + k]) * inverse
+				if result.reconstructed[k].bitPattern != expected.bitPattern {
+					differing += 1
+				}
+			}
+		}
+		#expect(differing == 0)
+	}
+}

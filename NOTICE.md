@@ -27,10 +27,15 @@ but the modules themselves are still tiny's structure):
 
 `ACContext` · `ACGroupEncoder` · `ACTokenizer` · `BitWriter` · `ContextTree` ·
 `DCGroupEncoder` · `DCPredictor` · `DCT` · `DistanceParams` · `Encoder` ·
-`EncoderError` · `EntropyCode` · `EntropyCodeWriter` · `FastMath` ·
+`EncoderError` · `EntropyCode` · `EntropyCodeWriter` ·
 `FrameAssembly` · `HistogramCluster` · `HuffmanTree` · `ImageHeader` ·
-`PrefixCodeWriter` · `QuantMatrices` · `Quantizer` · `QuantizeRoundtrip` ·
+`PrefixCodeWriter` · `Quantizer` · `QuantizeRoundtrip` ·
 `Token` · `XYB`
+
+Translated from full `libjxl`, replacing earlier literal tables: `QuantMatrices`
+(`quant_weights.cc`'s `GetQuantWeights`), `SRGBTransfer` (`cms/transfer_functions-inl.h`'s
+`TF_SRGB::DisplayFromEncoded`), and `FastMath`'s `log2`, `pow2` and `pow`
+(`base/fast_math-inl.h`), whose remaining helpers are tiny's.
 
 From full `libjxl` directly, with no `libjxl-tiny` counterpart at all —
 `libjxl-tiny` has neither ANS (prefix codes only), coefficient reordering, nor
@@ -50,8 +55,7 @@ they were written against full `libjxl`'s source from the start:
 **Generated tables.** These hold upstream constants, extracted by compiler-driven
 generators in `Reference/legacy-tiny/tools/` rather than transcribed by hand:
 `StaticEntropyCodes.swift` (context maps and prefix codes),
-`ContextTree.swift` (the modular context tree's static tokens),
-`QuantMatrices.swift` (DCT8 quantization weights).
+`ContextTree.swift` (the modular context tree's static tokens).
 
 **Test fixtures.** `Tests/*/Fixtures/` holds intermediate dumps and whole-file
 output produced by the reference encoder, used as golden data.
@@ -79,7 +83,6 @@ libjxl-tiny counterpart:
   the Arm Architecture Reference Manual, to match what the reference gets from
   the hardware instruction. Its header cites libjxl-tiny to explain why the file
   exists, not because anything was ported from it.
-- `SRGBTransfer.swift` — the IEC 61966-2-1 sRGB transfer function, tabulated.
 - `SectionWriter.swift` — staged section writing, so an entropy code can be
   optimised before anything is emitted. Structurally different from the
   reference's approach.

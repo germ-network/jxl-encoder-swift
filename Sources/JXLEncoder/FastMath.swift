@@ -2,10 +2,10 @@
 //  FastMath.swift
 //  JXLEncoder
 //
-//  Port of the polynomial approximations in libjxl-tiny's
-//  encoder/fast_math-inl.h. These are deliberately *not* libm: the encoder's
-//  heuristics are tuned around these exact approximations, and substituting
-//  accurate versions changes the quantization field.
+//  `log2` and `pow2` follow libjxl's lib/jxl/base/fast_math-inl.h; the ratio
+//  helpers below them are libjxl-tiny's. These are deliberately *not* libm: the
+//  quantization weights and entropy cost estimates are built with these exact
+//  approximations, and substituting accurate versions changes them.
 //
 
 enum FastMath {
@@ -52,6 +52,12 @@ enum FastMath {
 		den = Float(-1.944_149_90e+01).addingProduct(den, frac)
 		den = Float(9.855_066_33e+01).addingProduct(den, frac)
 		return num / den
+	}
+
+	/// `FastPowf`: `pow2(log2(base) * exponent)`, which the quantization weight
+	/// interpolation uses in place of libm's `pow`.
+	static func pow(_ base: Float, _ exponent: Float) -> Float {
+		pow2(log2(base) * exponent)
 	}
 
 	// Scaling difference between jxl's opsin space and butteraugli's.

@@ -338,34 +338,20 @@ struct PixelSemanticFixtureTests {
 						swift.ac[channel][offset..<(offset + 64)]
 							== expectedAC[channel][
 								offset..<(offset + 64)],
-						"\(name)#ac.c\(channel) crop-sensitive block \(block) (a GER-3387 rounding diff can also land here)"
+						"\(name)#ac.c\(channel) crop-sensitive block \(block)"
 					)
 				}
 			}
 			for channel in 0..<3 {
-				// Remaining AC diffs are quantization rounding; patch-border consumers
-				// are gated off at e4 (Reference/streaming-crop-evidence.md).
-				let acIssues = ["GER-3387"]
 				let acDifferences = zip(swift.ac[channel], expectedAC[channel])
 					.enumerated().filter { $0.element.0 != $0.element.1 }
 				let acDifferenceCount = acDifferences.count
 				let firstACDifference = acDifferences.first?.offset
 				#expect(swift.ac[channel].count == expectedAC[channel].count)
-				if name == "flower_1024" && channel > 0 {
-					#expect(
-						acDifferenceCount == 0,
-						"\(name)#ac.c\(channel): \(acDifferenceCount) differences; first \(firstACDifference?.description ?? "none")"
-					)
-				} else {
-					withKnownIssue(
-						Comment(rawValue: acIssues.joined(separator: ", "))
-					) {
-						#expect(
-							acDifferenceCount == 0,
-							"\(name)#ac.c\(channel): \(acDifferenceCount) differences; first \(firstACDifference?.description ?? "none")"
-						)
-					}
-				}
+				#expect(
+					acDifferenceCount == 0,
+					"\(name)#ac.c\(channel): \(acDifferenceCount) differences; first \(firstACDifference?.description ?? "none")"
+				)
 				let dcStart =
 					channel * dimension.widthInBlocks * dimension.heightInBlocks
 				let expectedChannelDC = upstreamDC[
@@ -534,13 +520,7 @@ struct QuantMatrixFixtureTests {
 			let expected = reference.restricted(to: [category])
 			let actual = emitted.restricted(to: [category])
 			#expect(!expected.fields.isEmpty, "missing \(category) fixture")
-			if category == "inverse_quant_matrix" {
-				withKnownIssue(Comment(rawValue: "GER-3387")) {
-					#expect(actual.differences(from: expected).isEmpty)
-				}
-			} else {
-				#expect(actual.differences(from: expected).isEmpty)
-			}
+			#expect(actual.differences(from: expected).isEmpty)
 		}
 	}
 }

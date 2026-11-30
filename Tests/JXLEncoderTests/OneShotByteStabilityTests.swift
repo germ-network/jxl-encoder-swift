@@ -37,9 +37,10 @@ struct OneShotByteStabilityTests {
 		#expect(digests == Self.jpeg)
 	}
 
-	// Digests recorded at main 3a9f046.
+	// Digests recorded at main 3a9f046; `eightGroup` was re-pinned when 8-bit input
+	// moved to the TF_SRGB translation with the float-reciprocal byte scale.
 	static let eightGroup =
-		"18d74158f2b098a20cc7929551065e9b36a07e5d926a85dc8b8ece69fe349195"
+		"5fe97135296f57fadaf7d4b6b50f94d193e7af72361c1eef6bad00c3edff08ea"
 	static let resampled =
 		"87b488282ac93bdb5e63688635df2229d94fecfda16bf56a62f7e80d71711090"
 	static let jpeg = [
