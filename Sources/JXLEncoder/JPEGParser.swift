@@ -53,7 +53,8 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidQuantTable(index: Int)
 	case invalidHuffmanTable(isAC: Bool, index: Int)
 	case invalidHuffmanCode
-	/// A run length that would place a coefficient past the end of its block.
+	/// A run length that would place a coefficient past the end of its block, or
+	/// an end-of-band run, which a sequential scan cannot hold.
 	case invalidCoefficientRun
 	/// The DC predictor left the Int16 range libjxl stores coefficients in.
 	case dcCoefficientOutOfRange

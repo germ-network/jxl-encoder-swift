@@ -101,6 +101,9 @@ def merge(data, marker, count):
 
 write("jbrd_merged_tables.jpg", merge(merge(source, 0xDB, 2), 0xC4, 2))
 
+# A restart interval of 0 still writes the DRI marker, and so its field.
+write("jbrd_dri_zero.jpg", insert(source, after(source, 0xC0), b"\xFF\xDD\x00\x04\x00\x00"))
+
 # The same DQT table defined twice in a row: libjxl binds the first definition.
 dqt0 = [seg for seg in segs if seg[0] == 0xDB][0]
 write("jbrd_dqt_repeated.jpg", insert(source, dqt0[2], source[dqt0[1]:dqt0[2]]))

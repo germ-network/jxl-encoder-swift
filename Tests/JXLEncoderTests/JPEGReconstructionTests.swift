@@ -153,6 +153,17 @@ struct JPEGReconstructionRetentionTests {
 		#expect(repeated.quantDefinitions.count == 3)
 		#expect(repeated.componentQuantDefinitions == [0, 2, 2])
 
+		// Repeats of any length name the original definition.
+		var repeated3 = try JPEGParserTests.fixture("small_444")
+		let first = try #require(JPEGParserTests.segmentOffset(repeated3, marker: 0xDB)) - 2
+		let slotZeroTable = Array(repeated3[first..<(first + 69)])
+		let beforeScan = try #require(
+			JPEGParserTests.markerOffsets(0xDA, in: repeated3).first)
+		repeated3.insert(contentsOf: slotZeroTable + slotZeroTable, at: beforeScan)
+		let walked = try JPEGParser.parse(repeated3).reconstruction
+		#expect(walked.quantDefinitions.count == 4)
+		#expect(walked.componentQuantDefinitions == [0, 1, 1])
+
 		// A component no scan selects takes the definition active at EOI.
 		var cut = try JPEGParserTests.fixture("scan_420_111_dqt_redefined")
 		let thirdScan = JPEGParserTests.markerOffsets(0xDA, in: cut)[2]
@@ -697,6 +708,23 @@ struct JPEGDataFieldsTests {
 		padding.append(false)
 		#expect(throws: JPEGReconstructionError.tooManyPaddingBits(1 << 24)) {
 			try fields { $0.paddingBits = padding }
+		}
+	}
+
+	@Test("a file libjxl accepts through its first-definition binding throws here")
+	func quantRebindingBeyondLibjxlThrows() throws {
+		// Slot 0 is redefined with slot 1's table: libjxl binds component 0 to the
+		// first definition and accepts the unused repeat, T.81 binds the repeat.
+		var data = try JPEGParserTests.fixture("small_444")
+		let first = try #require(JPEGParserTests.segmentOffset(data, marker: 0xDB)) - 2
+		var slotOneAsZero = Array(data[(first + 69)..<(first + 138)])
+		slotOneAsZero[4] = 0
+		let beforeScan = try #require(JPEGParserTests.markerOffsets(0xDA, in: data).first)
+		data.insert(contentsOf: slotOneAsZero, at: beforeScan)
+		let image = try JPEGParser.parse(data)
+		#expect(image.reconstruction.componentQuantDefinitions == [2, 1, 1])
+		#expect(throws: JPEGReconstructionError.unusedQuantDefinition(position: 0)) {
+			try JPEGReconstruction.fields(image, types: [.unknown])
 		}
 	}
 
