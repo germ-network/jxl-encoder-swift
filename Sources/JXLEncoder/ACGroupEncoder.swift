@@ -21,11 +21,8 @@ public enum ACGroupEncoder {
 	static let xFactor: Float = 0
 	static let bFactor: Float = 1
 
-	/// A channel's flat index into a per-channel, block-major array — both
-	/// `computeGroup`'s coefficient storage and `tokenizeGroup`'s read of it
-	/// — given that channel's own subsampled block position. Shared so the
-	/// two functions' block walks can't independently drift on how they
-	/// address the same storage.
+	/// A channel's flat index into `computeGroup`'s per-channel, block-major
+	/// coefficient storage, given that channel's own subsampled block position.
 	static func flatBlockIndex(channel: Int, sx: [Int], sy: [Int], channelWidths: [Int]) -> Int
 	{
 		sy[channel] * channelWidths[channel] + sx[channel]

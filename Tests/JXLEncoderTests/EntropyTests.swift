@@ -114,8 +114,8 @@ struct ACContextTests {
 			}
 		}
 
-		// The file ends with the fixed per-(channel, strategy) block-context
-		// table, which nothing reads any more.
+		// The file ends with libjxl-tiny's fixed per-(channel, strategy)
+		// block-context table, which the encoder doesn't model.
 		index += 3 * ACContext.numAcStrategyCodes
 		#expect(index == reference.values.count)
 	}

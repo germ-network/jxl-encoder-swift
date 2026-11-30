@@ -54,9 +54,8 @@ public enum ACContext {
 			+ previous
 	}
 
-	/// `numCategories` defaults to the pixel path's fixed category count; the
-	/// JPEG-transcode adaptive block-context-map path passes its own
-	/// per-image category count instead of duplicating this formula.
+	/// `numCategories` is the frame's block category count, which defaults to
+	/// `numBlockCategories`, the count `totalCount` and `.staticAC` are sized for.
 	public static func zeroDensityContextsOffset(
 		blockContext: Int, numCategories: Int = numBlockCategories
 	) -> Int {
