@@ -373,7 +373,7 @@ struct DecisionInventoryTests {
 	func rejectsUnknownReplacementIssues() {
 		let deviation = ["classification": "original"]
 		for bad in [
-			"3386", "GER-", "GER-3386;GER-3387", "GER-3386, GER-3387", "GER-3391",
+			"3386", "GER-", "GER-3389;GER-3392", "GER-3389, GER-3392", "GER-3391",
 			"GER-1",
 		] {
 			let fields = Self.merged(deviation, ["replacement": bad])

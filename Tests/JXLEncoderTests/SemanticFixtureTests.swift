@@ -319,7 +319,7 @@ struct SemanticFixtureTests {
 				#expect(
 					!issues.isEmpty
 						&& issues.isSubset(of: [
-							"GER-3386", "GER-3387", "GER-3388",
+							"GER-3386", "GER-3388",
 						]))
 			}
 		}
@@ -328,7 +328,7 @@ struct SemanticFixtureTests {
 			#expect(!reference.restricted(to: [comparison.category]).fields.isEmpty)
 			#expect(
 				comparison.knownIssues.isSubset(of: [
-					"GER-3386", "GER-3387", "GER-3388",
+					"GER-3386", "GER-3388",
 				]))
 		}
 		#expect(
