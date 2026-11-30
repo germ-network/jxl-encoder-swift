@@ -440,6 +440,8 @@ enum SwiftEntropySemanticEncoding {
 			heightInBlocks: group.heightInBlocks,
 			subsampling: .none,
 			order: order,
+			blockContextMap: .tinyEquivalent,
+			rawQuantField: group.quantField,
 			writer: &writer)
 		let tokens = writer.staged.compactMap { record -> Token? in
 			guard case .token(let context, let value) = record else { return nil }
@@ -448,7 +450,7 @@ enum SwiftEntropySemanticEncoding {
 		var dump = SemanticDump()
 		dump.record(
 			"entropy.ac_tokens.context_count",
-			.integers([Int64(ACContext.numBlockCategories)]))
+			.integers([Int64(JPEGBlockContextMap.Result.tinyEquivalent.numContexts)]))
 		dump.record(
 			"entropy.ac_tokens.contexts", .integers(tokens.map { Int64($0.context) }))
 		dump.record("entropy.ac_tokens.token_count", .integers([Int64(tokens.count)]))
@@ -506,4 +508,12 @@ enum SwiftEntropySemanticEncoding {
 			.integers([result.isDefault ? 1 : 0]))
 		return dump
 	}
+}
+
+extension JPEGBlockContextMap.Result {
+	/// Four categories for DCT8 blocks: luma in 0, the two chroma channels in 2.
+	static let tinyEquivalent = JPEGBlockContextMap.Result(
+		thresholds: [],
+		contextMap: [UInt8](repeating: 0, count: 13) + [UInt8](repeating: 2, count: 26),
+		numContexts: 4)
 }

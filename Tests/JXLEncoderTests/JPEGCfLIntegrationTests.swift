@@ -108,11 +108,14 @@ struct JPEGCfLIntegrationTests {
 		#expect(ordered[2][16] == 0)
 		var rawDC = [[Int32]](repeating: [0], count: 3)
 		var rawWriter = SectionWriter(mode: .direct(.staticAC))
-		ACGroupEncoder.encodeJPEG(
-			transcode: transcode, blockX0: dcGroupBlocks, blockY0: 0,
+		let uncorrelated = DCGroupData(widthInBlocks: dcGroupBlocks, heightInBlocks: 1)
+		try ACGroupEncoder.encodeJPEG(
+			transcode: transcode, colorCorrelation: uncorrelated,
+			colorCorrelationBlockX0: dcGroupBlocks, colorCorrelationBlockY0: 0,
+			blockX0: dcGroupBlocks, blockY0: 0,
 			widthInBlocks: 1, heightInBlocks: 1, quantDC: &rawDC,
-			blockContextMap: nil, order: CoeffOrder.Result.identity.orders,
-			writer: &rawWriter)
+			blockContextMap: .tinyEquivalent,
+			order: CoeffOrder.Result.identity.orders, writer: &rawWriter)
 		var mappedDC = [[Int32]](repeating: [0], count: 3)
 		var mappedWriter = SectionWriter(mode: .direct(.staticAC))
 		try ACGroupEncoder.encodeJPEG(
@@ -120,7 +123,7 @@ struct JPEGCfLIntegrationTests {
 			colorCorrelationBlockX0: dcGroupBlocks, colorCorrelationBlockY0: 0,
 			blockX0: dcGroupBlocks, blockY0: 0,
 			widthInBlocks: 1, heightInBlocks: 1,
-			quantDC: &mappedDC, blockContextMap: nil,
+			quantDC: &mappedDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &mappedWriter)
 		#expect(rawDC == [[17], [23], [-19]])
 		#expect(mappedDC == rawDC)

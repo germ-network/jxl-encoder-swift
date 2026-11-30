@@ -174,6 +174,8 @@ struct SubsampledEncodingTests {
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficients, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: subsampling, order: CoeffOrder.Result.identity.orders,
+			blockContextMap: .tinyEquivalent,
+			rawQuantField: [UInt8](repeating: 5, count: blocks * blocks),
 			writer: &writer)
 		return (writer.bitsWritten, rawDC)
 	}
@@ -257,6 +259,8 @@ struct SubsampledEncodingTests {
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficientsA, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: .none, order: CoeffOrder.Result.identity.orders,
+			blockContextMap: .tinyEquivalent,
+			rawQuantField: [UInt8](repeating: 5, count: blocks * blocks),
 			writer: &writerA)
 
 		var dcB = [[Float]](repeating: [Float](repeating: 0, count: 64), count: 3)
@@ -268,6 +272,8 @@ struct SubsampledEncodingTests {
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficientsB, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: .none, order: CoeffOrder.Result.identity.orders,
+			blockContextMap: .tinyEquivalent,
+			rawQuantField: [UInt8](repeating: 5, count: blocks * blocks),
 			writer: &writerB)
 
 		#expect(writerA.bitsWritten == writerB.bitsWritten)

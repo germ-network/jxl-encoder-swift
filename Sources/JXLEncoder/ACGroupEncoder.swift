@@ -174,103 +174,9 @@ public enum ACGroupEncoder {
 		}
 		return coefficients
 	}
-
-	/// Tokenizes a group's already-computed coefficients (from `computeGroup`)
-	/// using the frame-global coefficient order.
-	///
-	/// Mirrors `computeGroup`'s block walk exactly, since the two must visit
-	/// blocks in the same sequence for `index(channel)` to address the same
-	/// storage — kept as a literal second loop rather than folded into
-	/// `computeGroup` so the coefficient order can be computed from every
-	/// group's output before any group tokenizes.
-	public static func tokenizeGroup(
-		coefficients: [[Int32]],
-		widthInBlocks: Int,
-		heightInBlocks: Int,
-		subsampling: ChromaSubsampling,
-		order: [[Int]],
-		writer: inout SectionWriter
-	) {
-		let channelWidths = (0..<3).map {
-			subsampling.blocksAcross(channel: $0, fullWidthInBlocks: widthInBlocks)
-		}
-		var nonZeros: [[UInt8]] = (0..<3).map {
-			[UInt8](repeating: 0, count: channelWidths[$0])
-		}
-		var nonZerosAbove: [[UInt8]?] = [nil, nil, nil]
-
-		for by in 0..<heightInBlocks {
-			var codedThisRow = [false, false, false]
-			for bx in 0..<widthInBlocks {
-				let sx = (0..<3).map {
-					subsampling.subsampledX(channel: $0, blockX: bx)
-				}
-				let sy = (0..<3).map {
-					subsampling.subsampledY(channel: $0, blockY: by)
-				}
-				for channel in ACTokenizer.channelOrder {
-					// A subsampled channel has no block here; the full-resolution
-					// position it would occupy belongs to an earlier block it
-					// already covered.
-					guard
-						subsampling.codesBlock(
-							channel: channel, blockX: bx, blockY: by)
-					else { continue }
-					codedThisRow[channel] = true
-					let index = flatBlockIndex(
-						channel: channel, sx: sx, sy: sy,
-						channelWidths: channelWidths)
-					let base = index * DCT.blockSize
-					ACTokenizer.writeBlock(
-						quantized: coefficients[channel][
-							base..<base + DCT.blockSize],
-						channel: channel,
-						blockX: sx[channel],
-						order: order[channel],
-						nonZeroRow: &nonZeros[channel],
-						nonZeroRowAbove: nonZerosAbove[channel],
-						writer: &writer)
-				}
-			}
-			// Only advance a channel's "row above" when it actually coded one,
-			// so a vertically subsampled channel predicts from its own previous
-			// row rather than the row it skipped.
-			for channel in 0..<3 where codedThisRow[channel] {
-				nonZerosAbove[channel] = nonZeros[channel]
-			}
-		}
-	}
 }
 
 extension ACGroupEncoder {
-	/// Writes raw quantized JPEG blocks through the nonthrowing primitive.
-	/// The JPEG frame path uses the required-map overload below so its
-	/// coefficient-order and tokenization walks share the populated residuals.
-	///
-	/// The block walk is the same as the pixel path's, including how a subsampled
-	/// channel codes only where its own grid aligns.
-	public static func encodeJPEG(
-		transcode: JPEGTranscode,
-		blockX0: Int,
-		blockY0: Int,
-		widthInBlocks: Int,
-		heightInBlocks: Int,
-		quantDC: inout [[Int32]],
-		/// Non-nil switches every block to the adaptive per-image context
-		/// assignment; nil keeps the fixed formula `ACContext.blockContext`
-		/// already computes, unchanged.
-		blockContextMap: JPEGBlockContextMap.Result?,
-		order: [[Int]],
-		writer: inout SectionWriter
-	) {
-		encodeJPEGUsingBlocks(
-			transcode: transcode, blockX0: blockX0, blockY0: blockY0,
-			widthInBlocks: widthInBlocks, heightInBlocks: heightInBlocks,
-			quantDC: &quantDC, blockContextMap: blockContextMap, order: order,
-			writer: &writer
-		) { channel, x, y in transcode.block(channel: channel, x: x, y: y) }
-	}
-
 	static func encodeJPEGUsingBlocks(
 		transcode: JPEGTranscode,
 		blockX0: Int,
@@ -278,7 +184,7 @@ extension ACGroupEncoder {
 		widthInBlocks: Int,
 		heightInBlocks: Int,
 		quantDC: inout [[Int32]],
-		blockContextMap: JPEGBlockContextMap.Result?,
+		blockContextMap: JPEGBlockContextMap.Result,
 		order: [[Int]],
 		writer: inout SectionWriter,
 		blockProvider: (Int, Int, Int) throws -> [Int32]
@@ -352,7 +258,7 @@ extension ACGroupEncoder {
 				// bucket: it comes from luma's own DC value, read once here,
 				// not resampled per channel (confirmed at the source —
 				// `row_qdc[bx]` is indexed by the full-resolution position).
-				let dcBucket = blockContextMap?.bucket(
+				let dcBucket = blockContextMap.bucket(
 					dc: quantized[1].isEmpty
 						? 0 : transcode.codedDC(quantized[1][0], channel: 1)
 				)
@@ -366,28 +272,16 @@ extension ACGroupEncoder {
 					codedThisRow[channel] = true
 					let subsampledX = subsampling.subsampledX(
 						channel: channel, blockX: bx)
-					if let blockContextMap, let dcBucket {
-						ACTokenizer.writeBlockAdaptive(
-							quantized: quantized[channel][...],
-							blockCategory: blockContextMap.category(
-								channel: channel, dcBucket: dcBucket
-							),
-							numCategories: blockContextMap.numContexts,
-							blockX: subsampledX,
-							order: order[channel],
-							nonZeroRow: &nonZeros[channel],
-							nonZeroRowAbove: nonZerosAbove[channel],
-							writer: &writer)
-					} else {
-						ACTokenizer.writeBlock(
-							quantized: quantized[channel][...],
-							channel: channel,
-							blockX: subsampledX,
-							order: order[channel],
-							nonZeroRow: &nonZeros[channel],
-							nonZeroRowAbove: nonZerosAbove[channel],
-							writer: &writer)
-					}
+					ACTokenizer.writeBlockAdaptive(
+						quantized: quantized[channel][...],
+						blockCategory: blockContextMap.category(
+							channel: channel, dcBucket: dcBucket),
+						numCategories: blockContextMap.numContexts,
+						blockX: subsampledX,
+						order: order[channel],
+						nonZeroRow: &nonZeros[channel],
+						nonZeroRowAbove: nonZerosAbove[channel],
+						writer: &writer)
 				}
 			}
 			for channel in 0..<3 where codedThisRow[channel] {
@@ -463,7 +357,7 @@ extension ACGroupEncoder {
 		blockX0: Int, blockY0: Int,
 		widthInBlocks: Int, heightInBlocks: Int,
 		quantDC: inout [[Int32]],
-		blockContextMap: JPEGBlockContextMap.Result?,
+		blockContextMap: JPEGBlockContextMap.Result,
 		order: [[Int]], writer: inout SectionWriter
 	) throws {
 		try encodeJPEGUsingBlocks(

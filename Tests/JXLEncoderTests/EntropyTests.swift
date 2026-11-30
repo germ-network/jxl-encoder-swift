@@ -114,16 +114,9 @@ struct ACContextTests {
 			}
 		}
 
-		for channel in 0..<3 {
-			for code in 0..<ACContext.numAcStrategyCodes {
-				let expected = Int(reference.values[index])
-				index += 1
-				#expect(
-					ACContext.blockContext(
-						channel: channel, acStrategyCode: code) == expected,
-					"blockContext(\(channel), \(code))")
-			}
-		}
+		// The file ends with the fixed per-(channel, strategy) block-context
+		// table, which nothing reads any more.
+		index += 3 * ACContext.numAcStrategyCodes
 		#expect(index == reference.values.count)
 	}
 
