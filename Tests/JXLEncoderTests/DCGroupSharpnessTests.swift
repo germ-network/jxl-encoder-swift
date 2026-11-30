@@ -194,17 +194,31 @@ struct DCGroupSharpnessTests {
 						== [packSigned(Int32(sharpness))]
 						+ [UInt32](repeating: 0, count: suffixCount - 1))
 			}
-			func dcTokens(_ sharpness: UInt8) throws -> [Token] {
+			let tree = ContextTree.prepare(
+				groups: [DCGroupData(widthInBlocks: 5, heightInBlocks: 3)],
+				jpegTranscode: false)
+			let baseStreams = try DCGroupEncoder.tokenStreams(
+				data: defaultData, groupIndex: 0, tree: tree)
+			let code = SectionOptimizer.modularCode(
+				tokenStreams: [baseStreams.dc + baseStreams.metadata],
+				contextCount: tree.contextCount, extraDCPrecision: 0)
+			// The DC stream and the raw header and count fields around it,
+			// with the sharpness-bearing metadata stream left empty.
+			func section(_ sharpness: UInt8) throws -> [UInt8] {
 				let data = DCGroupData(
 					widthInBlocks: 5, heightInBlocks: 3,
 					subsampling: subsampling, epfSharpness: sharpness)
-				let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
 				let streams = try DCGroupEncoder.tokenStreams(
 					data: data, groupIndex: 0, tree: tree)
-				return streams.dc
+				var writer = BitWriter()
+				try DCGroupEncoder.write(
+					data: data, streams: (dc: streams.dc, metadata: []),
+					code: code, writer: &writer)
+				writer.zeroPadToByte()
+				return writer.bytes
 			}
-			let dc = try [UInt8(0), 4, 7].map(dcTokens)
-			#expect(dc[0] == dc[1] && dc[1] == dc[2])
+			let sections = try [UInt8(0), 4, 7].map(section)
+			#expect(sections[0] == sections[1] && sections[1] == sections[2])
 		}
 
 		let pixel = try Self.decodedSharpness(Self.dump("sharpness_pixel_edge"))
