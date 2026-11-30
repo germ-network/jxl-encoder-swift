@@ -102,8 +102,45 @@ struct JPEGReconstruction: Equatable, Sendable {
 	/// `app_marker_type` for each of `appData`, by libjxl `DetectIccProfile`
 	/// then `DetectBlobs`.
 	static func appMarkerTypes(_ appData: [[UInt8]]) throws -> [AppMarkerType] {
-		fatalError("unimplemented")
+		var types = [AppMarkerType](repeating: .unknown, count: appData.count)
+		var typedChunks = 0
+		var declaredChunks = 0
+		for (position, app) in appData.enumerated() where app[0] == 0xE2 {
+			// Marker byte, length bytes, tag, chunk number and chunk count.
+			guard app.count >= 3 + iccTag.count + 2, app[3...].starts(with: iccTag)
+			else {
+				continue
+			}
+			let chunk = Int(app[3 + iccTag.count])
+			let count = Int(app[4 + iccTag.count])
+			guard chunk == typedChunks + 1 else { continue }
+			if declaredChunks == 0 { declaredChunks = count }
+			guard declaredChunks == count else { continue }
+			typedChunks += 1
+			types[position] = .icc
+		}
+		guard typedChunks == declaredChunks else {
+			throw JPEGReconstructionError.irregularICCChunks
+		}
+		var haveExif = false
+		var haveXMP = false
+		for (position, app) in appData.enumerated() where app[0] == 0xE1 {
+			let payload = app.dropFirst(3)
+			if !haveExif, payload.count > exifTag.count, payload.starts(with: exifTag) {
+				types[position] = .exif
+				haveExif = true
+			}
+			if !haveXMP, payload.starts(with: xmpTag) {
+				types[position] = .xmp
+				haveXMP = true
+			}
+		}
+		return types
 	}
+
+	private static let iccTag = Array("ICC_PROFILE\0".utf8)
+	private static let exifTag = Array("Exif\0\0".utf8)
+	private static let xmpTag = Array("http://ns.adobe.com/xap/1.0/\0".utf8)
 
 	/// libjxl `JPEGData::VisitFields` written by `Bundle::Write`, zero-padded to
 	/// a byte.
