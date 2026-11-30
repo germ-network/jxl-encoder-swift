@@ -229,26 +229,46 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	static func tree(dcGroupCount: Int) -> SemanticDump {
-		precondition(dcGroupCount > 0)
-		var tokens = ContextTree.staticTokens
-		tokens[1] = Token(
-			context: tokens[1].context, value: packSigned(Int32(1 + dcGroupCount)))
+	/// A prepared tree for groups whose DC image holds `dcPixels` samples in
+	/// total, split across `groupCount` groups.
+	static func preparedTree(dcPixels: Int, groupCount: Int) -> ContextTree.Prepared {
+		let share = dcPixels / groupCount
+		let groups = (0..<groupCount).map { index in
+			var group = DCGroupData(widthInBlocks: 1, heightInBlocks: 1)
+			let count = index == groupCount - 1 ? dcPixels - share * index : share
+			group.quantDC = [[Int32](repeating: 0, count: count), [], []]
+			return group
+		}
+		return ContextTree.prepare(groups: groups, jpegTranscode: false)
+	}
+
+	/// The tree for one group of `widthInBlocks` x `heightInBlocks`, whose
+	/// control fields hold `2 * cmap + 3 * blocks` samples.
+	static func preparedTree(widthInBlocks: Int, heightInBlocks: Int)
+		-> ContextTree.Prepared
+	{
+		ContextTree.prepare(
+			groups: [
+				DCGroupData(
+					widthInBlocks: widthInBlocks, heightInBlocks: heightInBlocks
+				)
+			],
+			jpegTranscode: false)
+	}
+
+	static func tree(_ prepared: ContextTree.Prepared, root: Int) -> SemanticDump {
+		let tokens = prepared.tokens
 		let (nodes, _) = decodeTree(tokens)
-		let root = 2
 		let fullTokens = tokens.flatMap { [Int64($0.context), Int64($0.value)] }
 		let projected = projectedTree(fullTokens: fullTokens, root: root)
 		var dump = SemanticDump()
-		dump.record("entropy.tree.dc_group_count", .integers([Int64(dcGroupCount)]))
 		for field in ["node_count", "nodes", "token_count", "tokens"] {
 			if let value = projected.fields["entropy.tree.\(field)"] {
 				dump.record("entropy.tree.\(field)", value)
 			}
 		}
 		dump.record("entropy.tree.full_token_count", .integers([Int64(tokens.count)]))
-		dump.record(
-			"entropy.tree.full_tokens",
-			.integers(tokens.flatMap { [Int64($0.context), Int64($0.value)] }))
+		dump.record("entropy.tree.full_tokens", .integers(fullTokens))
 		dump.record("entropy.tree.full_node_count", .integers([Int64(nodes.count)]))
 		dump.record("entropy.tree.full_nodes", .integers(nodes.flatMap { $0 }))
 		dump.record("entropy.tree.component_root", .integers([Int64(root)]))
@@ -298,15 +318,8 @@ enum SwiftEntropySemanticEncoding {
 	}
 
 	static func treeEntropy(
-		dcGroupCount: Int, tokens override: [Token]? = nil,
-		contextMapOverride: [UInt8]? = nil
+		tokens: [Token], contextMapOverride: [UInt8]? = nil
 	) -> SemanticDump {
-		var tokens = override ?? ContextTree.staticTokens
-		if override == nil {
-			tokens[1] = Token(
-				context: tokens[1].context,
-				value: packSigned(Int32(1 + dcGroupCount)))
-		}
 		let histograms = HistogramCluster.buildHistograms(
 			tokens: tokens, contextMap: nil, contextCount: ContextTree.treeContextCount)
 		let optimizedCode = HistogramCluster.optimizeEntropyCode(
@@ -370,13 +383,12 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	static func modularTokens(data: DCGroupData) -> SemanticDump {
-		var section = SectionWriter(mode: .staging(.staticDC))
-		DCGroupEncoder.writeDCTokens(data: data, writer: &section)
-		let tokens = section.staged.compactMap { record -> Token? in
-			guard case .token(let context, let value) = record else { return nil }
-			return Token(context: context, value: value)
-		}
+	/// The production DC token stream of `data` under `tree`.
+	static func modularTokens(
+		data: DCGroupData, tree: ContextTree.Prepared
+	) throws -> SemanticDump {
+		let tokens = try DCGroupEncoder.dcTokenStream(
+			data: data, groupIndex: 0, tree: tree)
 		var dump = SemanticDump()
 		dump.record("entropy.modular.token_count", .integers([Int64(tokens.count)]))
 		dump.record(
@@ -385,19 +397,39 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	static func acMetadataTokens(data: DCGroupData) -> SemanticDump {
-		var section = SectionWriter(mode: .staging(.staticDC))
-		DCGroupEncoder.writeACMetadataTokens(data: data, writer: &section)
-		let tokens = section.staged.compactMap { record -> Token? in
-			guard case .token(let context, let value) = record else { return nil }
-			return Token(context: context, value: value)
-		}
+	/// The production metadata token stream of `data` under `tree`.
+	static func acMetadataTokens(
+		data: DCGroupData, tree: ContextTree.Prepared
+	) throws -> SemanticDump {
+		let tokens = try DCGroupEncoder.metadataTokenStream(
+			data: data, streamID: 1 + 2 * tree.dcGroupCount, tree: tree)
 		var dump = SemanticDump()
 		dump.record("entropy.ac_metadata.token_count", .integers([Int64(tokens.count)]))
 		dump.record(
 			"entropy.ac_metadata.tokens",
 			.integers(tokens.flatMap { [Int64($0.context), Int64($0.value)] }))
 		return dump
+	}
+
+	/// Each metadata leaf's context mapped to its rank among the metadata
+	/// subtree's leaves. A merged tree numbers its leaves across the metadata and
+	/// DC subtrees together, while a reference tree built for the metadata alone
+	/// numbers only its own.
+	static func metadataContextRanks(_ tree: ContextTree.Prepared) -> [UInt32: Int64] {
+		var contexts: [UInt32] = []
+		var pending = [1]
+		while let index = pending.popLast() {
+			switch tree.nodes[index] {
+			case .leaf(_, let context): contexts.append(context)
+			case .split(_, _, let greater, let notGreater):
+				pending.append(greater)
+				pending.append(notGreater)
+			}
+		}
+		return Dictionary(
+			uniqueKeysWithValues: contexts.sorted().enumerated().map {
+				($1, Int64($0))
+			})
 	}
 
 	static func acTokens(group: Encoder.ACGroupCompute, order: [[Int]]) -> SemanticDump {
@@ -408,6 +440,8 @@ enum SwiftEntropySemanticEncoding {
 			heightInBlocks: group.heightInBlocks,
 			subsampling: .none,
 			order: order,
+			blockContextMap: .tinyEquivalent,
+			rawQuantField: group.quantField,
 			writer: &writer)
 		let tokens = writer.staged.compactMap { record -> Token? in
 			guard case .token(let context, let value) = record else { return nil }
@@ -416,7 +450,7 @@ enum SwiftEntropySemanticEncoding {
 		var dump = SemanticDump()
 		dump.record(
 			"entropy.ac_tokens.context_count",
-			.integers([Int64(ACContext.numBlockCategories)]))
+			.integers([Int64(JPEGBlockContextMap.Result.tinyEquivalent.numContexts)]))
 		dump.record(
 			"entropy.ac_tokens.contexts", .integers(tokens.map { Int64($0.context) }))
 		dump.record("entropy.ac_tokens.token_count", .integers([Int64(tokens.count)]))
@@ -474,4 +508,12 @@ enum SwiftEntropySemanticEncoding {
 			.integers([result.isDefault ? 1 : 0]))
 		return dump
 	}
+}
+
+extension JPEGBlockContextMap.Result {
+	/// Four categories for DCT8 blocks: luma in 0, the two chroma channels in 2.
+	static let tinyEquivalent = JPEGBlockContextMap.Result(
+		thresholds: [],
+		contextMap: [UInt8](repeating: 0, count: 13) + [UInt8](repeating: 2, count: 26),
+		numContexts: 4)
 }

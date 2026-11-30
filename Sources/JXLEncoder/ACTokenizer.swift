@@ -50,60 +50,12 @@ public enum ACTokenizer {
 		return (Int(top[top.startIndex + x]) + left + 1) / 2
 	}
 
-	/// Emits the tokens for one block of one channel.
+	/// Emits the tokens for one block of one channel under a block category
+	/// from the frame's `JPEGBlockContextMap`, with `numCategories` categories
+	/// per image.
 	///
 	/// `nonZeroRow` is this block row's running non-zero counts for the channel,
 	/// updated in place so later blocks can predict from it.
-	public static func writeBlock(
-		quantized: ArraySlice<Int32>,
-		channel: Int,
-		blockX: Int,
-		order: [Int],
-		nonZeroRow: inout [UInt8],
-		nonZeroRowAbove: [UInt8]?,
-		writer: inout SectionWriter
-	) {
-		var nonZeros = nonZeroCountExcludingDC(quantized)
-		nonZeroRow[blockX] = UInt8(nonZeros)
-
-		let predicted = predictFromTopAndLeft(
-			top: nonZeroRowAbove?[...], row: nonZeroRow[...], x: blockX,
-			defaultValue: 32)
-		let blockContext = ACContext.blockContext(
-			channel: channel, acStrategyCode: dct8StrategyCode)
-		let nonZeroContext = ACContext.nonZeroContext(
-			nonZeros: predicted, blockContext: blockContext)
-		let histogramOffset = ACContext.zeroDensityContextsOffset(
-			blockContext: blockContext)
-
-		writer.write(
-			token: Token(context: UInt32(nonZeroContext), value: UInt32(nonZeros)))
-
-		let base = quantized.startIndex
-		// Coefficient 0 is DC, carried by the separate DC image.
-		var previous = nonZeros > DCT.blockSize / 16 ? 0 : 1
-		var k = 1
-		while k < DCT.blockSize && nonZeros != 0 {
-			let coefficient = quantized[base + order[k]]
-			let context =
-				histogramOffset
-				+ ACContext.zeroDensityContext(
-					nonzerosLeft: nonZeros, k: k,
-					coveredBlocks: 1, log2CoveredBlocks: 0, previous: previous)
-			writer.write(
-				token: Token(
-					context: UInt32(context), value: packSigned(coefficient)))
-			previous = coefficient != 0 ? 1 : 0
-			nonZeros -= previous
-			k += 1
-		}
-	}
-
-	/// JPEG-transcode variant of `writeBlock`, taking an externally computed
-	/// block category (`JPEGBlockContextMap`) instead of deriving one from
-	/// `ACContext.blockContext`'s fixed formula. Otherwise identical —
-	/// duplicated rather than parameterising `writeBlock` itself, so the
-	/// fixed-category code stays untouched.
 	public static func writeBlockAdaptive(
 		quantized: ArraySlice<Int32>,
 		blockCategory: Int,

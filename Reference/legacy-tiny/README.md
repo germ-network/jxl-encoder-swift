@@ -41,7 +41,7 @@ The `stripe_*` stage names (`linear`, `dct`, `aq`) are inferred from fixture fil
 
 | Tool | Artifact(s) | Invocation | Input |
 |---|---|---|---|
-| `dump_stages.cc` | `edge_{linear,xyb,dct,quant,dcgroup,acgroup,dcextract}.dump` | `dump_stages <stage> <in.pfm> <out.dump>` | unrecorded |
+| `dump_stages.cc` | `edge_{linear,xyb,dct,quant,dcextract}.dump` | `dump_stages <stage> <in.pfm> <out.dump>` | unrecorded |
 | `dump_stages.cc` | `stripe_{linear,dct,aq}.dump` | `dump_stages <stage inferred from filename> <in.pfm> <out.dump>` | unrecorded |
 | `dump_stages.cc` | `multigroup_linear.dump` | `dump_stages linear <in.pfm> multigroup_linear.dump` | unrecorded (301x301 PFM) |
 | `cjxl_tiny` | `edge_whole.jxl` | `cjxl_tiny -d 1.0 <in.pfm> <out.jxl>` | unrecorded |

@@ -388,12 +388,6 @@ primitive with the Y/X/B dead-zone arrays selected by the e4 caller. They remain
 fixed-parameter primitive checks, not evidence that an ordinary image reaches
 those choices.
 
-`edge_acgroup.dump` is also retained as an inherited libjxl-tiny artifact. Its
-old byte-for-byte AC-group expectation used thresholds that do not match the
-full libjxl Cheetah source, so it is not a current e4 oracle. The replacement
-policy evidence is the actual Cheetah caller fixture and primitive boundary
-records above; the legacy dump and its provenance remain unchanged.
-
 `e4_caller_witness.sem` is the separate actual-caller witness. Its 10 blocks
 run through pinned full libjxl's Cheetah `InitializePassesEncoder` and
 `ComputeCoefficients` path. The semantic fields record channel, coefficient

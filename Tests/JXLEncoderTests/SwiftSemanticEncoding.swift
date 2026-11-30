@@ -121,7 +121,7 @@ enum SwiftSemanticEncoding {
 			sections: &sections)
 		let isStreaming: Bool
 		if case .streaming = plan { isStreaming = true } else { isStreaming = false }
-		var modularTree: (tree: ContextTree.Prepared, code: EntropyCode)?
+		var dcGlobal = BitWriter()
 		if isStreaming {
 			for index in dcData.indices {
 				var section = BitWriter()
@@ -131,6 +131,8 @@ enum SwiftSemanticEncoding {
 					writer: &section)
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
+			try FrameAssembly.writeStreamingDCGlobal(
+				params: params, blockContextMap: blockContextMap, writer: &dcGlobal)
 		} else {
 			let tree = ContextTree.prepare(groups: dcData, jpegTranscode: false)
 			let streams = try dcData.enumerated().map {
@@ -151,7 +153,10 @@ enum SwiftSemanticEncoding {
 					code: dcCode, writer: &section)
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
-			modularTree = (tree: tree, code: treeCode)
+			try FrameAssembly.writeDCGlobal(
+				params: params, code: dcCode,
+				modularTree: (tree: tree, code: treeCode),
+				blockContextMap: blockContextMap, writer: &dcGlobal)
 		}
 		if isStreaming {
 			acCode = SectionOptimizer.optimizeStreaming(
@@ -164,16 +169,6 @@ enum SwiftSemanticEncoding {
 				allowANS: true)
 		}
 		altering.acCode(&acCode)
-		var dcGlobal = BitWriter()
-		if isStreaming {
-			try FrameAssembly.writeStreamingDCGlobal(
-				params: params, blockContextMap: blockContextMap, writer: &dcGlobal)
-		} else {
-			try FrameAssembly.writeDCGlobal(
-				params: params, dcGroupCount: dim.dcGroupCount, code: dcCode,
-				modularTree: modularTree,
-				blockContextMap: blockContextMap, writer: &dcGlobal)
-		}
 		sections[0] = SectionWriter(prewritten: dcGlobal)
 		var acGlobal = BitWriter()
 		try FrameAssembly.writeACGlobal(

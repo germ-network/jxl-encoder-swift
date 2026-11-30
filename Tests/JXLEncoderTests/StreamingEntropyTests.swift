@@ -350,23 +350,40 @@ struct StreamingEntropyTests {
 		var streaming = BitWriter()
 		try FrameAssembly.writeStreamingDCGlobal(
 			params: params, blockContextMap: map, writer: &streaming)
+		let tree = ContextTree.prepare(
+			groups: [DCGroupData(widthInBlocks: 32, heightInBlocks: 32)],
+			jpegTranscode: false)
+		let treeCode = SectionOptimizer.modularCode(
+			tokenStreams: [tree.tokens],
+			contextCount: ContextTree.treeContextCount, extraDCPrecision: 1)
 		var global = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: params, dcGroupCount: 2, code: .staticDC,
+			params: params, code: .staticDC,
+			modularTree: (tree: tree, code: treeCode),
 			blockContextMap: map, writer: &global)
+		var tail = BitWriter()
+		ContextTree.write(tree, code: treeCode, writer: &tail)
+		EntropyCodeWriter.write(.staticDC, writer: &tail)
 		let sharedBits = streaming.bitsWritten - 1
-		var padded = streaming
-		padded.zeroPadToByte()
+		#expect(global.bitsWritten == sharedBits + tail.bitsWritten)
 		func bit(_ writer: BitWriter, _ index: Int) -> UInt8 {
 			(writer.bytes[index / 8] >> UInt8(index % 8)) & 1
 		}
+		var padded = streaming
+		padded.zeroPadToByte()
 		var copy = global
 		copy.zeroPadToByte()
-		#expect(global.bitsWritten > streaming.bitsWritten + 64)
+		var tailCopy = tail
+		tailCopy.zeroPadToByte()
 		for index in 0..<sharedBits {
 			#expect(bit(padded, index) == bit(copy, index), "bit \(index)")
 		}
 		#expect(bit(padded, sharedBits) == 0)
+		for index in 0..<tail.bitsWritten {
+			#expect(
+				bit(tailCopy, index) == bit(copy, sharedBits + index),
+				"tail bit \(index)")
+		}
 	}
 
 	@Test(

@@ -5,17 +5,16 @@ import Testing
 /// Counts what a DC group section actually emits.
 ///
 /// The subsampled transcode desynchronises somewhere inside this section,
-/// between the DC image and the AC metadata that follows it. A staging
-/// `SectionWriter` records every token, so the counts can be compared against
-/// what the decoder allocates rather than inferred from the failure.
+/// between the DC image and the AC metadata that follows it. Counting the
+/// tokens of both streams lets them be compared against what the decoder
+/// allocates rather than inferred from the failure.
 @Suite("DC group token counts")
 struct DCGroupTokenCountTests {
-	static func tokenCount(_ data: DCGroupData) -> Int {
-		var writer = SectionWriter(mode: .staging(.staticDC))
-		DCGroupEncoder.write(data: data, writer: &writer)
-		return writer.staged.reduce(0) {
-			if case .token = $1 { return $0 + 1 } else { return $0 }
-		}
+	static func tokenCount(_ data: DCGroupData) throws -> Int {
+		let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+		let streams = try DCGroupEncoder.tokenStreams(
+			data: data, groupIndex: 0, tree: tree)
+		return streams.dc.count + streams.metadata.count
 	}
 
 	/// Tokens the DC image contributes: one per sample of each channel's plane.
@@ -33,18 +32,18 @@ struct DCGroupTokenCountTests {
 
 	/// 4:4:4 is the case that works, so it fixes the accounting.
 	@Test("4:4:4 emits one DC token per block per channel")
-	func fourFourFour() {
+	func fourFourFour() throws {
 		let data = DCGroupData(widthInBlocks: 13, heightInBlocks: 9)
 		#expect(Self.expectedDC(data) == 3 * 13 * 9)
 		#expect(
-			Self.tokenCount(data) == Self.expectedDC(data)
+			try Self.tokenCount(data) == Self.expectedDC(data)
 				+ Self.expectedACMetadata(data))
 	}
 
 	/// The subsampled case. The decoder allocates `13 >> 1` by `9 >> 1` for each
 	/// chroma plane, so the DC image should be 117 + 24 + 24 = 165 tokens.
 	@Test("4:2:0 emits the count the decoder allocates for")
-	func fourTwoZero() {
+	func fourTwoZero() throws {
 		let subsampling = ChromaSubsampling.fromJPEG(
 			horizontalSampling: [2, 1, 1], verticalSampling: [2, 1, 1])!
 		let data = DCGroupData(
@@ -54,7 +53,7 @@ struct DCGroupTokenCountTests {
 		#expect(data.planeHeights == [4, 9, 4])
 		#expect(Self.expectedDC(data) == 117 + 24 + 24)
 		#expect(
-			Self.tokenCount(data) == Self.expectedDC(data)
+			try Self.tokenCount(data) == Self.expectedDC(data)
 				+ Self.expectedACMetadata(data))
 	}
 
@@ -62,7 +61,7 @@ struct DCGroupTokenCountTests {
 	/// image in the same section — if it did, the two would be indistinguishable
 	/// as causes of the desync.
 	@Test("subsampling changes only the DC image, not the metadata after it")
-	func metadataUnaffected() {
+	func metadataUnaffected() throws {
 		let plain = DCGroupData(widthInBlocks: 13, heightInBlocks: 9)
 		let subsampled = DCGroupData(
 			widthInBlocks: 13, heightInBlocks: 9,
@@ -70,8 +69,10 @@ struct DCGroupTokenCountTests {
 				horizontalSampling: [2, 1, 1], verticalSampling: [2, 1, 1])!)
 
 		#expect(Self.expectedACMetadata(plain) == Self.expectedACMetadata(subsampled))
+		let plainCount = try Self.tokenCount(plain)
+		let subsampledCount = try Self.tokenCount(subsampled)
 		#expect(
-			Self.tokenCount(plain) - Self.tokenCount(subsampled)
+			plainCount - subsampledCount
 				== Self.expectedDC(plain) - Self.expectedDC(subsampled))
 	}
 }

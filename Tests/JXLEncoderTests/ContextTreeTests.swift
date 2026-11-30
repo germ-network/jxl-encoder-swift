@@ -5,7 +5,7 @@ import Testing
 
 /// Frozen bytes from `Reference/legacy-tiny/tools/gentree.cc`, which calls
 /// libjxl-tiny's own `WriteContextTree` and `WriteEntropyCode`.
-@Suite("Legacy tiny-tree byte diagnostics")
+@Suite("Frozen entropy-code bytes")
 struct ContextTreeTests {
 	static func loadReference(
 		_ name: String = "context_tree"
@@ -25,37 +25,6 @@ struct ContextTreeTests {
 			)
 		}
 		return result
-	}
-
-	@Test("legacy tiny context tree bytes", arguments: [1, 2, 3, 7, 16, 100])
-	func contextTree(dcGroupCount: Int) throws {
-		let reference = try Self.loadReference()
-		let expected = try #require(reference["TREE\(dcGroupCount)"])
-
-		var writer = BitWriter()
-		ContextTree.write(dcGroupCount: dcGroupCount, writer: &writer)
-
-		withKnownIssue(
-			Comment(rawValue: "GER-3389: TREE\(dcGroupCount) bit count")
-		) {
-			#expect(writer.bitsWritten == expected.bits)
-		}
-		writer.zeroPadToByte()
-		let actual = writer.take()
-		let firstDifference = zip(actual, expected.bytes).enumerated()
-			.first { $0.element.0 != $0.element.1 }?.offset
-		withKnownIssue(
-			Comment(rawValue: "GER-3389: TREE\(dcGroupCount) bytes")
-		) {
-			#expect(
-				firstDifference == nil,
-				"first differing byte at \(firstDifference ?? -1)")
-		}
-		withKnownIssue(
-			Comment(rawValue: "GER-3389: TREE\(dcGroupCount) byte count")
-		) {
-			#expect(actual.count == expected.bytes.count)
-		}
 	}
 
 	@Test("entropy code serializes identically", arguments: ["DC", "AC"])
@@ -101,11 +70,6 @@ struct ContextTreeTests {
 			#expect(actual.count == frozen.bytes.count)
 		}
 		#expect(actual == supplemental.bytes)
-	}
-
-	@Test("the static tree carries 313 tokens")
-	func tokenCount() {
-		#expect(ContextTree.staticTokens.count == 313)
 	}
 
 	/// Clustering must produce a context map whose symbols first appear in

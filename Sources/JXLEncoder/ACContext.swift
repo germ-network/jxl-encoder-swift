@@ -42,19 +42,6 @@ public enum ACContext {
 		206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206,
 	]
 
-	static let blockIndexMap: [UInt8] = [
-		2, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0,
-		0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	]
-
-	public static func blockContext(channel: Int, acStrategyCode: Int) -> Int {
-		Int(blockIndexMap[channel * numAcStrategyCodes + acStrategyCode])
-	}
-
 	/// Clusters (nonzerosLeft, k) into a manageable number of buckets; keeping
 	/// every combination would need 2016 of them before block context is even
 	/// considered.
@@ -67,9 +54,8 @@ public enum ACContext {
 			+ previous
 	}
 
-	/// `numCategories` defaults to the pixel path's fixed category count; the
-	/// JPEG-transcode adaptive block-context-map path passes its own
-	/// per-image category count instead of duplicating this formula.
+	/// `numCategories` is the frame's block category count, which defaults to
+	/// `numBlockCategories`, the count `totalCount` and `.staticAC` are sized for.
 	public static func zeroDensityContextsOffset(
 		blockContext: Int, numCategories: Int = numBlockCategories
 	) -> Int {

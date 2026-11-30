@@ -182,10 +182,15 @@ struct ModularDCContractTests {
 			return [Int32](repeating: 0, count: width * height)
 		}
 		var writer = SectionWriter(mode: .direct(.staticAC))
-		ACGroupEncoder.encodeJPEG(
-			transcode: transcode, blockX0: 0, blockY0: 0,
+		try ACGroupEncoder.encodeJPEG(
+			transcode: transcode,
+			colorCorrelation: DCGroupData(
+				widthInBlocks: dim.widthInBlocks, heightInBlocks: dim.heightInBlocks
+			),
+			colorCorrelationBlockX0: 0, colorCorrelationBlockY0: 0,
+			blockX0: 0, blockY0: 0,
 			widthInBlocks: dim.widthInBlocks, heightInBlocks: dim.heightInBlocks,
-			quantDC: &quantDC, blockContextMap: nil,
+			quantDC: &quantDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &writer)
 		for channel in 0..<3 {
 			let width = transcode.subsampling.blocksAcross(
