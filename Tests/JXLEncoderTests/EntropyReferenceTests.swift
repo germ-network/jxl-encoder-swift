@@ -969,7 +969,8 @@ struct EntropyReferenceTests {
 				rawDC: Array(repeating: qdc.map(Float.init), count: 3),
 				quantField: qf)
 			let actual = SwiftEntropySemanticEncoding.acTokens(
-				group: group, order: Array(repeating: order, count: 3))
+				group: group, order: Array(repeating: order, count: 3),
+				blockContextMap: .tinyEquivalent)
 			let differences = actual.differences(from: fixture.expected)
 			if name == "ac_tokens_tiny_map" {
 				#expect(differences.isEmpty, "\(name): \(differences)")

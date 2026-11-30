@@ -24,6 +24,15 @@ public enum TransferFunction: Sendable {
 	}
 }
 
+/// The sample type the encoder's input arrives in, which libjxl copies into
+/// `BitDepth` (encode.cc:1316-1333). For XYB it is metadata only.
+public enum SampleFormat: Sendable {
+	/// 8-bit integer samples: `ImageBuffer` input.
+	case uint8
+	/// 32-bit IEEE float samples (8 exponent bits).
+	case float32
+}
+
 public enum ImageHeader {
 	/// Reserved by ISO/IEC 10918-1; the 0xFF prefix also rules out 7-bit
 	/// transmission damage.
@@ -39,11 +48,15 @@ public enum ImageHeader {
 		/// than XYB. It also decides whether the frame header carries a
 		/// colour-transform field at all, so the two must agree.
 		xybEncoded: Bool = true,
+		/// The sample type the input arrives in; the header declares it, as
+		/// libjxl copies the input's bit depth (encode.cc:1316-1333).
+		sampleFormat: SampleFormat = .uint8,
 		to writer: inout BitWriter
 	) throws {
 		try write(
 			width: width, height: height, transferFunction: transferFunction,
-			xybEncoded: xybEncoded, isGrayscale: false, to: &writer)
+			xybEncoded: xybEncoded, isGrayscale: false, sampleFormat: sampleFormat,
+			to: &writer)
 	}
 
 	static func write(
@@ -52,6 +65,8 @@ public enum ImageHeader {
 		transferFunction: TransferFunction,
 		xybEncoded: Bool,
 		isGrayscale: Bool,
+		/// libjxl's `BitDepth` default, and what every `ImageBuffer` holds.
+		sampleFormat: SampleFormat = .uint8,
 		/// A profile to code after the transform data, so a decoder recovers
 		/// its exact bytes; nil keeps the enumerated sRGB encoding. Requires
 		/// `isGrayscale == false`: an admitted profile is always RGB. Follows
@@ -116,6 +131,26 @@ public enum ImageHeader {
 			throw EncoderError.unsupportedICCProfile
 		}
 		writer.zeroPadToByte()
+	}
+
+	/// libjxl `SizeHeader` (headers.cc:21-153): `Set` picks the small (div8)
+	/// form and a fixed aspect ratio, and `VisitFields` fixes their order.
+	struct SizeHeader: Equatable {
+		let width: Int
+		let height: Int
+		/// Index 1...7 into upstream's `kRatios`; 0 sends the width.
+		let ratio: Int
+		let isSmall: Bool
+
+		/// Throws `emptyImage` for a zero side. Dimension limits are the
+		/// caller's (`ImageHeader.write`).
+		init(width: Int, height: Int) throws {
+			fatalError("not yet translated")
+		}
+
+		func write(to writer: inout BitWriter) {
+			fatalError("not yet translated")
+		}
 	}
 
 	static func writeSize(_ size: Int, to writer: inout BitWriter) {

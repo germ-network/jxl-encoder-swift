@@ -432,7 +432,10 @@ enum SwiftEntropySemanticEncoding {
 			})
 	}
 
-	static func acTokens(group: Encoder.ACGroupCompute, order: [[Int]]) -> SemanticDump {
+	static func acTokens(
+		group: Encoder.ACGroupCompute, order: [[Int]],
+		blockContextMap: JPEGBlockContextMap.Result
+	) -> SemanticDump {
 		var writer = SectionWriter(mode: .staging(.staticAC))
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: group.coefficients,
@@ -440,7 +443,7 @@ enum SwiftEntropySemanticEncoding {
 			heightInBlocks: group.heightInBlocks,
 			subsampling: .none,
 			order: order,
-			blockContextMap: .tinyEquivalent,
+			blockContextMap: blockContextMap,
 			rawQuantField: group.quantField,
 			writer: &writer)
 		let tokens = writer.staged.compactMap { record -> Token? in
@@ -450,7 +453,7 @@ enum SwiftEntropySemanticEncoding {
 		var dump = SemanticDump()
 		dump.record(
 			"entropy.ac_tokens.context_count",
-			.integers([Int64(JPEGBlockContextMap.Result.tinyEquivalent.numContexts)]))
+			.integers([Int64(blockContextMap.numContexts)]))
 		dump.record(
 			"entropy.ac_tokens.contexts", .integers(tokens.map { Int64($0.context) }))
 		dump.record("entropy.ac_tokens.token_count", .integers([Int64(tokens.count)]))
