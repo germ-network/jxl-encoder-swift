@@ -38,7 +38,10 @@ public enum ImageHeader {
 	/// transmission damage.
 	static let codestreamMarker: UInt64 = 0x0A
 
-	static let maxDimension = 0x3FFF_FFFF
+	/// The limits `VerifyLevelSettings` enforces (encode.cc:569-572): each side
+	/// at most 2^30, the area at most 2^40.
+	static let maxDimension = 1 << 30
+	static let maxArea: UInt64 = 1 << 40
 
 	public static func write(
 		width: Int,
@@ -80,7 +83,9 @@ public enum ImageHeader {
 		precondition(
 			iccProfile == nil || !isGrayscale, "an admitted ICC profile is always RGB")
 		guard width > 0, height > 0 else { throw EncoderError.emptyImage }
-		guard width <= maxDimension, height <= maxDimension else {
+		guard width <= maxDimension, height <= maxDimension,
+			UInt64(width) * UInt64(height) <= maxArea
+		else {
 			throw EncoderError.imageTooLarge(width: width, height: height)
 		}
 

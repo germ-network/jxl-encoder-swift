@@ -102,11 +102,11 @@ struct ImageHeaderTests {
 			1, 7, 9, 15, 17, 255, 257, 513, 8193, 262_145, ImageHeader.maxDimension,
 		])
 	func sizeSelectors(dimension: Int) throws {
-		var bits = HeaderBits(bytes: try header(width: dimension, height: 3001))
+		var bits = HeaderBits(bytes: try header(width: dimension, height: 1000))
 		#expect(bits.read(16) == 0x0AFF)
 		let size = bits.sizeHeader()
 		#expect(size.width == dimension)
-		#expect(size.height == 3001)
+		#expect(size.height == 1000)
 		#expect(!size.isSmall)
 		#expect(size.ratio == 0)
 		let widthBits =

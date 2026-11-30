@@ -136,8 +136,37 @@ struct ImageHeaderReferenceTests {
 
 	/// Sides up to 2^30 and areas up to 2^40 are accepted, one past either is
 	/// rejected, as `VerifyLevelSettings` returns -1 (encode.cc:569-572).
-	@Test(.disabled("not yet implemented"))
-	func dimensionLimitsFollowUpstreamLevelCheck() throws {}
+	@Test
+	func dimensionLimitsFollowUpstreamLevelCheck() throws {
+		func write(_ width: Int, _ height: Int) throws {
+			var writer = BitWriter()
+			try ImageHeader.write(
+				width: width, height: height, transferFunction: .sRGB, to: &writer)
+		}
+		let side = 1 << 30
+		try write(side, 1)
+		try write(1, side)
+		try write(1 << 20, 1 << 20)
+		try write(side, 1 << 10)
+		try write(1 << 10, side)
+		for (width, height) in [(side + 1, 1), (1, side + 1), (side + 1, side + 1)] {
+			#expect(throws: EncoderError.imageTooLarge(width: width, height: height)) {
+				try write(width, height)
+			}
+		}
+		// 2^40 + 2^20 > 2^40 with both sides within 2^30.
+		#expect(throws: EncoderError.imageTooLarge(width: 1 << 20, height: (1 << 20) + 1)) {
+			try write(1 << 20, (1 << 20) + 1)
+		}
+		#expect(throws: EncoderError.imageTooLarge(width: (1 << 20) + 1, height: 1 << 20)) {
+			try write((1 << 20) + 1, 1 << 20)
+		}
+		#expect(throws: EncoderError.imageTooLarge(width: side, height: (1 << 10) + 1)) {
+			try write(side, (1 << 10) + 1)
+		}
+		#expect(throws: EncoderError.emptyImage) { try write(0, 1) }
+		#expect(throws: EncoderError.emptyImage) { try write(1, 0) }
+	}
 
 	/// The colour encoding is all_default exactly for RGB, no profile, sRGB:
 	/// gray, linear and profiled headers keep their explicit fields.
