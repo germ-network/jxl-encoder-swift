@@ -245,9 +245,14 @@ struct JPEGReconstructionRetentionTests {
 		#expect(scans.map(\.ah) == [1])
 		#expect(scans.map(\.al) == [2])
 		#expect(scans[0].se == 63)
+		// Al keeps its four bits, as libjxl does.
+		let approximated = try JPEGParser.parse(
+			Self.baselineJPEG(blocks: ["000000"], approximation: 0x3A))
+		#expect(approximated.reconstruction.scans.map(\.ah) == [3])
+		#expect(approximated.reconstruction.scans.map(\.al) == [10])
 		// DC and AC selectors stay distinct.
 		let selected = try JPEGParser.parse(
-			Self.grayJPEG(blocks: ["000000"], selector: 0x12))
+			Self.baselineJPEG(blocks: ["000000"], selector: 0x12))
 		#expect(
 			selected.reconstruction.scans[0].components == [
 				.init(componentIndex: 0, dcTable: 1, acTable: 2)
@@ -276,7 +281,28 @@ struct JPEGReconstructionRetentionTests {
 		// Four ZRLs after a coefficient run the block past k = 63 with no EOB.
 		let pastTheEnd = "000" + "001" + "1" + String(repeating: "010", count: 4)
 		let image = try JPEGParser.parse(
-			Self.grayJPEG(blocks: [plain, oneThenEOB, resetByCoefficient, pastTheEnd]))
+			Self.baselineJPEG(blocks: [
+				plain, oneThenEOB, resetByCoefficient, pastTheEnd,
+			]))
+		// Blocks are numbered across restarts, and in coding order within an MCU.
+		for interval in [1, 2] {
+			let restarted = try JPEGParser.parse(
+				Self.baselineJPEG(
+					blocks: [plain, plain, oneThenEOB],
+					restartInterval: interval))
+			#expect(
+				restarted.reconstruction.scans[0].extraZeroRuns == [
+					.init(blockIndex: 2, count: 1)
+				])
+		}
+		let interleaved = try JPEGParser.parse(
+			Self.baselineJPEG(
+				blocks: [plain, plain, plain, plain, oneThenEOB, plain],
+				components: 3))
+		#expect(
+			interleaved.reconstruction.scans[0].extraZeroRuns == [
+				.init(blockIndex: 4, count: 1)
+			])
 		#expect(
 			image.reconstruction.scans[0].extraZeroRuns == [
 				.init(blockIndex: 1, count: 1), .init(blockIndex: 3, count: 4),
@@ -290,7 +316,7 @@ struct JPEGReconstructionRetentionTests {
 		let eob = "000"
 		let emptyBlock = "000" + eob
 		let parse = { (blocks: [String]) throws in
-			_ = try JPEGParser.parse(Self.grayJPEG(blocks: blocks))
+			_ = try JPEGParser.parse(Self.baselineJPEG(blocks: blocks))
 		}
 		try parse([emptyBlock])
 		try parse(["000" + "001" + "1" + eob, "000" + "010" + "010" + eob])
@@ -320,39 +346,73 @@ struct JPEGReconstructionRetentionTests {
 		}
 	}
 
-	/// A one-component 8-pixel-wide baseline JPEG with one 8x8 block per entry
-	/// of `blocks`, each given as the bits of its entropy-coded data.
-	static func grayJPEG(blocks: [String], selector: UInt8 = 0x00) -> [UInt8] {
+	/// An 8-pixel-wide baseline JPEG of 1x1-sampled components, one scan, with
+	/// one 8x8 block per entry of `blocks` in coding order, each given as the
+	/// bits of its entropy-coded data. `restartInterval` counts MCUs, and every
+	/// byte-alignment pad group is filled with `pad`.
+	static func baselineJPEG(
+		blocks: [String], components: Int = 1, selector: UInt8 = 0x00,
+		approximation: UInt8 = 0, restartInterval: Int = 0, pad: Character = "1"
+	) -> [UInt8] {
 		func segment(_ marker: UInt8, _ payload: [UInt8]) -> [UInt8] {
 			[0xFF, marker] + [
 				UInt8((payload.count + 2) >> 8), UInt8((payload.count + 2) & 0xFF),
 			]
 				+ payload
 		}
-		var bits = blocks.joined()
-		while !bits.count.isMultiple(of: 8) { bits.append("1") }
-		var entropy: [UInt8] = []
-		for start in stride(from: 0, to: bits.count, by: 8) {
-			let begin = bits.index(bits.startIndex, offsetBy: start)
-			let byte = UInt8(bits[begin..<bits.index(begin, offsetBy: 8)], radix: 2)!
-			entropy.append(byte)
-			if byte == 0xFF { entropy.append(0) }
+		func bytes(_ group: String) -> [UInt8] {
+			var bits = group
+			while !bits.count.isMultiple(of: 8) { bits.append(pad) }
+			var out: [UInt8] = []
+			for start in stride(from: 0, to: bits.count, by: 8) {
+				let begin = bits.index(bits.startIndex, offsetBy: start)
+				let byte = UInt8(
+					bits[begin..<bits.index(begin, offsetBy: 8)], radix: 2)!
+				out.append(byte)
+				if byte == 0xFF { out.append(0) }
+			}
+			return out
 		}
-		let height = 8 * blocks.count
+		let perGroup = restartInterval > 0 ? restartInterval * components : blocks.count
+		var entropy: [UInt8] = []
+		for (n, start) in stride(from: 0, to: blocks.count, by: perGroup).enumerated() {
+			if n > 0 { entropy += [0xFF, 0xD0 + UInt8((n - 1) % 8)] }
+			entropy += bytes(
+				blocks[start..<min(start + perGroup, blocks.count)].joined())
+		}
+		let height = 8 * (blocks.count / components)
 		let counts2 = [UInt8(0), 0, 4] + [UInt8](repeating: 0, count: 13)
 		let counts3 = [UInt8(0), 0, 7] + [UInt8](repeating: 0, count: 13)
+		let ids = (1...components).map(UInt8.init)
 		return [0xFF, 0xD8]
 			+ segment(0xDB, [0] + [UInt8](repeating: 1, count: 64))
 			+ segment(
 				0xC0,
-				[8, UInt8(height >> 8), UInt8(height & 0xFF), 0, 8, 1, 1, 0x11, 0])
+				[
+					8, UInt8(height >> 8), UInt8(height & 0xFF), 0, 8,
+					UInt8(components),
+				]
+					+ ids.flatMap { [$0, 0x11, 0] })
 			+ segment(0xC4, [selector >> 4] + counts2 + [0, 4, 5, 11])
 			+ segment(
 				0xC4,
 				[0x10 | selector & 15] + counts3 + [
 					0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B, 0xE0,
 				])
-			+ segment(0xDA, [1, 1, selector, 0, 63, 0]) + entropy + [0xFF, 0xD9]
+			+ (restartInterval > 0
+				? segment(
+					0xDD,
+					[
+						UInt8(restartInterval >> 8),
+						UInt8(restartInterval & 0xFF),
+					])
+				: [])
+			+ segment(
+				0xDA,
+				[UInt8(components)] + ids.flatMap { [$0, selector] } + [
+					0, 63, approximation,
+				])
+			+ entropy + [0xFF, 0xD9]
 	}
 
 	@Test("pad bits accumulate across restarts and scans in coding order")
@@ -361,9 +421,43 @@ struct JPEGReconstructionRetentionTests {
 		#expect(
 			try Self.parse("jbrd_zero_pad_zrl").reconstruction.paddingBits
 				== [Bool](repeating: false, count: 8))
+		// Each group pads to its own byte: 6 bits leave 2, 9 bits leave 7, 15 leave 1.
+		let short = "000000"
+		let long = "000" + "010" + "000"
+		for (blocks, interval, expected) in [
+			([short, long, short], 1, 2 + 7 + 2),
+			([short, long, short], 2, 1 + 2),
+			([long, short], 0, 1),
+		] {
+			let padded = try JPEGParser.parse(
+				Self.baselineJPEG(
+					blocks: blocks, restartInterval: interval, pad: "0"))
+			#expect(
+				padded.reconstruction.paddingBits
+					== [Bool](repeating: false, count: expected))
+		}
 		let sample = try Self.parse("small_444").reconstruction.paddingBits
 		#expect(sample.count < 8)
 		#expect(sample.allSatisfy { $0 })
+
+		// Clearing a scan's last pad bit moves one `false` to that scan's place in
+		// the run, so later scans land later.
+		let original = try Self.parse("scan_420_111").reconstruction.paddingBits
+		let source = try JPEGParserTests.fixture("scan_420_111")
+		let scanStarts = JPEGParserTests.markerOffsets(0xDA, in: source)
+		var positions: [Int] = []
+		for lastByte in [scanStarts[1] - 1, scanStarts[2] - 1, source.count - 3]
+		where source[lastByte] & 1 == 1 {
+			var edited = source
+			edited[lastByte] &= 0xFE
+			let bits = try JPEGParser.parse(edited).reconstruction.paddingBits
+			let changed = bits.indices.filter { bits[$0] != original[$0] }
+			#expect(bits.count == original.count)
+			#expect(changed.count == 1)
+			positions += changed
+		}
+		#expect(positions.count >= 2)
+		#expect(positions == positions.sorted() && Set(positions).count == positions.count)
 
 		// libjpeg-turbo pads with ones: the groups of three scans, each cut by
 		// restarts, are all ones and come in one run.
