@@ -296,11 +296,11 @@ struct JPEGReconstructionRetentionTests {
 			})
 
 		// DC 000; AC 0x01 = 001, ZRL = 010, EOB = 000.
-		let plain = "000" + "000"
-		let oneThenEOB = "000" + "010" + "000"
-		let resetByCoefficient = "000" + "010" + "001" + "1" + "000"
+		let plain = Self.bits("000", "000")
+		let oneThenEOB = Self.bits("000", "010", "000")
+		let resetByCoefficient = Self.bits("000", "010", "001", "1", "000")
 		// Four ZRLs after a coefficient run the block past k = 63 with no EOB.
-		let pastTheEnd = "000" + "001" + "1" + String(repeating: "010", count: 4)
+		let pastTheEnd = Self.bits("000", "001", "1", String(repeating: "010", count: 4))
 		let image = try JPEGParser.parse(
 			Self.baselineJPEG(blocks: [
 				plain, oneThenEOB, resetByCoefficient, pastTheEnd,
@@ -335,35 +335,35 @@ struct JPEGReconstructionRetentionTests {
 		// DC codes 000, 001, 010, 011 for categories 0, 4, 5, 11; AC codes 000...101
 		// for EOB, 0x01, ZRL, EOB1 (0x10), size 12 and size 11.
 		let eob = "000"
-		let emptyBlock = "000" + eob
+		let emptyBlock = Self.bits("000", eob)
 		let parse = { (blocks: [String]) throws in
 			_ = try JPEGParser.parse(Self.baselineJPEG(blocks: blocks))
 		}
 		try parse([emptyBlock])
-		try parse(["000" + "001" + "1" + eob, "000" + "010" + "010" + eob])
-		try parse(["000" + "101" + "10101010101" + eob])
+		try parse([Self.bits("000", "001", "1", eob), Self.bits("000", "010", "010", eob)])
+		try parse([Self.bits("000", "101", "10101010101", eob)])
 
 		#expect(throws: JPEGParseError.invalidCoefficientRun) {
-			try parse(["000" + "011"])
+			try parse([Self.bits("000", "011")])
 		}
 		#expect(throws: JPEGParseError.invalidCoefficientRun) {
-			try parse(["000" + "110"])
+			try parse([Self.bits("000", "110")])
 		}
 		#expect(throws: JPEGParseError.acCoefficientOutOfRange) {
-			try parse(["000" + "100" + "101010101010"])
+			try parse([Self.bits("000", "100", "101010101010")])
 		}
 
 		// Sixteen steps of +2047 reach 32752: +15 fits Int16 and +16 does not.
-		let up = (0..<16).map { _ in "011" + "11111111111" + eob }
-		try parse(up + ["001" + "1111" + eob])
+		let up = (0..<16).map { _ in Self.bits("011", "11111111111", eob) }
+		try parse(up + [Self.bits("001", "1111", eob)])
 		#expect(throws: JPEGParseError.dcCoefficientOutOfRange) {
-			try parse(up + ["010" + "10000" + eob])
+			try parse(up + [Self.bits("010", "10000", eob)])
 		}
 		// Sixteen steps of -2047 reach -32752: -16 fits and -17 does not.
-		let down = (0..<16).map { _ in "011" + "00000000000" + eob }
-		try parse(down + ["010" + "01111" + eob])
+		let down = (0..<16).map { _ in Self.bits("011", "00000000000", eob) }
+		try parse(down + [Self.bits("010", "01111", eob)])
 		#expect(throws: JPEGParseError.dcCoefficientOutOfRange) {
-			try parse(down + ["010" + "01110" + eob])
+			try parse(down + [Self.bits("010", "01110", eob)])
 		}
 	}
 
@@ -371,6 +371,8 @@ struct JPEGReconstructionRetentionTests {
 	/// one 8x8 block per entry of `blocks` in coding order, each given as the
 	/// bits of its entropy-coded data. `restartInterval` counts MCUs, and every
 	/// byte-alignment pad group is filled with `pad`.
+	static func bits(_ parts: String...) -> String { parts.joined() }
+
 	static func baselineJPEG(
 		blocks: [String], components: Int = 1, selector: UInt8 = 0x00,
 		approximation: UInt8 = 0, restartInterval: Int = 0, pad: Character = "1"
@@ -402,38 +404,35 @@ struct JPEGReconstructionRetentionTests {
 				blocks[start..<min(start + perGroup, blocks.count)].joined())
 		}
 		let height = 8 * (blocks.count / components)
-		let counts2 = [UInt8(0), 0, 4] + [UInt8](repeating: 0, count: 13)
-		let counts3 = [UInt8(0), 0, 7] + [UInt8](repeating: 0, count: 13)
-		let ids = (1...components).map(UInt8.init)
-		return [0xFF, 0xD8]
-			+ segment(0xDB, [0] + [UInt8](repeating: 1, count: 64))
-			+ segment(
-				0xC0,
-				[
-					8, UInt8(height >> 8), UInt8(height & 0xFF), 0, 8,
-					UInt8(components),
-				]
-					+ ids.flatMap { [$0, 0x11, 0] })
-			+ segment(0xC4, [selector >> 4] + counts2 + [0, 4, 5, 11])
-			+ segment(
-				0xC4,
-				[0x10 | selector & 15] + counts3 + [
-					0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B, 0xE0,
-				])
-			+ (restartInterval > 0
-				? segment(
-					0xDD,
-					[
-						UInt8(restartInterval >> 8),
-						UInt8(restartInterval & 0xFF),
-					])
-				: [])
-			+ segment(
-				0xDA,
-				[UInt8(components)] + ids.flatMap { [$0, selector] } + [
-					0, 63, approximation,
-				])
-			+ entropy + [0xFF, 0xD9]
+		let counts2: [UInt8] = [0, 0, 4] + [UInt8](repeating: 0, count: 13)
+		let counts3: [UInt8] = [0, 0, 7] + [UInt8](repeating: 0, count: 13)
+		let ids: [UInt8] = (1...components).map { UInt8($0) }
+		let quantValues = [UInt8](repeating: 1, count: 64)
+		var frame: [UInt8] = [8, UInt8(height >> 8), UInt8(height & 0xFF), 0, 8]
+		frame.append(UInt8(components))
+		for id in ids { frame += [id, 0x11, 0] }
+		var dcTable: [UInt8] = [selector >> 4]
+		dcTable += counts2
+		dcTable += [0, 4, 5, 11]
+		var acTable: [UInt8] = [0x10 | selector & 15]
+		acTable += counts3
+		acTable += [0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B, 0xE0]
+		var scan: [UInt8] = [UInt8(components)]
+		for id in ids { scan += [id, selector] }
+		scan += [0, 63, approximation]
+		var out: [UInt8] = [0xFF, 0xD8]
+		out += segment(0xDB, [0] + quantValues)
+		out += segment(0xC0, frame)
+		out += segment(0xC4, dcTable)
+		out += segment(0xC4, acTable)
+		if restartInterval > 0 {
+			out += segment(
+				0xDD, [UInt8(restartInterval >> 8), UInt8(restartInterval & 0xFF)])
+		}
+		out += segment(0xDA, scan)
+		out += entropy
+		out += [0xFF, 0xD9]
+		return out
 	}
 
 	@Test("pad bits accumulate across restarts and scans in coding order")
@@ -444,7 +443,7 @@ struct JPEGReconstructionRetentionTests {
 				== [Bool](repeating: false, count: 6))
 		// Each group pads to its own byte: 6 bits leave 2, 9 bits leave 7, 15 leave 1.
 		let short = "000000"
-		let long = "000" + "010" + "000"
+		let long = Self.bits("000", "010", "000")
 		for (blocks, interval, expected) in [
 			([short, long, short], 1, 2 + 7 + 2),
 			([short, long, short], 2, 1 + 2),

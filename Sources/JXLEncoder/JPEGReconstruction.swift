@@ -104,9 +104,10 @@ struct JPEGReconstruction: Equatable, Sendable {
 		guard !types.contains(.icc) || transcode.iccProfile != nil else {
 			throw JPEGReconstructionError.uncodedICC
 		}
-		jbrd =
-			try Self.fields(image, types: types)
-			+ BrotliEncoder.compress(Self.brotliInput(data, types: types))
+		let brotliInput = Self.brotliInput(data, types: types)
+		var jbrd = try Self.fields(image, types: types)
+		jbrd += BrotliEncoder.compress(brotliInput)
+		self.jbrd = jbrd
 		func payload(_ type: AppMarkerType, tagLength: Int) -> [UInt8]? {
 			types.firstIndex(of: type).map {
 				Array(data.appData[$0].dropFirst(3 + tagLength))
@@ -302,9 +303,14 @@ struct JPEGReconstruction: Equatable, Sendable {
 	static func brotliInput(
 		_ data: JPEGReconstructionData, types: [AppMarkerType]
 	) -> [UInt8] {
-		let untyped = zip(data.appData, types).filter { $0.1 == .unknown }.map(\.0)
-		return (untyped + data.comData + data.interMarkerData).flatMap { $0 }
-			+ data.tailData
+		var input: [UInt8] = []
+		for (app, type) in zip(data.appData, types) where type == .unknown {
+			input += app
+		}
+		for segment in data.comData { input += segment }
+		for run in data.interMarkerData { input += run }
+		input += data.tailData
+		return input
 	}
 }
 
