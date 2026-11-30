@@ -114,7 +114,15 @@ public struct BitWriter: Sendable {
 	mutating func writeU32(
 		_ value: UInt32, _ distributions: [(offset: UInt32, bitCount: Int)]
 	) {
-		fatalError("unimplemented")
+		let (selector, distribution) = distributions.enumerated()
+			.filter {
+				value >= $0.element.offset
+					&& UInt64(value - $0.element.offset) < UInt64(1)
+						<< $0.element.bitCount
+			}
+			.min { $0.element.bitCount < $1.element.bitCount }!
+		write(2, UInt64(selector))
+		write(distribution.bitCount, UInt64(value - distribution.offset))
 	}
 
 	/// Finished bytes. Requires byte alignment so no uninitialized bits escape.
