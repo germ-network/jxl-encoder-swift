@@ -57,8 +57,8 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidCoefficientRun
 	/// The DC predictor left the Int16 range libjxl stores coefficients in.
 	case dcCoefficientOutOfRange
-	/// An AC magnitude category of 12 bits or more, which 8-bit samples cannot
-	/// produce.
+	/// An AC magnitude category of 12 bits or more, which libjxl's reader
+	/// refuses.
 	case acCoefficientOutOfRange
 	case truncatedEntropyData
 	case missingRestartMarker(expected: Int)

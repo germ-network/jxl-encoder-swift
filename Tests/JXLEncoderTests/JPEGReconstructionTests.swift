@@ -299,6 +299,9 @@ struct JPEGReconstructionRetentionTests {
 		#expect(throws: JPEGParseError.invalidCoefficientRun) {
 			try parse(["000" + "011"])
 		}
+		#expect(throws: JPEGParseError.invalidCoefficientRun) {
+			try parse(["000" + "110"])
+		}
 		#expect(throws: JPEGParseError.acCoefficientOutOfRange) {
 			try parse(["000" + "100" + "101010101010"])
 		}
@@ -337,7 +340,7 @@ struct JPEGReconstructionRetentionTests {
 		}
 		let height = 8 * blocks.count
 		let counts2 = [UInt8(0), 0, 4] + [UInt8](repeating: 0, count: 13)
-		let counts3 = [UInt8(0), 0, 6] + [UInt8](repeating: 0, count: 13)
+		let counts3 = [UInt8(0), 0, 7] + [UInt8](repeating: 0, count: 13)
 		return [0xFF, 0xD8]
 			+ segment(0xDB, [0] + [UInt8](repeating: 1, count: 64))
 			+ segment(
@@ -347,7 +350,7 @@ struct JPEGReconstructionRetentionTests {
 			+ segment(
 				0xC4,
 				[0x10 | selector & 15] + counts3 + [
-					0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B,
+					0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B, 0xE0,
 				])
 			+ segment(0xDA, [1, 1, selector, 0, 63, 0]) + entropy + [0xFF, 0xD9]
 	}
@@ -380,19 +383,108 @@ struct JPEGReconstructionRetentionTests {
 /// APP typing follows libjxl `DetectIccProfile` and `DetectBlobs`.
 @Suite("JPEG reconstruction APP typing")
 struct JPEGReconstructionTypingTests {
-	@Test(
-		"canonical ICC_PROFILE chunks are typed ICC", .disabled("pending implementation"))
-	func canonicalICCChunksAreTyped() throws {}
+	static func app(_ marker: UInt8, _ payload: [UInt8]) -> [UInt8] {
+		[marker, UInt8((payload.count + 2) >> 8), UInt8((payload.count + 2) & 0xFF)]
+			+ payload
+	}
+
+	static func icc(_ chunk: UInt8, of count: UInt8) -> [UInt8] {
+		app(0xE2, Array("ICC_PROFILE\0".utf8) + [chunk, count, 0x55])
+	}
 
 	@Test(
-		"ICC chunks not numbered 1...n under one count throw",
-		.disabled("pending implementation"))
-	func irregularICCChunksThrow() throws {}
+		"canonical ICC_PROFILE chunks are typed ICC")
+	func canonicalICCChunksAreTyped() throws {
+		typealias Kind = JPEGReconstruction.AppMarkerType
+		let chunked = try JPEGReconstructionRetentionTests.parse("p3_desc3300_profile_420")
+		let types = try JPEGReconstruction.appMarkerTypes(chunked.reconstruction.appData)
+		let markers = chunked.reconstruction.appData.map(\.first)
+		#expect(markers == [0xE0, 0xE2, 0xE2])
+		#expect(types == [.unknown, .icc, .icc])
+		let rgb = try JPEGReconstructionRetentionTests.parse("rgb_p3_profile")
+		let rgbTypes = try JPEGReconstruction.appMarkerTypes(rgb.reconstruction.appData)
+		#expect(
+			zip(rgb.reconstruction.appData, rgbTypes).filter { $0.1 == .icc }.map {
+				$0.0[0]
+			} == [0xE2])
+		#expect(!rgbTypes.contains(.exif) && !rgbTypes.contains(.xmp))
+
+		// A second complete set repeats chunk 1 and stays untyped.
+		let twice = [Self.icc(1, of: 1), Self.icc(1, of: 1)]
+		#expect(try JPEGReconstruction.appMarkerTypes(twice) == [.icc, .unknown])
+		// Too short for the tag, a different tag, or another marker: untyped.
+		let others: [[UInt8]] = [
+			Self.app(0xE2, Array("ICC_PROFILE\0".utf8)),
+			Self.app(0xE2, Array("ICC_PROFILF\0".utf8) + [1, 1]),
+			Self.app(0xE3, Array("ICC_PROFILE\0".utf8) + [1, 1]),
+			Self.app(0xE2, Array("ICC_PROFILEX".utf8) + [1, 1, 5]),
+		]
+		#expect(
+			try JPEGReconstruction.appMarkerTypes(others) == [
+				.unknown, .unknown, .unknown, .unknown,
+			])
+	}
 
 	@Test(
-		"only the first Exif and first XMP APP1 are typed; a bare Exif tag stays untyped, a bare XMP tag is typed with an empty blob",
-		.disabled("pending implementation"))
-	func firstExifAndXMPAreTyped() throws {}
+		"ICC chunks not numbered 1...n under one count throw")
+	func irregularICCChunksThrow() throws {
+		let irregular: [[[UInt8]]] = [
+			[Self.icc(1, of: 2)],
+			[Self.icc(1, of: 2), Self.icc(2, of: 3)],
+			[Self.icc(1, of: 0)],
+			[Self.icc(1, of: 3), Self.icc(2, of: 3)],
+		]
+		for appData in irregular {
+			#expect(throws: JPEGReconstructionError.irregularICCChunks) {
+				try JPEGReconstruction.appMarkerTypes(appData)
+			}
+		}
+		// A chunk out of order never starts a set, so nothing is typed or owed.
+		#expect(try JPEGReconstruction.appMarkerTypes([Self.icc(2, of: 2)]) == [.unknown])
+		#expect(
+			try JPEGReconstruction.appMarkerTypes([
+				Self.icc(1, of: 2), Self.icc(2, of: 2),
+			])
+				== [.icc, .icc])
+		// A declared count of 0 is replaced by the next typed chunk's.
+		#expect(
+			try JPEGReconstruction.appMarkerTypes([
+				Self.icc(1, of: 0), Self.icc(2, of: 2),
+			])
+				== [.icc, .icc])
+	}
+
+	@Test(
+		"only the first Exif and first XMP APP1 are typed; a bare Exif tag stays untyped, a bare XMP tag is typed with an empty blob"
+	)
+	func firstExifAndXMPAreTyped() throws {
+		let exif = Array("Exif\0\0".utf8)
+		let xmp = Array("http://ns.adobe.com/xap/1.0/\0".utf8)
+		let appData = [
+			Self.app(0xE1, exif),
+			Self.app(0xE1, exif + [1]),
+			Self.app(0xE1, exif + [2]),
+			Self.app(0xE1, xmp),
+			Self.app(0xE1, xmp + [1]),
+			Self.app(0xE1, Array("Exif\0".utf8) + [1, 2]),
+			Self.app(0xE0, exif + [1]),
+		]
+		#expect(
+			try JPEGReconstruction.appMarkerTypes(appData)
+				== [
+					.unknown, .exif, .unknown, .xmp, .unknown, .unknown,
+					.unknown,
+				])
+		// The tag's terminating NUL is part of it.
+		#expect(
+			try JPEGReconstruction.appMarkerTypes([
+				Self.app(0xE1, Array(xmp.dropLast()) + [0x31])
+			])
+				== [.unknown])
+		let camera = try JPEGReconstructionRetentionTests.parse("hopper_420_restart")
+		let types = try JPEGReconstruction.appMarkerTypes(camera.reconstruction.appData)
+		#expect(types.filter { $0 == .exif }.count == 1)
+	}
 }
 
 @Suite("JPEGData fields")

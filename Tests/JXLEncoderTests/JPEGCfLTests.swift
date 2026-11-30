@@ -269,21 +269,20 @@ struct JPEGCfLTests {
 		maximum[1] = 32_767
 		var negativeMaximum = maximum
 		negativeMaximum[1] = -32_767
-		let parsed = try Self.transcode(luma: maximum, cb: maximum, cr: negativeMaximum)
-		#expect(parsed.component(1).coefficients[1] == 32_767)
-		let parsedLuma = parsed.block(channel: 1, x: 0, y: 0)
-		let parsedCb = parsed.block(channel: 0, x: 0, y: 0)
-		#expect(parsedLuma[8] == 32_767)
-		#expect(parsedCb[8] == 32_767)
-		#expect(parsed.block(channel: 2, x: 0, y: 0)[8] == -32_767)
-		let parsedCbResidual = try parsed.block(
+		let extreme = try Self.transcode(luma: maximum, cb: maximum, cr: negativeMaximum)
+		let extremeLuma = extreme.block(channel: 1, x: 0, y: 0)
+		let extremeCb = extreme.block(channel: 0, x: 0, y: 0)
+		#expect(extremeLuma[8] == 32_767)
+		#expect(extremeCb[8] == 32_767)
+		#expect(extreme.block(channel: 2, x: 0, y: 0)[8] == -32_767)
+		let extremeCbResidual = try extreme.block(
 			channel: 0, x: 0, y: 0, correlation: -7)
 		let scale = Int64(-7) * 2048 / 84
 		let coefficientScale =
-			(scale * Int64(parsed.quantizationRatios[0][8]) + 1024) >> 11
-		let prediction = (Int64(parsedLuma[8]) * coefficientScale + 1024) >> 11
-		#expect(parsedCbResidual[8] > 32_767)
-		#expect(Int64(parsedCbResidual[8]) + prediction == Int64(parsedCb[8]))
+			(scale * Int64(extreme.quantizationRatios[0][8]) + 1024) >> 11
+		let prediction = (Int64(extremeLuma[8]) * coefficientScale + 1024) >> 11
+		#expect(extremeCbResidual[8] > 32_767)
+		#expect(Int64(extremeCbResidual[8]) + prediction == Int64(extremeCb[8]))
 	}
 
 	static func transcode(
