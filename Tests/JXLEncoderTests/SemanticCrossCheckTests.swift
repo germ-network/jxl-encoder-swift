@@ -310,13 +310,6 @@ struct SemanticCrossCheckTests {
 		let swiftCode = try Self.layout("swift_2057x257", suffix: "ac", in: directory)
 		#expect(!referenceCode.fields.isEmpty)
 		#expect(referenceCode.fields == swiftCode.fields)
-		// Two contexts of DC group 0 (set 0 spans entries 0..<2970) differ from
-		// the reference. libjxl's streaming clustering run on Swift's own staged
-		// tokens reproduces Swift's whole map, and the quant field, coefficient
-		// order, block map and every ANS table match, so the difference is in
-		// the quantized AC tokens feeding clustering: lane 3's cropped AC
-		// computation or the quantizer skips. These indices stop differing
-		// when that lands.
 		let referenceMap = try integers(reference, "entropy_layout.ac.context_map")
 		let swiftMap = try integers(swift, "entropy_layout.ac.context_map")
 		#expect(referenceMap.count == swiftMap.count)
@@ -324,7 +317,7 @@ struct SemanticCrossCheckTests {
 			$0.element.0 != $0.element.1
 		}
 		.map(\.offset)
-		#expect(differing == [2922, 2966])
+		#expect(differing.isEmpty)
 		for group in 0..<2 {
 			for stream in ["dc", "metadata"] {
 				#expect(

@@ -324,4 +324,28 @@ extension QuantizerTests {
 		}
 		#expect(mismatches == 0)
 	}
+
+	@Test("the Y roundtrip dequantizes with upstream's inverse AC quant")
+	func roundtripUsesInverseQuantAC() {
+		let quant: Int32 = 41
+		var differing = 0
+		for globalScale in 1...512 {
+			let scale = Self.scale(globalScale: globalScale)
+			let coefficients = (0..<DCT.blockSize).map { Float($0 + 3) * 0.37 }
+			let result = Quantizer.roundtripYBlockAC(
+				coefficients: coefficients[...], quant: quant, scale: scale)
+			let inverse = Quantizer.inverseQuantAC(scale: scale, quant: quant)
+			let forward = QuantMatrices.matrix(channel: 1)
+			for k in 0..<DCT.blockSize {
+				let adjusted = Quantizer.adjustQuantBias(
+					channel: 1, quantized: result.quantized[k])
+				let expected =
+					(adjusted * forward[forward.startIndex + k]) * inverse
+				if result.reconstructed[k].bitPattern != expected.bitPattern {
+					differing += 1
+				}
+			}
+		}
+		#expect(differing == 0)
+	}
 }

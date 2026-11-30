@@ -45,7 +45,8 @@ they were written against full `libjxl`'s source from the start:
 (`enc_frame.cc`'s `ComputeJPEGTranscodingData`, `ac_context.h`'s
 `BlockCtxMap::Context`, `enc_context_map.cc`) · `JPEGTranscode` (mirrors
 `enc_frame.cc`'s `ComputeJPEGTranscodingData` ingestion) · `QuantMatrixWriter`
-(`DequantMatricesEncode`/`EncodeQuantTable`)
+(`DequantMatricesEncode`/`EncodeQuantTable`) · `SRGBTransfer` (`cms/transfer_functions-inl.h`'s
+`TF_SRGB::DisplayFromEncoded`)
 
 **Generated tables.** These hold upstream constants, extracted by compiler-driven
 generators in `Reference/legacy-tiny/tools/` rather than transcribed by hand:
@@ -78,7 +79,6 @@ libjxl-tiny counterpart:
   the Arm Architecture Reference Manual, to match what the reference gets from
   the hardware instruction. Its header cites libjxl-tiny to explain why the file
   exists, not because anything was ported from it.
-- `SRGBTransfer.swift` — the IEC 61966-2-1 sRGB transfer function, tabulated.
 - `SectionWriter.swift` — staged section writing, so an entropy code can be
   optimised before anything is emitted. Structurally different from the
   reference's approach.

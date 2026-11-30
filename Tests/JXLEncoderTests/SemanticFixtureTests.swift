@@ -54,8 +54,7 @@ struct SemanticCorpusEntry: CustomTestStringConvertible, Sendable {
 		SemanticCorpusEntry(
 			name: "flower_1024", input: .srgb8(file: "flower_1024"), distance: 1,
 			knownIssues: [
-				"ac_entropy": ["GER-3386"],
-				"image_sample_format": ["GER-3387"],
+				"image_sample_format": ["GER-3387"]
 			]),
 	]
 }
@@ -89,6 +88,9 @@ struct SemanticPrimitiveCase: CustomTestStringConvertible, Sendable {
 		fixture: "quant_bias", category: "quant_bias", knownIssues: [],
 		inputs: [0, 1, -1, 2, -2, 3, -3, 20, -20, 255, -255, 1024, -1024],
 		channels: [0, 1, 2])
+	static let srgbTransfer = SemanticPrimitiveCase(
+		fixture: "srgb_transfer", category: "srgb_transfer", knownIssues: [],
+		inputs: [], channels: [])
 	static let e4BoundedQuantization = SemanticPrimitiveCase(
 		fixture: "e4_bounded_quantized", category: "quantized_ac",
 		knownIssues: [], inputs: [], channels: [])
@@ -98,7 +100,9 @@ struct SemanticPrimitiveCase: CustomTestStringConvertible, Sendable {
 	static let e4CallerPolicy = SemanticPrimitiveCase(
 		fixture: "e4_caller_witness", category: "e4_caller",
 		knownIssues: [], inputs: [], channels: [])
-	static let all = [quantBias, e4BoundedQuantization, e4Boundary, e4CallerPolicy]
+	static let all = [
+		quantBias, srgbTransfer, e4BoundedQuantization, e4Boundary, e4CallerPolicy,
+	]
 }
 
 struct StageFixtureCase: Sendable {

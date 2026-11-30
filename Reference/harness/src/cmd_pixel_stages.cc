@@ -108,8 +108,9 @@ jxl::Status WritePixelStages(const std::string& ppm_path,
       for (size_t y = 0; y < patch.ysize(); ++y) {
         float* row = image.PlaneRow(c, y);
         for (size_t x = 0; x < patch.xsize(); ++x) {
-          row[x] = pixels[((patch.y0() + y) * width + patch.x0() + x) * 3 + c] /
-                   255.0f;
+          // enc_external_image.cc: u8 input is scaled by the float reciprocal.
+          row[x] = pixels[((patch.y0() + y) * width + patch.x0() + x) * 3 + c] *
+                   (1.0f / 255);
         }
       }
     }
