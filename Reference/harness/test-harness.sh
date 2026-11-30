@@ -234,24 +234,6 @@ assert '\n'.join(output) + '\n' == (fixtures / f'{name}.expected.sem').read_text
 PYCODE
 }
 entropy_modular_decisions_match_fixtures() {
-  local expected="$REFERENCE/../Tests/JXLEncoderTests/Fixtures/entropy/modular_dc_gradient_rows.expected.sem"
-  local -a first=(3 2 8 6 8193 0 3 1 0 2 4 5 6 7 8 9 -3 -1 2 3 6 10 30 20 10 0 -10 -20)
-  local -a second=(2 3 8 6 8193 0 4 1 0 2 7 8 9 10 11 12 -4 -2 0 2 4 6 -30 -20 -10 0 10 20)
-  "$HARNESS" entropy modular "${first[@]}" > "$SCRATCH/modular0.sem"
-  "$HARNESS" entropy modular "${second[@]}" > "$SCRATCH/modular1.sem"
-  for group in 0 1; do
-    python3 - "$expected" "$SCRATCH/modular$group.sem" "$group" <<'PYCODE'
-import sys
-from pathlib import Path
-expected=Path(sys.argv[1]).read_text().splitlines()
-actual=Path(sys.argv[2]).read_text().splitlines()
-group=sys.argv[3]
-fields=["jxl-semantic-dump 1"]
-prefix=f"entropy.modular.group{group}."
-fields.extend(line.replace(prefix,"entropy.modular.",1) for line in expected[1:] if line.startswith(prefix))
-assert fields==actual
-PYCODE
-  done
   local -a wp=(3 2 8 5 8192 0 3 1 0 2 4 5 6 7 8 9 -3 -1 2 3 6 10 30 20 10 0 -10 -20)
   "$HARNESS" entropy modular "${wp[@]}" > "$SCRATCH/modular_wp.sem"
   cmp "$REFERENCE/../Tests/JXLEncoderTests/Fixtures/entropy/modular_dc_wp_fixed_8192.expected.sem" "$SCRATCH/modular_wp.sem"

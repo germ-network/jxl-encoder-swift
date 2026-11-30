@@ -383,13 +383,14 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	static func modularTokens(data: DCGroupData) -> SemanticDump {
-		var section = SectionWriter(mode: .staging(.staticDC))
-		DCGroupEncoder.writeDCTokens(data: data, writer: &section)
-		let tokens = section.staged.compactMap { record -> Token? in
-			guard case .token(let context, let value) = record else { return nil }
-			return Token(context: context, value: value)
-		}
+	/// The production DC token stream of `data` under `tree`, which defaults to
+	/// the tree prepared for `data` alone.
+	static func modularTokens(
+		data: DCGroupData, tree: ContextTree.Prepared? = nil
+	) throws -> SemanticDump {
+		let tree = tree ?? ContextTree.prepare(groups: [data], jpegTranscode: false)
+		let tokens = try DCGroupEncoder.dcTokenStream(
+			data: data, groupIndex: 0, tree: tree)
 		var dump = SemanticDump()
 		dump.record("entropy.modular.token_count", .integers([Int64(tokens.count)]))
 		dump.record(
@@ -398,19 +399,41 @@ enum SwiftEntropySemanticEncoding {
 		return dump
 	}
 
-	static func acMetadataTokens(data: DCGroupData) -> SemanticDump {
-		var section = SectionWriter(mode: .staging(.staticDC))
-		DCGroupEncoder.writeACMetadataTokens(data: data, writer: &section)
-		let tokens = section.staged.compactMap { record -> Token? in
-			guard case .token(let context, let value) = record else { return nil }
-			return Token(context: context, value: value)
-		}
+	/// The production metadata token stream of `data` under `tree`, which
+	/// defaults to the tree prepared for `data` alone.
+	static func acMetadataTokens(
+		data: DCGroupData, tree: ContextTree.Prepared? = nil
+	) throws -> SemanticDump {
+		let tree = tree ?? ContextTree.prepare(groups: [data], jpegTranscode: false)
+		let tokens = try DCGroupEncoder.metadataTokenStream(
+			data: data, streamID: 1 + 2 * tree.dcGroupCount, tree: tree)
 		var dump = SemanticDump()
 		dump.record("entropy.ac_metadata.token_count", .integers([Int64(tokens.count)]))
 		dump.record(
 			"entropy.ac_metadata.tokens",
 			.integers(tokens.flatMap { [Int64($0.context), Int64($0.value)] }))
 		return dump
+	}
+
+	/// Each metadata leaf's context mapped to its rank among the metadata
+	/// subtree's leaves. A merged tree numbers its leaves across the metadata and
+	/// DC subtrees together, while a reference tree built for the metadata alone
+	/// numbers only its own.
+	static func metadataContextRanks(_ tree: ContextTree.Prepared) -> [UInt32: Int64] {
+		var contexts: [UInt32] = []
+		var pending = [1]
+		while let index = pending.popLast() {
+			switch tree.nodes[index] {
+			case .leaf(_, let context): contexts.append(context)
+			case .split(_, _, let greater, let notGreater):
+				pending.append(greater)
+				pending.append(notGreater)
+			}
+		}
+		return Dictionary(
+			uniqueKeysWithValues: contexts.sorted().enumerated().map {
+				($1, Int64($0))
+			})
 	}
 
 	static func acTokens(group: Encoder.ACGroupCompute, order: [[Int]]) -> SemanticDump {

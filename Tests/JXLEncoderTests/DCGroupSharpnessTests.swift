@@ -90,12 +90,18 @@ struct SharpnessProofCase: Sendable {
 		return tokensMatchNative(tokens, values: values)
 	}
 
+	/// The sharpness plane is coded as residuals; its samples are their running
+	/// sum, because every sample after the first is predicted from its neighbour.
 	func tokensMatchNative(_ tokens: [Token], values: [Int64]) -> Bool {
 		let suffix = tokens.suffix(values.count)
-		return suffix.count == values.count
-			&& zip(suffix, values).allSatisfy {
-				$0.0.context == 0 && $0.0.value == packSigned(Int32($0.1))
-			}
+		var decoded: [Int64] = []
+		var running: Int64 = 0
+		for token in suffix {
+			running += Int64(
+				Int32(bitPattern: (token.value >> 1) ^ (0 &- (token.value & 1))))
+			decoded.append(running)
+		}
+		return suffix.count == values.count && decoded == values
 	}
 
 	func dcGroupData() throws -> DCGroupData {
@@ -148,12 +154,9 @@ struct DCGroupSharpnessTests {
 	}
 
 	static func tokens(data: DCGroupData) throws -> [Token] {
-		var section = SectionWriter(mode: .staging(.staticDC))
-		DCGroupEncoder.writeACMetadataTokens(data: data, writer: &section)
-		return section.staged.compactMap { record in
-			guard case .token(let context, let value) = record else { return nil }
-			return Token(context: context, value: value)
-		}
+		let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+		return try DCGroupEncoder.metadataTokenStream(
+			data: data, streamID: 1 + 2 * tree.dcGroupCount, tree: tree)
 	}
 
 	@Test("metadata emits the selected sharpness on every full-grid block")
@@ -184,26 +187,29 @@ struct DCGroupSharpnessTests {
 					Array(emitted.prefix(prefixCount))
 						== Array(baseline.prefix(prefixCount)))
 				#expect(
-					emitted.suffix(suffixCount).allSatisfy {
-						$0.context == 0
-							&& $0.value == packSigned(Int32(sharpness))
-					})
+					emitted.suffix(suffixCount).map(\.value)
+						== [packSigned(Int32(sharpness))]
+						+ [UInt32](repeating: 0, count: suffixCount - 1))
 			}
-			func rawBits(_ sharpness: UInt8) -> [String] {
-				var section = SectionWriter(mode: .staging(.staticDC))
-				DCGroupEncoder.write(
-					data: DCGroupData(
-						widthInBlocks: 5, heightInBlocks: 3,
-						subsampling: subsampling, epfSharpness: sharpness),
-					writer: &section)
-				return section.staged.compactMap { record in
-					guard case .rawBits(let value, let count) = record else {
-						return nil
-					}
-					return "\(count):\(value)"
-				}
+			func header(_ sharpness: UInt8) throws -> (UInt8, [Token]) {
+				let data = DCGroupData(
+					widthInBlocks: 5, heightInBlocks: 3,
+					subsampling: subsampling, epfSharpness: sharpness)
+				let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+				let streams = try DCGroupEncoder.tokenStreams(
+					data: data, groupIndex: 0, tree: tree)
+				let code = SectionOptimizer.modularCode(
+					tokenStreams: [streams.dc + streams.metadata],
+					contextCount: tree.contextCount, extraDCPrecision: 0)
+				var writer = BitWriter()
+				try DCGroupEncoder.write(
+					data: data, streams: streams, code: code, writer: &writer)
+				writer.zeroPadToByte()
+				return (writer.bytes[0] & 0b0011_1111, streams.dc)
 			}
-			#expect(rawBits(0) == rawBits(4) && rawBits(4) == rawBits(7))
+			let headers = try [UInt8(0), 4, 7].map(header)
+			#expect(headers[0].0 == headers[1].0 && headers[1].0 == headers[2].0)
+			#expect(headers[0].1 == headers[1].1 && headers[1].1 == headers[2].1)
 		}
 
 		let pixel = try Self.decodedSharpness(Self.dump("sharpness_pixel_edge"))
@@ -212,8 +218,8 @@ struct DCGroupSharpnessTests {
 		let pixelTokens = try Self.tokens(data: pixelData)
 		#expect(pixel.dimensions == [4, 4])
 		#expect(
-			pixel.values.map { Int64(packSigned(Int32($0))) }
-				== Array(pixelTokens.suffix(16)).map { Int64($0.value) })
+			SharpnessProofCase.all[0].tokensMatchNative(
+				pixelTokens, values: pixel.values))
 		#expect(
 			SharpnessProofCase.all[0].verifies(
 				SharpnessProofCase.all[0].reference,
