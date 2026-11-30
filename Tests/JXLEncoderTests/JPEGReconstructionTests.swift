@@ -754,6 +754,12 @@ struct JPEGReconstructionAssemblyTests {
 		let tagged = try JPEGReconstruction(JPEGTranscode(xmp))
 		#expect(tagged.xmp == Array("<x:xmpmeta xmlns:x='adobe:ns:meta/'/>".utf8))
 		#expect(tagged.exif == nil)
+
+		// A bare XMP tag is typed with an empty blob, not dropped.
+		var bare = try JPEGParser.parse(JPEGParserTests.fixture("small_444"))
+		bare.reconstruction.appData.append(
+			[0xE1, 0, 31] + Array("http://ns.adobe.com/xap/1.0/\0".utf8))
+		#expect(try JPEGReconstruction(JPEGTranscode(bare)).xmp == [])
 	}
 
 	@Test("an ICC-typed APP2 with no coded profile throws")

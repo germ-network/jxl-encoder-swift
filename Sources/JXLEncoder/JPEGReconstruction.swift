@@ -95,7 +95,8 @@ struct JPEGReconstruction: Equatable, Sendable {
 	/// Payload of the APP1 typed `xmp`, after its XMP namespace tag.
 	let xmp: [UInt8]?
 
-	/// Throws when libjxl's `JPEGData` cannot express `transcode`'s source.
+	/// Throws when libjxl's `JPEGData` cannot express `transcode`'s source, or
+	/// its typed ICC chunks have no profile coded in the codestream.
 	init(_ transcode: JPEGTranscode) throws {
 		let image = transcode.image
 		let data = image.reconstruction
