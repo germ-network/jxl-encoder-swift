@@ -374,8 +374,7 @@ public enum Encoder {
 		var dcCode = EntropyCode.staticDC
 		var acCode = analysis.acCode
 		let acRange = (2 + dim.dcGroupCount)..<(2 + dim.dcGroupCount + dim.groupCount)
-		var modularTree: ContextTree.Prepared?
-		var modularTreeCode: EntropyCode?
+		var dcGlobal = BitWriter()
 
 		let isStreaming: Bool
 		if case .streaming = analysis.plan {
@@ -396,6 +395,10 @@ public enum Encoder {
 				sections: &sections, range: acRange,
 				histogramSetCount: analysis.plan.histogramSetCount,
 				contextsPerSet: analysis.acContextsPerSet)
+			try FrameAssembly.writeStreamingDCGlobal(
+				params: params,
+				blockContextMap: analysis.blockContextMap,
+				writer: &dcGlobal)
 		} else {
 			let tree = ContextTree.prepare(groups: dcData, jpegTranscode: false)
 			let streams = try dcData.enumerated().map {
@@ -417,25 +420,12 @@ public enum Encoder {
 					code: dcCode, writer: &section)
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
-			modularTree = tree
-			modularTreeCode = treeCode
 			acCode = SectionOptimizer.optimize(
 				sections: &sections, range: acRange, baseCode: acCode,
 				allowANS: true)
-		}
-
-		var dcGlobal = BitWriter()
-		if isStreaming {
-			try FrameAssembly.writeStreamingDCGlobal(
-				params: params,
-				blockContextMap: analysis.blockContextMap,
-				writer: &dcGlobal)
-		} else {
 			try FrameAssembly.writeDCGlobal(
-				params: params, dcGroupCount: dim.dcGroupCount, code: dcCode,
-				modularTree: modularTree.flatMap { tree in
-					modularTreeCode.map { (tree: tree, code: $0) }
-				},
+				params: params, code: dcCode,
+				modularTree: (tree: tree, code: treeCode),
 				blockContextMap: analysis.blockContextMap, writer: &dcGlobal)
 		}
 		sections[0] = SectionWriter(prewritten: dcGlobal)
@@ -828,8 +818,6 @@ extension Encoder {
 			}
 		}
 
-		var modularTree: ContextTree.Prepared?
-		var modularTreeCode: EntropyCode?
 		let tree = ContextTree.prepare(groups: dcData, jpegTranscode: true)
 		let streams = try dcData.enumerated().map {
 			try DCGroupEncoder.tokenStreams(
@@ -850,8 +838,6 @@ extension Encoder {
 				code: dcCode, writer: &section)
 			sections[1 + index] = SectionWriter(prewritten: section)
 		}
-		modularTree = tree
-		modularTreeCode = treeCode
 		acCode = SectionOptimizer.optimize(
 			sections: &sections, range: acRange, baseCode: acCode,
 			allowANS: true)
@@ -859,10 +845,7 @@ extension Encoder {
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(
 			params: try DistanceParams(distance: 1.0),
-			dcGroupCount: dim.dcGroupCount, code: dcCode,
-			modularTree: modularTree.flatMap { tree in
-				modularTreeCode.map { (tree: tree, code: $0) }
-			},
+			code: dcCode, modularTree: (tree: tree, code: treeCode),
 			dcQuantization: (0..<3).map { transcode.dcQuantization(channel: $0) },
 			globalScale: FrameAssembly.jpegGlobalScale,
 			quantDC: 1,

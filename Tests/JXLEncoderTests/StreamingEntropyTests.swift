@@ -350,9 +350,16 @@ struct StreamingEntropyTests {
 		var streaming = BitWriter()
 		try FrameAssembly.writeStreamingDCGlobal(
 			params: params, blockContextMap: map, writer: &streaming)
+		let tree = ContextTree.prepare(
+			groups: [DCGroupData(widthInBlocks: 32, heightInBlocks: 32)],
+			jpegTranscode: false)
+		let treeCode = SectionOptimizer.modularCode(
+			tokenStreams: [tree.tokens],
+			contextCount: ContextTree.treeContextCount, extraDCPrecision: 1)
 		var global = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: params, dcGroupCount: 2, code: .staticDC,
+			params: params, code: .staticDC,
+			modularTree: (tree: tree, code: treeCode),
 			blockContextMap: map, writer: &global)
 		let sharedBits = streaming.bitsWritten - 1
 		var padded = streaming

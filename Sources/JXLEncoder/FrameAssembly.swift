@@ -174,9 +174,8 @@ enum FrameAssembly {
 
 	static func writeDCGlobal(
 		params: DistanceParams,
-		dcGroupCount: Int,
 		code: EntropyCode,
-		modularTree: (tree: ContextTree.Prepared, code: EntropyCode)? = nil,
+		modularTree: (tree: ContextTree.Prepared, code: EntropyCode),
 		/// Per-channel DC quantization for a JPEG transcode, `255 * 8 / quant[0]`.
 		/// Nil on the pixel path, which uses the built-in values.
 		dcQuantization: [Float]? = nil,
@@ -190,12 +189,8 @@ enum FrameAssembly {
 			params: params, dcQuantization: dcQuantization,
 			globalScale: globalScale, quantDC: quantDC,
 			blockContextMap: blockContextMap, writer: &writer)
-		if let modularTree {
-			ContextTree.write(
-				modularTree.tree, code: modularTree.code, writer: &writer)
-		} else {
-			ContextTree.write(dcGroupCount: dcGroupCount, writer: &writer)
-		}
+		ContextTree.write(
+			modularTree.tree, code: modularTree.code, writer: &writer)
 		EntropyCodeWriter.write(code, writer: &writer)
 	}
 

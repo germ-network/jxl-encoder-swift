@@ -212,8 +212,7 @@ enum SwiftJPEGSemanticEncoding {
 		for i in acRange { sections[i].flush(code: d.acCode) }
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: try DistanceParams(distance: 1), dcGroupCount: dim.dcGroupCount,
-			code: d.dcCode,
+			params: try DistanceParams(distance: 1), code: d.dcCode,
 			modularTree: (tree: tree, code: treeCode),
 			dcQuantization: (0..<3).map { t.dcQuantization(channel: $0) },
 			globalScale: FrameAssembly.jpegGlobalScale, quantDC: 1,
