@@ -183,6 +183,9 @@ private struct JPEGSegmentParser {
 	var activeQuantTables = [[UInt16]?](repeating: nil, count: 4)
 	var boundQuantTables = [[UInt16]?](repeating: nil, count: 4)
 	var boundQuantTableIndices: [Int?] = []
+	/// Per slot, the position in `reconstruction.quantDefinitions` of the
+	/// definition a scan starting now would select.
+	var activeQuantDefinitions = [Int?](repeating: nil, count: 4)
 	var dcTables = [JPEGHuffmanTable?](repeating: nil, count: 4)
 	var acTables = [JPEGHuffmanTable?](repeating: nil, count: 4)
 	var restartInterval = 0
@@ -470,6 +473,7 @@ private struct JPEGSegmentParser {
 			mcusPerLine: ceilDiv(width, 8 * maxHorizontal),
 			mcusPerColumn: ceilDiv(height, 8 * maxVertical))
 		boundQuantTableIndices = [Int?](repeating: nil, count: count)
+		reconstruction.componentQuantDefinitions = [Int](repeating: 0, count: count)
 	}
 
 	private mutating func readQuantTables() throws {
@@ -499,6 +503,11 @@ private struct JPEGSegmentParser {
 				values[JPEGParser.zigzag[k]] = value
 			}
 			activeQuantTables[table] = values
+			activeQuantDefinitions[table] = reconstruction.quantDefinitions.count
+			reconstruction.quantDefinitions.append(
+				.init(
+					precision: UInt8(precision), slot: UInt8(table), values: values,
+					isLast: index == end))
 		}
 		guard index == end else {
 			throw JPEGParseError.invalidSegmentLength(marker: 0xDB)
@@ -638,9 +647,12 @@ private struct JPEGSegmentParser {
 
 	private mutating func bindQuantTable(for componentIndex: Int, frame: JPEGFrame) throws {
 		let destination = frame.components[componentIndex].quantTableIndex
-		guard let values = activeQuantTables[destination] else {
+		guard let values = activeQuantTables[destination],
+			let definition = activeQuantDefinitions[destination]
+		else {
 			throw JPEGParseError.undefinedQuantTable(index: destination)
 		}
+		reconstruction.componentQuantDefinitions[componentIndex] = definition
 		if boundQuantTables[destination] == nil {
 			boundQuantTables[destination] = values
 			boundQuantTableIndices[componentIndex] = destination

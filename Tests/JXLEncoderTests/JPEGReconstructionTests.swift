@@ -88,15 +88,60 @@ struct JPEGReconstructionRetentionTests {
 		}
 	}
 
-	@Test(
-		"DQT definitions keep file order, precision, slot, values and segment end",
-		.disabled("pending implementation"))
-	func quantDefinitionsKeepWireFacts() throws {}
+	@Test("DQT definitions keep file order, precision, slot, values and segment end")
+	func quantDefinitionsKeepWireFacts() throws {
+		let plain = try Self.parse("small_444")
+		let definitions = plain.reconstruction.quantDefinitions
+		#expect(definitions.map(\.slot) == [0, 1])
+		#expect(definitions.map(\.precision) == [0, 0])
+		#expect(definitions.map(\.isLast) == [true, true])
+		#expect(definitions.map(\.values) == Array(plain.quantTables.prefix(2)))
 
-	@Test(
-		"each component names the definition active when its scan began",
-		.disabled("pending implementation"))
-	func componentsNameActiveDefinition() throws {}
+		// Two tables in one segment: only the second ends it.
+		var merged = try JPEGParserTests.fixture("small_444")
+		let first = try #require(JPEGParserTests.segmentOffset(merged, marker: 0xDB)) - 2
+		let second = first + 2 + 67
+		let tableBytes = Array(merged[(second + 4)..<(second + 67 + 2)])
+		merged.removeSubrange(second..<(second + 2 + 67))
+		merged.replaceSubrange((first + 2)..<(first + 4), with: [0x00, 0x84])
+		merged.insert(contentsOf: tableBytes, at: first + 4 + 65)
+		let mergedImage = try JPEGParser.parse(merged)
+		#expect(mergedImage.reconstruction.quantDefinitions.map(\.isLast) == [false, true])
+		#expect(
+			mergedImage.reconstruction.quantDefinitions
+				== definitions.enumerated().map {
+					var d = $0.element
+					d.isLast = $0.offset == 1
+					return d
+				})
+
+		// A 16-bit table in a slot no component uses.
+		var wide = try JPEGParserTests.fixture("small_444")
+		let sos = try #require(JPEGParserTests.markerOffsets(0xDA, in: wide).first)
+		let table: [UInt8] =
+			[0xFF, 0xDB, 0x00, 0x83, 0x12] + [UInt8](repeating: 0, count: 0)
+		var payload = table
+		for _ in 0..<64 { payload += [0x01, 0x2C] }
+		wide.insert(contentsOf: payload, at: sos)
+		let wideDefinition = try #require(
+			try JPEGParser.parse(wide).reconstruction.quantDefinitions.last)
+		#expect(wideDefinition.precision == 1)
+		#expect(wideDefinition.slot == 2)
+		#expect(wideDefinition.values == [UInt16](repeating: 300, count: 64))
+		#expect(wideDefinition.isLast)
+	}
+
+	@Test("each component names the definition active when its scan began")
+	func componentsNameActiveDefinition() throws {
+		// One definition per slot: components follow their slot.
+		let plain = try Self.parse("scan_420_111").reconstruction
+		#expect(plain.componentQuantDefinitions == [0, 1, 1])
+
+		// Slot 0 is redefined between the scans, so each component names the
+		// definition its own scan saw.
+		let redefined = try Self.parse("scan_420_111_dqt_redefined").reconstruction
+		#expect(redefined.componentQuantDefinitions == [1, 2, 0])
+	}
 
 	@Test(
 		"DHT codes keep wire order, slot byte, counts, values and segment end, empty DHT included",

@@ -71,7 +71,8 @@ for marker, start, end in segments(source):
             custom[start + 5 + 2 * c] = 4 + c
 write("jbrd_custom_ids.jpg", custom)
 
-# A sequential scan ignores Ah/Al; the bytes are still kept for the decoder.
+# A sequential scan ignores Ah/Al, so libjxl keeps the bytes for the decoder.
+# libjpeg-turbo refuses the file, so only the JPEG XL readers can use it.
 ah_al = bytearray(source)
 sos = segments(source)[-1]
 ah_al[sos[2] - 1] = 0x12
