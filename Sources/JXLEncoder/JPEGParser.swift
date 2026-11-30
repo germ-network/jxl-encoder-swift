@@ -826,7 +826,8 @@ private struct JPEGSegmentParser {
 					dc: dcTables[slot.scan], ac: acTables[slot.scan],
 					predictor: &predictors[slot.component], reader: &reader)
 				if zeroRuns > 0 {
-					extraZeroRuns.append(.init(blockIndex: blockIndex, count: zeroRuns))
+					extraZeroRuns.append(
+						.init(blockIndex: blockIndex, count: zeroRuns))
 				}
 				blockIndex += 1
 			}
