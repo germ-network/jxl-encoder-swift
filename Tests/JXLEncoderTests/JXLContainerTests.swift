@@ -103,7 +103,25 @@ struct JPEGCodestreamSplitTests {
 		"the header part is the image header alone, and the whole is encodeJPEG's output",
 		arguments: ["small_444", "display_p3_profile", "hopper_gray_odd"])
 	func headerPart(name: String) throws {
-		Issue.record("pending")
+		let transcode = try JPEGTranscode(
+			JPEGParser.parse(JPEGParserTests.fixture(name)))
+		let split = try Encoder.encodeJPEGCodestream(transcode)
+		var writer = BitWriter()
+		try ImageHeader.write(
+			width: transcode.width, height: transcode.height,
+			transferFunction: .sRGB, xybEncoded: false,
+			isGrayscale: transcode.isGrayscale,
+			iccProfile: transcode.iccProfile, to: &writer)
+		let headerBits = writer.bitsWritten
+		try Encoder.encodeJPEGFrame(
+			transcode, loopFilter: .init(gaborish: false, epfIterations: 0),
+			writer: &writer)
+		writer.zeroPadToByte()
+		#expect(headerBits == split.headerByteCount * 8)
+		#expect(split.bytes == writer.take())
+		#expect(split.headerByteCount < split.bytes.count)
+		#expect(split.bytes == (try Encoder.encodeJPEG(transcode)))
+		#expect((name == "display_p3_profile") == (transcode.iccProfile != nil))
 	}
 }
 

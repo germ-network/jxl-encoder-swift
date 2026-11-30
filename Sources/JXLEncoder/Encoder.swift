@@ -618,18 +618,7 @@ extension Encoder {
 	public static func encodeJPEG(
 		_ transcode: JPEGTranscode
 	) throws -> [UInt8] {
-		var writer = BitWriter()
-		try ImageHeader.write(
-			width: transcode.width, height: transcode.height,
-			transferFunction: .sRGB, xybEncoded: false,
-			isGrayscale: transcode.isGrayscale,
-			iccProfile: transcode.iccProfile, to: &writer)
-		try encodeJPEGFrame(
-			transcode,
-			loopFilter: .init(gaborish: false, epfIterations: 0),
-			writer: &writer)
-		writer.zeroPadToByte()
-		return writer.take()
+		try encodeJPEGCodestream(transcode).bytes
 	}
 
 	/// `encodeJPEG`'s codestream and the byte count of its header part (image
@@ -637,7 +626,19 @@ extension Encoder {
 	static func encodeJPEGCodestream(
 		_ transcode: JPEGTranscode
 	) throws -> (bytes: [UInt8], headerByteCount: Int) {
-		preconditionFailure("not built")
+		var writer = BitWriter()
+		try ImageHeader.write(
+			width: transcode.width, height: transcode.height,
+			transferFunction: .sRGB, xybEncoded: false,
+			isGrayscale: transcode.isGrayscale,
+			iccProfile: transcode.iccProfile, to: &writer)
+		let headerByteCount = writer.bitsWritten / 8
+		try encodeJPEGFrame(
+			transcode,
+			loopFilter: .init(gaborish: false, epfIterations: 0),
+			writer: &writer)
+		writer.zeroPadToByte()
+		return (writer.take(), headerByteCount)
 	}
 
 	/// Returns the entropy codes it settled on, which is what the globals
