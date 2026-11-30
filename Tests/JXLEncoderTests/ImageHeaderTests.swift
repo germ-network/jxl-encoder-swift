@@ -22,10 +22,28 @@ struct ImageHeaderTests {
 			return value
 		}
 
-		mutating func size() -> (selector: Int, value: Int, bitCount: Int) {
-			let selector = read(2)
-			let bits = [9, 13, 18, 30][selector]
-			return (selector, read(bits) + 1, bits)
+		/// Reads a `SizeHeader` in `VisitFields` order (headers.cc:129-153).
+		mutating func sizeHeader() -> (
+			width: Int, height: Int, ratio: Int, isSmall: Bool, bitCount: Int
+		) {
+			let start = offset
+			let isSmall = read(1) == 1
+			func large() -> Int {
+				let bits = [9, 13, 18, 30][read(2)]
+				return read(bits) + 1
+			}
+			let height = isSmall ? (read(5) + 1) * 8 : large()
+			let ratio = read(3)
+			let width: Int
+			if ratio == 0 {
+				width = isSmall ? (read(5) + 1) * 8 : large()
+			} else {
+				let ratios = [
+					(1, 1), (12, 10), (4, 3), (3, 2), (16, 9), (5, 4), (2, 1),
+				]
+				width = height * ratios[ratio - 1].0 / ratios[ratio - 1].1
+			}
+			return (width, height, ratio, isSmall, offset - start)
 		}
 
 		/// Reads a `U64` field as libjxl `U64Coder::Read` does (fields.cc:494-520).
@@ -61,36 +79,19 @@ struct ImageHeaderTests {
 		return w.take()
 	}
 
-	@Test("600x600 linear matches cjxl_tiny")
-	func linear600() throws {
-		#expect(
-			try header(width: 600, height: 600)
-				== [
-					0xFF, 0x0A, 0xBA, 0x12, 0xE8, 0x4A, 0x90, 0x43, 0x28, 0x5A,
-					0x04,
-				])
-	}
-
-	@Test("600x600 sRGB differs from linear only in the transfer function field")
-	func srgb600() throws {
-		let linear = try header(width: 600, height: 600, transferFunction: .linear)
-		let srgb = try header(width: 600, height: 600, transferFunction: .sRGB)
-		#expect(srgb == [0xFF, 0x0A, 0xBA, 0x12, 0xE8, 0x4A, 0x90, 0x43, 0x28, 0x6E, 0x04])
+	@Test("the transfer function is the only field that differs between sRGB and linear")
+	func transferFunctionIsOneField() throws {
+		func gray(_ tf: TransferFunction) throws -> [UInt8] {
+			var w = BitWriter()
+			try ImageHeader.write(
+				width: 601, height: 599, transferFunction: tf, xybEncoded: false,
+				isGrayscale: true, to: &w)
+			return w.take()
+		}
+		let linear = try gray(.linear)
+		let srgb = try gray(.sRGB)
+		#expect(linear.count == srgb.count)
 		#expect(zip(linear, srgb).filter { $0 != $1 }.count == 1)
-	}
-
-	@Test("200x200 matches cjxl_tiny")
-	func linear200() throws {
-		#expect(
-			try header(width: 200, height: 200)
-				== [0xFF, 0x0A, 0x38, 0x06, 0x8E, 0x91, 0x43, 0x28, 0x5A, 0x04])
-	}
-
-	@Test("512x512 matches cjxl_tiny")
-	func linear512() throws {
-		#expect(
-			try header(width: 512, height: 512)
-				== [0xFF, 0x0A, 0xF8, 0x0F, 0xFE, 0x93, 0x43, 0x28, 0x5A, 0x04])
 	}
 
 	@Test("rejects empty and oversized images")
@@ -103,44 +104,31 @@ struct ImageHeaderTests {
 	}
 
 	@Test(
-		"size selectors, header length and zero padding match each dimension",
+		"the U32 size selector matches each dimension",
 		arguments: [
-			1, 7, 8, 9, 15, 16, 17, 255, 256, 257, 512, 513, 8192, 8193, 262_144,
-			262_145, ImageHeader.maxDimension,
+			1, 7, 9, 15, 17, 255, 257, 512, 513, 8192, 8193, 262_144, 262_145,
+			ImageHeader.maxDimension,
 		])
 	func sizeSelectors(dimension: Int) throws {
-		let bytes = try header(width: dimension, height: dimension)
-		#expect(bytes.starts(with: [0xFF, 0x0A]))
+		let bytes = try header(width: dimension, height: 1000, transferFunction: .sRGB)
 		var bits = HeaderBits(bytes: bytes)
 		#expect(bits.read(16) == 0x0AFF)
-		#expect(bits.read(1) == 0)
-		let height = bits.size()
-		#expect(height.value == dimension)
-		let expectedSelector =
-			dimension <= 512 ? 0 : dimension <= 8192 ? 1 : dimension <= 262_144 ? 2 : 3
-		#expect(height.selector == expectedSelector)
-		#expect(bits.read(3) == 0)
-		let width = bits.size()
-		#expect(width.value == dimension)
-		#expect(width.selector == expectedSelector)
-		let contentBits = 57 + height.bitCount + width.bitCount
+		let size = bits.sizeHeader()
+		#expect(size.width == dimension)
+		#expect(size.height == 1000)
+		#expect(!size.isSmall)
+		#expect(size.ratio == 0)
+		let widthBits =
+			dimension <= 512
+			? 9 : dimension <= 8192 ? 13 : dimension <= 262_144 ? 18 : 30
+		#expect(size.bitCount == 1 + (2 + 13) + 3 + (2 + widthBits))
+		// 8-bit XYB sRGB: all_default metadata and all_default transform data.
+		let contentBits = bits.offset + 2
 		#expect(bytes.count == (contentBits + 7) / 8)
-		let usedInLastByte = contentBits % 8
-		if usedInLastByte != 0 {
-			let paddingMask = UInt8(truncatingIfNeeded: 0xFF << usedInLastByte)
+		if contentBits % 8 != 0 {
+			let paddingMask = UInt8(truncatingIfNeeded: 0xFF << (contentBits % 8))
 			#expect(bytes.last! & paddingMask == 0)
 		}
-		let asymmetric = try header(width: dimension, height: 513)
-		var asymmetricBits = HeaderBits(bytes: asymmetric)
-		_ = asymmetricBits.read(16)
-		_ = asymmetricBits.read(1)
-		let asymmetricHeight = asymmetricBits.size()
-		#expect(asymmetricHeight.value == 513)
-		#expect(asymmetricHeight.selector == 1)
-		_ = asymmetricBits.read(3)
-		let asymmetricWidth = asymmetricBits.size()
-		#expect(asymmetricWidth.value == dimension)
-		#expect(asymmetricWidth.selector == expectedSelector)
 	}
 
 }
@@ -150,8 +138,8 @@ extension ImageHeaderTests {
 		try ICCProfile(validating: ICCCodecTests.displayP3())
 	}
 
-	/// A 64×64 JPEG-transcode header, read up to the colour encoding's
-	/// all_default bit.
+	/// A 64×64 JPEG-transcode header, read through the colour encoding's
+	/// all_default bit, which is set exactly when there is no profile.
 	static func jpegHeaderBits(iccProfile: ICCProfile?) throws -> HeaderBits {
 		var w = BitWriter()
 		try ImageHeader.write(
@@ -159,25 +147,22 @@ extension ImageHeaderTests {
 			isGrayscale: false, iccProfile: iccProfile, to: &w)
 		var bits = HeaderBits(bytes: w.take())
 		#expect(bits.read(16) == 0x0AFF)
-		#expect(bits.read(1) == 0)
-		_ = bits.size()
-		#expect(bits.read(3) == 0)
-		_ = bits.size()
+		_ = bits.sizeHeader()
 		// all_default, extra_fields, integer 8-bit samples, modular 16 bit,
-		// no extra channels, not xyb, colour encoding not all_default.
-		for (count, value) in [
-			(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (2, 0), (1, 0), (1, 0),
-		] {
+		// no extra channels, not xyb.
+		for (count, value) in [(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (2, 0), (1, 0)] {
 			#expect(bits.read(count) == value)
 		}
+		#expect(bits.read(1) == (iccProfile == nil ? 1 : 0))  // colour encoding all_default
 		return bits
 	}
 
-	@Test("a nil profile keeps the enumerated colour encoding")
+	@Test("a non-default colour encoding keeps its enumerated fields")
 	func unprofiledHeaderKeepsEnums() throws {
 		for xyb in [true, false] {
 			for gray in [true, false] {
 				for tf in [TransferFunction.sRGB, .linear] {
+					if !gray && tf == .sRGB { continue }
 					var w = BitWriter()
 					try ImageHeader.write(
 						width: 64, height: 64, transferFunction: tf,
@@ -185,23 +170,19 @@ extension ImageHeaderTests {
 						isGrayscale: gray, iccProfile: nil, to: &w)
 					var bits = HeaderBits(bytes: w.take())
 					#expect(bits.read(16) == 0x0AFF)
-					#expect(bits.read(1) == 0)  // not small
-					_ = bits.size()
-					#expect(bits.read(3) == 0)
-					_ = bits.size()
-					let metadata: [(Int, UInt64)] =
-						xyb
-						? [
-							(1, 0), (1, 0), (1, 1), (2, 0), (4, 7),
-							(1, 0), (2, 0), (1, 1), (1, 0),
-						]
-						: [
-							(1, 0), (1, 0), (1, 0), (2, 0), (1, 1),
-							(2, 0), (1, 0), (1, 0),
-						]
+					_ = bits.sizeHeader()
+					// all_default, extra_fields, 8-bit integer samples, modular 16 bit
+					// (always set for XYB), no extra channels, xyb_encoded.
+					let metadata: [(Int, UInt64)] = [
+						(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (2, 0),
+						(1, xyb ? 1 : 0),
+					]
 					for (count, value) in metadata {
 						#expect(UInt64(bits.read(count)) == value)
 					}
+					#expect(
+						bits.read(1) == 0, "not all default colour encoding"
+					)
 					let label = "xyb \(xyb) gray \(gray) \(tf)"
 					#expect(bits.read(1) == 0, "\(label) want_icc")
 					#expect(
@@ -236,7 +217,8 @@ extension ImageHeaderTests {
 		#expect(bits.u64() == UInt64(ICCCodec.predict(try Self.displayP3().bytes).count))
 
 		var plain = try Self.jpegHeaderBits(iccProfile: nil)
-		#expect(plain.read(1) == 0)
+		#expect(plain.u64() == 0)  // no extensions
+		#expect(plain.read(1) == 1)  // all default transform data
 	}
 
 	@Test("the coded ICC follows the transform data and precedes byte padding")

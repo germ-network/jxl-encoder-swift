@@ -23,9 +23,10 @@ extension SemanticDump {
 		record("image_header.rendering_intent", .integers([1]))
 		record("image_header.xyb", .integers([1]))
 		record("image_header.num_extra_channels", .integers([0]))
-		record("image_sample_format.floating_point", .integers([1]))
-		record("image_sample_format.bits_per_sample", .integers([32]))
-		record("image_sample_format.exponent_bits_per_sample", .integers([8]))
+		let isFloat = decisions.sampleFormat == .float32
+		record("image_sample_format.floating_point", .integers([isFloat ? 1 : 0]))
+		record("image_sample_format.bits_per_sample", .integers([isFloat ? 32 : 8]))
+		record("image_sample_format.exponent_bits_per_sample", .integers([isFloat ? 8 : 0]))
 		record("frame_flags.flags", .integers([0]))
 		record("gaborish.enabled", .integers([decisions.loopFilter.gaborish ? 1 : 0]))
 		record("epf.iterations", .integers([Int64(decisions.loopFilter.epfIterations)]))

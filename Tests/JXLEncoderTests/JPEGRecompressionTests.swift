@@ -271,13 +271,7 @@ extension PortableJPEGRecompressionTests {
 	{
 		var bits = ImageHeaderTests.HeaderBits(bytes: stream)
 		_ = bits.read(16)
-		if bits.read(1) == 1 {
-			_ = bits.read(5)
-			if bits.read(3) == 0 { _ = bits.read(5) }
-		} else {
-			_ = bits.size()
-			if bits.read(3) == 0 { _ = bits.size() }
-		}
+		_ = bits.sizeHeader()
 		_ = bits.read(1 + 1 + 1 + 2 + 1 + 2 + 1 + 1)
 		let wantICC = bits.read(1)
 		let colorSpace = bits.read(2)

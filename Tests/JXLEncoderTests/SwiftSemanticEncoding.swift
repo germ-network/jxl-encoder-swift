@@ -8,6 +8,7 @@ struct SwiftFrameDecisions {
 	let width: Int
 	let height: Int
 	let transferFunction: TransferFunction
+	let sampleFormat: SampleFormat
 	let params: DistanceParams
 	let loopFilter: FrameAssembly.LoopFilter
 	var coeffOrder: CoeffOrder.Result
@@ -54,7 +55,8 @@ enum SwiftSemanticEncoding {
 	) throws -> Result {
 		try compose(
 			width: image.width, height: image.height, distance: distance,
-			transfer: .sRGB, stripeAt: Encoder.linearizingStripeSource(image),
+			transfer: .sRGB, sampleFormat: .uint8,
+			stripeAt: Encoder.linearizingStripeSource(image),
 			altering: altering)
 	}
 
@@ -67,13 +69,14 @@ enum SwiftSemanticEncoding {
 		let width = linear.width
 		return try compose(
 			width: linear.width, height: linear.height, distance: distance,
-			transfer: .linear,
+			transfer: .linear, sampleFormat: .float32,
 			stripeAt: {
 				PlaneBuffer.copyAndPad(source: pixels, sourceWidth: width, rect: $0)
 			}, altering: altering)
 	}
 	private static func compose(
 		width: Int, height: Int, distance: Float, transfer: TransferFunction,
+		sampleFormat: SampleFormat,
 		stripeAt: @escaping @Sendable (Rect) -> PaddedStripe, altering: Alterations
 	) throws -> Result {
 		let params = try DistanceParams(distance: distance)
@@ -84,7 +87,8 @@ enum SwiftSemanticEncoding {
 		let dim = pixelFrame.dim
 		var writer = BitWriter()
 		try ImageHeader.write(
-			width: width, height: height, transferFunction: transfer, to: &writer)
+			width: width, height: height, transferFunction: transfer,
+			sampleFormat: sampleFormat, to: &writer)
 		var dcCode = EntropyCode.staticDC
 		var acCode = EntropyCode.staticAC
 		var sections = Array(
@@ -186,7 +190,8 @@ enum SwiftSemanticEncoding {
 			codestream: writer.take(),
 			decisions: SwiftFrameDecisions(
 				width: width, height: height, transferFunction: transfer,
-				params: params, loopFilter: loopFilter, coeffOrder: order,
+				sampleFormat: sampleFormat, params: params, loopFilter: loopFilter,
+				coeffOrder: order,
 				acCode: acCode, blockContextMap: blockContextMap,
 				dcCode: dcCode,
 				quantFields: computes.map(\.quantField), pixelGroups: computes))

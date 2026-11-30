@@ -30,7 +30,7 @@ struct PixelSemanticFixtureTests {
 	}
 
 	@Test(
-		"image header fields match the pinned reference independently of sample format",
+		"image header fields match the pinned reference",
 	)
 	func imageHeaderFieldsMatchReference() throws {
 		let categories: Set<String> = ["image_header", "image_sample_format"]
@@ -649,7 +649,8 @@ extension ImageHeaderTests {
 			var written = BitWriter()
 			try ImageHeader.write(
 				width: result.decisions.width, height: result.decisions.height,
-				transferFunction: result.decisions.transferFunction, to: &written)
+				transferFunction: result.decisions.transferFunction,
+				sampleFormat: result.decisions.sampleFormat, to: &written)
 			#expect(
 				Array(result.codestream.prefix(written.bytes.count))
 					== written.bytes)
