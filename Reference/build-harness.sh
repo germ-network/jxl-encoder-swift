@@ -42,15 +42,32 @@ fi
 
 NCPU="$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 
+# The /usr/bin/make shim runs Xcode's GNU Make 3.81 by its real path, and
+# recursive $(MAKE) calls split that path at any space. Run make through a
+# spaceless link instead, so $(MAKE) stays one word.
+MAKE_FLAGS=()
+if command -v xcode-select >/dev/null; then
+	DEV_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}"
+	if [[ "$DEV_DIR" == *" "* ]]; then
+		DEV_LINK="$HERE/build/developer"
+		if [[ "$DEV_LINK" == *" "* ]]; then
+			echo "Developer path and $HERE both contain spaces; move the checkout." >&2
+			exit 1
+		fi
+		mkdir -p "$HERE/build"
+		ln -sfn "$DEV_DIR" "$DEV_LINK"
+		MAKE_FLAGS=(-DCMAKE_MAKE_PROGRAM="$DEV_LINK/usr/bin/make")
+	fi
+fi
+
 echo "Building jxl-harness against $TARGET_DIR..."
 # shellcheck disable=SC2086
 cmake -S "$HERE/harness" -B "$OUT" $CMAKE_FLAGS_RELEASE \
 	-DLIBJXL_DIR="$TARGET_DIR" -DLIBJXL_COMMIT="$LIBJXL_COMMIT" \
 	-DJPEG_INCLUDE_DIR="$JPEG_PREFIX/include" \
 	-DJPEG_LIBRARY_RELEASE="$JPEG_PREFIX/lib/libjpeg.dylib" \
-	-DCMAKE_EXPORT_COMPILE_COMMANDS=ON >/dev/null
-# GNU Make 3.81 splits the spaced Xcode developer path in recursive calls.
-env -u DEVELOPER_DIR cmake --build "$OUT" --target jxl-harness cjxl -j"$NCPU" >/dev/null
+	${MAKE_FLAGS[@]+"${MAKE_FLAGS[@]}"} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON >/dev/null
+cmake --build "$OUT" --target jxl-harness cjxl -j"$NCPU" >/dev/null
 
 "$HERE/pin-check.sh" "$TARGET_DIR"
 echo "Built $OUT/jxl-harness and $OUT/libjxl/tools/cjxl"
