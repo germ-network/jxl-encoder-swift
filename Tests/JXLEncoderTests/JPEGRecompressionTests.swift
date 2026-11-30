@@ -311,8 +311,7 @@ extension PortableJPEGRecompressionTests {
 		let container = try #require(
 			Encoder.recompressJPEG(jpeg), sourceLocation: sourceLocation)
 		#expect(
-			JXLContainerTests.boxes(container).map(JXLContainerTests.codestream)
-				== (try Encoder.encodeJPEG(transcode)),
+			Self.codestream(container) == (try Encoder.encodeJPEG(transcode)),
 			sourceLocation: sourceLocation)
 		let header = try Self.headerBytes(transcode)
 		let strippedHeader = try Self.headerBytes(stripped)
@@ -427,9 +426,7 @@ extension PortableJPEGRecompressionTests {
 			let jpeg = JPEGParserTests.withMarkers(Self.iccChunks([]), in: source)
 			#expect(try JPEGParser.parse(jpeg).iccProfile == nil)
 			#expect(Encoder.recompressJPEG(jpeg) == unprofiled)
-			let codestream = try #require(
-				JXLContainerTests.boxes(unprofiled).map(
-					JXLContainerTests.codestream))
+			let codestream = try #require(Self.codestream(unprofiled))
 			#expect(Self.colorSignal(codestream).wantICC == 0)
 		}
 	}

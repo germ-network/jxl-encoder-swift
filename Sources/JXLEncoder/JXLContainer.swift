@@ -19,7 +19,7 @@ enum JXLContainer {
 	static func box(_ type: BoxType, _ contents: [UInt8]) -> [UInt8] {
 		let size = contents.count + 8
 		precondition(size <= Int(UInt32.max), "box needs the large-size header")
-		return withUnsafeBytes(of: UInt32(size).bigEndian, Array.init)
+		return (0..<4).map { UInt8(truncatingIfNeeded: size >> (24 - 8 * $0)) }
 			+ Array(type.rawValue.utf8) + contents
 	}
 

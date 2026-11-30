@@ -321,18 +321,16 @@ struct JPEGCodestreamSplitTests {
 		func acceptanceIsComplete() throws {
 			let root = try #require(Bundle.module.resourceURL)
 				.appendingPathComponent("Fixtures")
-			let enumerator = try #require(
-				FileManager.default.enumerator(
-					at: root, includingPropertiesForKeys: nil))
 			var accepted: Set<String> = []
 			var bundled = 0
-			for case let url as URL in enumerator where url.pathExtension == "jpg" {
+			for path in try FileManager.default.subpathsOfDirectory(atPath: root.path)
+			where path.hasSuffix(".jpg") {
 				bundled += 1
-				let name = String(
-					url.path.dropFirst(root.path.count + 1).dropLast(
-						".jpg".count))
-				let source = [UInt8](try Data(contentsOf: url))
-				if Encoder.recompressJPEG(source) != nil { accepted.insert(name) }
+				let source = [UInt8](
+					try Data(contentsOf: root.appendingPathComponent(path)))
+				if Encoder.recompressJPEG(source) != nil {
+					accepted.insert(String(path.dropLast(".jpg".count)))
+				}
 			}
 			#expect(bundled > Self.acceptance.count)
 			#expect(accepted == Set(Self.acceptance))

@@ -469,7 +469,7 @@ struct DecisionInventoryTests {
 			#expect(row.path == "jpeg")
 			#expect(row.classification == "faithful")
 			#expect(row.verification == "diffed")
-			#expect(row.config.contains("-e 4 -j 1"))
+			#expect(row.config.contains("-e 4 -j 1 --container=0"))
 			#expect(row.config.contains("default reconstruction=1"))
 			#expect(row.replacement == "-")
 		}
