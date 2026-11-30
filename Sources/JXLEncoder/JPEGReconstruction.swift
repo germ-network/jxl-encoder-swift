@@ -96,7 +96,22 @@ struct JPEGReconstruction: Equatable, Sendable {
 
 	/// Throws when libjxl's `JPEGData` cannot express `transcode`'s source.
 	init(_ transcode: JPEGTranscode) throws {
-		fatalError("unimplemented")
+		let image = transcode.image
+		let data = image.reconstruction
+		let types = try Self.appMarkerTypes(data.appData)
+		guard !types.contains(.icc) || transcode.iccProfile != nil else {
+			throw JPEGReconstructionError.uncodedICC
+		}
+		jbrd =
+			try Self.fields(image, types: types)
+			+ BrotliEncoder.compress(Self.brotliInput(data, types: types))
+		func payload(_ type: AppMarkerType, tagLength: Int) -> [UInt8]? {
+			types.firstIndex(of: type).map {
+				Array(data.appData[$0].dropFirst(3 + tagLength))
+			}
+		}
+		exif = payload(.exif, tagLength: Self.exifTag.count)
+		xmp = payload(.xmp, tagLength: Self.xmpTag.count)
 	}
 
 	/// `app_marker_type` for each of `appData`, by libjxl `DetectIccProfile`
@@ -284,7 +299,9 @@ struct JPEGReconstruction: Equatable, Sendable {
 	static func brotliInput(
 		_ data: JPEGReconstructionData, types: [AppMarkerType]
 	) -> [UInt8] {
-		fatalError("unimplemented")
+		let untyped = zip(data.appData, types).filter { $0.1 == .unknown }.map(\.0)
+		return (untyped + data.comData + data.interMarkerData).flatMap { $0 }
+			+ data.tailData
 	}
 }
 

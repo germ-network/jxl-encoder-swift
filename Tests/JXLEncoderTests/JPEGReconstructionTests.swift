@@ -708,20 +708,51 @@ struct JPEGDataFieldsTests {
 
 @Suite("JPEG reconstruction")
 struct JPEGReconstructionAssemblyTests {
-	@Test(
-		"Brotli input is untyped APP, then COM, inter-marker and tail bytes",
-		.disabled("pending implementation"))
-	func brotliInputOrder() throws {}
+	@Test("Brotli input is untyped APP, then COM, inter-marker and tail bytes")
+	func brotliInputOrder() throws {
+		var data = JPEGReconstructionData()
+		data.appData = [[1], [2], [3], [8], [9]]
+		data.comData = [[4]]
+		data.interMarkerData = [[5], [6]]
+		data.tailData = [7]
+		let input = JPEGReconstruction.brotliInput(
+			data, types: [.unknown, .exif, .unknown, .icc, .xmp])
+		#expect(input == [1, 3, 4, 5, 6, 7])
+		let tail = try JPEGParser.parse(JPEGParserTests.fixture("jbrd_tail"))
+		let types = try JPEGReconstruction.appMarkerTypes(tail.reconstruction.appData)
+		#expect(
+			JPEGReconstruction.brotliInput(tail.reconstruction, types: types)
+				== tail.reconstruction.appData[0] + [0xDE, 0xAD, 0xBE, 0xEF, 0x00])
+	}
 
-	@Test(
-		"Exif and XMP blobs are the typed payloads after their tags",
-		.disabled("pending implementation"))
-	func metadataBlobsFollowTags() throws {}
+	@Test("Exif and XMP blobs are the typed payloads after their tags")
+	func metadataBlobsFollowTags() throws {
+		let camera = try JPEGParser.parse(JPEGParserTests.fixture("hopper_420_restart"))
+		let reconstruction = try JPEGReconstruction(JPEGTranscode(camera))
+		let app = try #require(
+			camera.reconstruction.appData.first { $0.count > 9 && $0[0] == 0xE1 })
+		#expect(Array(app[3..<9]) == Array("Exif\0\0".utf8))
+		#expect(reconstruction.exif == Array(app[9...]))
+		#expect(reconstruction.xmp == nil)
 
-	@Test(
-		"an ICC-typed APP2 with no coded profile throws",
-		.disabled("pending implementation"))
-	func typedICCNeedsCodedProfile() throws {}
+		let xmp = try JPEGParser.parse(JPEGParserTests.fixture("jbrd_xmp"))
+		let tagged = try JPEGReconstruction(JPEGTranscode(xmp))
+		#expect(tagged.xmp == Array("<x:xmpmeta xmlns:x='adobe:ns:meta/'/>".utf8))
+		#expect(tagged.exif == nil)
+	}
+
+	@Test("an ICC-typed APP2 with no coded profile throws")
+	func typedICCNeedsCodedProfile() throws {
+		var image = try JPEGParser.parse(JPEGParserTests.fixture("p3_desc3300_profile_420"))
+		_ = try JPEGReconstruction(JPEGTranscode(image))
+		image.iccProfile = nil
+		#expect(throws: JPEGReconstructionError.uncodedICC) {
+			try JPEGReconstruction(JPEGTranscode(image))
+		}
+		// Without ICC chunks there is nothing to code.
+		_ = try JPEGReconstruction(
+			JPEGTranscode(JPEGParser.parse(JPEGParserTests.fixture("small_444"))))
+	}
 }
 
 #if (os(macOS) && !targetEnvironment(macCatalyst)) || os(Linux)
@@ -731,7 +762,30 @@ struct JPEGReconstructionAssemblyTests {
 	struct JPEGReconstructionBrotliTests {
 		@Test(
 			"the stream after the fields inflates to the untyped bytes",
-			.disabled("pending implementation"))
-		func tailInflatesToBrotliInput() throws {}
+			.enabled(if: ExternalDecoder.binary(variable: "BROTLI_REFERENCE") != nil))
+		func tailInflatesToBrotliInput() throws {
+			let binary = try #require(
+				ExternalDecoder.binary(variable: "BROTLI_REFERENCE"))
+			for name in [
+				"jbrd_com", "jbrd_tail", "jbrd_fill", "hopper_420_restart",
+				"p3_desc3300_profile_420",
+				"small_444",
+			] {
+				let image = try JPEGParser.parse(JPEGParserTests.fixture(name))
+				let reconstruction = try JPEGReconstruction(JPEGTranscode(image))
+				let types = try JPEGReconstruction.appMarkerTypes(
+					image.reconstruction.appData)
+				let fields = try JPEGReconstruction.fields(image, types: types)
+				#expect(reconstruction.jbrd.starts(with: fields))
+				let inflated = try ExternalDecoder.referenceDecode(
+					Array(reconstruction.jbrd.dropFirst(fields.count)),
+					binary: binary)
+				#expect(
+					inflated
+						== JPEGReconstruction.brotliInput(
+							image.reconstruction, types: types),
+					"\(name)")
+			}
+		}
 	}
 #endif
