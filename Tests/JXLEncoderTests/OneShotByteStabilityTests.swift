@@ -38,9 +38,11 @@ struct OneShotByteStabilityTests {
 	}
 
 	// Digests recorded at main 3a9f046; `eightGroup` was re-pinned when 8-bit input
-	// moved to the TF_SRGB translation with the float-reciprocal byte scale.
+	// moved to the TF_SRGB translation with the float-reciprocal byte scale, and
+	// again for the size header's ratio form (IH-07, headers.cc:67-94: 600x400 is
+	// 3/2). Only the codestream header changed.
 	static let eightGroup =
-		"5fe97135296f57fadaf7d4b6b50f94d193e7af72361c1eef6bad00c3edff08ea"
+		"616c39901ec1eb9d5c0c0fa3bbec8d2d78c4f922e76225916dcde1804aaa30ea"
 	static let resampled =
 		"87b488282ac93bdb5e63688635df2229d94fecfda16bf56a62f7e80d71711090"
 	static let jpeg = [

@@ -91,13 +91,48 @@ struct ImageHeaderReferenceTests {
 
 	/// `SizeHeader::Set` picks the first exact `floor(height * ratio)` match and
 	/// the div8 form only for heights ≤ 256 that are multiples of 8.
-	@Test(.disabled("not yet implemented"), arguments: goldens)
-	func sizeHeaderSelectsUpstreamForm(golden: Golden) throws {}
+	@Test(arguments: goldens)
+	func sizeHeaderSelectsUpstreamForm(golden: Golden) throws {
+		let size = try ImageHeader.SizeHeader(width: golden.width, height: golden.height)
+		#expect(size.ratio == golden.ratio)
+		#expect(size.isSmall == golden.isSmall)
+	}
+
+	/// The floor is a 64-bit product: 16/9 and 12/10 of these heights overflow 32 bits.
+	@Test
+	func sizeHeaderRatioFloorDoesNotWrapAt32Bits() throws {
+		#expect(try ImageHeader.SizeHeader(width: 1 << 30, height: 9 << 26).ratio == 5)
+		#expect(
+			try ImageHeader.SizeHeader(width: 600_000_000, height: 500_000_000).ratio
+				== 2)
+	}
 
 	/// Every form reads back to its dimensions through `SizeHeader::VisitFields`'
 	/// field order, up to the 2^30 side the U32 distribution codes.
-	@Test(.disabled("not yet implemented"))
-	func sizeHeaderRoundTripsThroughUpstreamFieldOrder() throws {}
+	@Test
+	func sizeHeaderRoundTripsThroughUpstreamFieldOrder() throws {
+		let big = 1 << 30
+		var sizes = Self.goldens.map { ($0.width, $0.height) }
+		sizes += [
+			(1, 1), (8, 8), (256, 256), (257, 257), (512, 513), (8192, 8193),
+			(8193, 8192), (262_144, 1), (1, 262_145), (big, 1), (1, big), (big, big),
+			(big, big / 2), (2 * 256, 256),
+		]
+		for (width, height) in sizes {
+			let size = try ImageHeader.SizeHeader(width: width, height: height)
+			var writer = BitWriter()
+			size.write(to: &writer)
+			let written = writer.bitsWritten
+			writer.zeroPadToByte()
+			var bits = ImageHeaderTests.HeaderBits(bytes: writer.take())
+			let decoded = bits.sizeHeader()
+			#expect(
+				decoded.width == width && decoded.height == height,
+				"\(width)x\(height)")
+			#expect(decoded.ratio == size.ratio && decoded.isSmall == size.isSmall)
+			#expect(decoded.bitCount == written)
+		}
+	}
 
 	/// Sides up to 2^30 and areas up to 2^40 are accepted, one past either is
 	/// rejected, as `VerifyLevelSettings` returns -1 (encode.cc:569-572).

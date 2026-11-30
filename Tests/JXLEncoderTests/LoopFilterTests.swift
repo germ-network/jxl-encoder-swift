@@ -19,9 +19,18 @@ struct LoopFilterTests {
 			return value
 		}
 
-		mutating func readSize() -> Int {
-			let selector = Int(read(2))
-			return Int(read([9, 13, 18, 30][selector])) + 1
+		/// Skips a `SizeHeader` (headers.cc:129-153).
+		mutating func skipSizeHeader() {
+			let isSmall = read(1) == 1
+			func skipSize() {
+				if isSmall {
+					_ = read(5)
+				} else {
+					_ = read([9, 13, 18, 30][Int(read(2))])
+				}
+			}
+			skipSize()
+			if read(3) == 0 { skipSize() }
 		}
 
 		mutating func alignToByte() {
@@ -38,10 +47,7 @@ struct LoopFilterTests {
 	static func loopFilter(in codestream: [UInt8]) -> (gaborish: Bool, epf: UInt32) {
 		var reader = BitReader(bytes: codestream)
 		#expect(reader.read(16) == 0x0AFF)
-		#expect(reader.read(1) == 0)
-		_ = reader.readSize()
-		_ = reader.read(3)
-		_ = reader.readSize()
+		reader.skipSizeHeader()
 		_ = reader.read(1 + 1)
 		if reader.read(1) == 1 {
 			_ = reader.read(2 + 4 + 1)

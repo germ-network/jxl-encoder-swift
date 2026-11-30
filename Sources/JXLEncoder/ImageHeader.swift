@@ -87,10 +87,7 @@ public enum ImageHeader {
 		writer.write(8, 0xFF)
 		writer.write(8, codestreamMarker)
 
-		writer.write(1, 0)  // not small
-		writeSize(height, to: &writer)
-		writer.write(3, 0)  // no aspect ratio shortcut
-		writeSize(width, to: &writer)
+		try SizeHeader(width: width, height: height).write(to: &writer)
 
 		writer.write(1, 0)  // not all default image metadata
 		writer.write(1, 0)  // no extra fields
@@ -145,21 +142,45 @@ public enum ImageHeader {
 		/// Throws `emptyImage` for a zero side. Dimension limits are the
 		/// caller's (`ImageHeader.write`).
 		init(width: Int, height: Int) throws {
-			fatalError("not yet translated")
+			guard width > 0, height > 0 else { throw EncoderError.emptyImage }
+			guard width <= UInt32.max, height <= UInt32.max else {
+				throw EncoderError.imageTooLarge(width: width, height: height)
+			}
+			self.width = width
+			self.height = height
+			// FindAspectRatio: the first of kRatios whose truncated product equals
+			// the width, else 0 (headers.cc:21-55).
+			let ratios: [(num: UInt64, den: UInt64)] = [
+				(1, 1), (12, 10), (4, 3), (3, 2), (16, 9), (5, 4), (2, 1),
+			]
+			let match = ratios.firstIndex {
+				UInt32(truncatingIfNeeded: UInt64(height) * $0.num / $0.den)
+					== UInt32(width)
+			}
+			ratio = match.map { $0 + 1 } ?? 0
+			isSmall =
+				height <= 256 && height % 8 == 0
+				&& (ratio != 0 || (width <= 256 && width % 8 == 0))
 		}
 
+		/// The field order of `VisitFields` (headers.cc:129-153).
 		func write(to writer: inout BitWriter) {
-			fatalError("not yet translated")
-		}
-	}
-
-	static func writeSize(_ size: Int, to writer: inout BitWriter) {
-		let value = UInt64(size - 1)
-		for (selector, bits) in [9, 13, 18, 30].enumerated() {
-			if value < (UInt64(1) << UInt64(bits)) {
-				writer.write(2, UInt64(selector))
-				writer.write(bits, value)
-				return
+			let sizeDistributions: [(offset: UInt32, bitCount: Int)] = [
+				(1, 9), (1, 13), (1, 18), (1, 30),
+			]
+			writer.write(1, isSmall ? 1 : 0)
+			if isSmall {
+				writer.write(5, UInt64(height / 8 - 1))
+			} else {
+				writer.writeU32(UInt32(height), sizeDistributions)
+			}
+			writer.write(3, UInt64(ratio))
+			if ratio == 0 {
+				if isSmall {
+					writer.write(5, UInt64(width / 8 - 1))
+				} else {
+					writer.writeU32(UInt32(width), sizeDistributions)
+				}
 			}
 		}
 	}

@@ -109,12 +109,9 @@ struct YCbCrHeaderTests {
 
 		#expect(reader.read(8) == 0xFF)
 		#expect(reader.read(8) == 0x0A)
-		#expect(reader.read(1) == 0)  // not small
-		#expect(reader.read(2) == 0)  // height selector: 9 bits
-		#expect(reader.read(9) == 63)  // height - 1
-		#expect(reader.read(3) == 0)  // no aspect ratio shortcut
-		#expect(reader.read(2) == 0)  // width selector
-		#expect(reader.read(9) == 63)  // width - 1
+		#expect(reader.read(1) == 1)  // small: 64 is a multiple of 8
+		#expect(reader.read(5) == 7)  // height / 8 - 1
+		#expect(reader.read(3) == 1)  // square aspect ratio
 		#expect(reader.read(1) == 0)  // not all default metadata
 		#expect(reader.read(1) == 0)  // no extra fields
 		if xyb {
