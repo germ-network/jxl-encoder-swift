@@ -206,15 +206,82 @@ struct JPEGReconstructionRetentionTests {
 		#expect(empty.count == 5)
 	}
 
-	@Test(
-		"scans keep component positions, table selectors and Ss, Se, Ah, Al",
-		.disabled("pending implementation"))
-	func scansKeepHeaderFacts() throws {}
+	@Test("scans keep component positions, table selectors and Ss, Se, Ah, Al")
+	func scansKeepHeaderFacts() throws {
+		// Read the expected facts straight off the SOS segment.
+		func expected(_ data: [UInt8]) -> [JPEGReconstructionData.Scan] {
+			JPEGParserTests.markerOffsets(0xDA, in: data).map { start in
+				let count = Int(data[start + 4])
+				let ids = (0..<count).map { data[start + 5 + 2 * $0] }
+				let frame =
+					JPEGParserTests.segmentOffset(data, marker: 0xC0)! + 2 + 6
+				let frameIDs = (0..<Int(data[frame - 1])).map {
+					data[frame + 3 * $0]
+				}
+				let tail = start + 5 + 2 * count
+				return .init(
+					components: (0..<count).map {
+						let selectors = data[start + 6 + 2 * $0]
+						return .init(
+							componentIndex: frameIDs.firstIndex(
+								of: ids[$0])!,
+							dcTable: Int(selectors >> 4),
+							acTable: Int(selectors & 15))
+					},
+					ss: Int(data[tail]), se: Int(data[tail + 1]),
+					ah: Int(data[tail + 2] >> 4), al: Int(data[tail + 2] & 15),
+					extraZeroRuns: [])
+			}
+		}
+		for name in [
+			"small_444", "jbrd_ah_al", "scan_420_111", "scan_422_21", "scan_440_12",
+		] {
+			let data = try JPEGParserTests.fixture(name)
+			#expect(
+				try JPEGParser.parse(data).reconstruction.scans == expected(data),
+				"\(name)")
+		}
+		let scans = try Self.parse("jbrd_ah_al").reconstruction.scans
+		#expect(scans.map(\.ah) == [1])
+		#expect(scans.map(\.al) == [2])
+		#expect(scans[0].se == 63)
+		// DC and AC selectors stay distinct.
+		let selected = try JPEGParser.parse(
+			Self.grayJPEG(blocks: ["000000"], selector: 0x12))
+		#expect(
+			selected.reconstruction.scans[0].components == [
+				.init(componentIndex: 0, dcTable: 1, acTable: 2)
+			])
+		#expect(
+			try Self.parse("scan_420_111").reconstruction.scans.map {
+				$0.components.map(\.componentIndex)
+			} == [[2], [0], [1]])
+	}
 
-	@Test(
-		"blocks ending in ZRL symbols record their count at their coding position",
-		.disabled("pending implementation"))
-	func extraZeroRunsCountTrailingZRLs() throws {}
+	@Test("blocks ending in ZRL symbols record their count at their coding position")
+	func extraZeroRunsCountTrailingZRLs() throws {
+		#expect(
+			try Self.parse("jbrd_zero_pad_zrl").reconstruction.scans.map(
+				\.extraZeroRuns)
+				== [[.init(blockIndex: 0, count: 2)]])
+		#expect(
+			try Self.parse("small_444").reconstruction.scans.allSatisfy {
+				$0.extraZeroRuns.isEmpty
+			})
+
+		// DC 000; AC 0x01 = 001, ZRL = 010, EOB = 000.
+		let plain = "000" + "000"
+		let oneThenEOB = "000" + "010" + "000"
+		let resetByCoefficient = "000" + "010" + "001" + "1" + "000"
+		// Four ZRLs after a coefficient run the block past k = 63 with no EOB.
+		let pastTheEnd = "000" + "001" + "1" + String(repeating: "010", count: 4)
+		let image = try JPEGParser.parse(
+			Self.grayJPEG(blocks: [plain, oneThenEOB, resetByCoefficient, pastTheEnd]))
+		#expect(
+			image.reconstruction.scans[0].extraZeroRuns == [
+				.init(blockIndex: 1, count: 1), .init(blockIndex: 3, count: 4),
+			])
+	}
 
 	@Test("sequential scans refuse EOB runs, AC categories of 12 bits and DC outside Int16")
 	func sequentialScansRefuseUnreconstructableSymbols() throws {
@@ -252,7 +319,7 @@ struct JPEGReconstructionRetentionTests {
 
 	/// A one-component 8-pixel-wide baseline JPEG with one 8x8 block per entry
 	/// of `blocks`, each given as the bits of its entropy-coded data.
-	static func grayJPEG(blocks: [String]) -> [UInt8] {
+	static func grayJPEG(blocks: [String], selector: UInt8 = 0x00) -> [UInt8] {
 		func segment(_ marker: UInt8, _ payload: [UInt8]) -> [UInt8] {
 			[0xFF, marker] + [
 				UInt8((payload.count + 2) >> 8), UInt8((payload.count + 2) & 0xFF),
@@ -276,9 +343,13 @@ struct JPEGReconstructionRetentionTests {
 			+ segment(
 				0xC0,
 				[8, UInt8(height >> 8), UInt8(height & 0xFF), 0, 8, 1, 1, 0x11, 0])
-			+ segment(0xC4, [0x00] + counts2 + [0, 4, 5, 11])
-			+ segment(0xC4, [0x10] + counts3 + [0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B])
-			+ segment(0xDA, [1, 1, 0x00, 0, 63, 0]) + entropy + [0xFF, 0xD9]
+			+ segment(0xC4, [selector >> 4] + counts2 + [0, 4, 5, 11])
+			+ segment(
+				0xC4,
+				[0x10 | selector & 15] + counts3 + [
+					0x00, 0x01, 0xF0, 0x10, 0x0C, 0x0B,
+				])
+			+ segment(0xDA, [1, 1, selector, 0, 63, 0]) + entropy + [0xFF, 0xD9]
 	}
 
 	@Test(
