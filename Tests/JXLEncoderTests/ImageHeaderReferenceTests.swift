@@ -170,8 +170,38 @@ struct ImageHeaderReferenceTests {
 
 	/// The colour encoding is all_default exactly for RGB, no profile, sRGB:
 	/// gray, linear and profiled headers keep their explicit fields.
-	@Test(.disabled("not yet implemented"))
-	func colorEncodingAllDefaultMatchesUpstream() throws {}
+	@Test
+	func colorEncodingAllDefaultMatchesUpstream() throws {
+		for xyb in [true, false] {
+			for gray in [true, false] {
+				for tf in [TransferFunction.sRGB, .linear] {
+					for profiled in [false, true] where !(profiled && gray) {
+						var writer = BitWriter()
+						try ImageHeader.write(
+							width: 64, height: 64, transferFunction: tf,
+							xybEncoded: xyb,
+							isGrayscale: gray,
+							iccProfile: profiled
+								? try ImageHeaderTests.displayP3()
+								: nil,
+							to: &writer)
+						var bits = ImageHeaderTests.HeaderBits(
+							bytes: writer.take())
+						_ = bits.read(16)
+						_ = bits.sizeHeader()
+						_ = bits.read(xyb ? 13 : 9)  // image metadata through xyb_encoded
+						let isDefault = bits.read(1) == 1
+						#expect(
+							isDefault
+								== (!gray && !profiled
+									&& tf == .sRGB),
+							"xyb \(xyb) gray \(gray) \(tf) profiled \(profiled)"
+						)
+					}
+				}
+			}
+		}
+	}
 
 	/// 8-bit input declares 8-bit integer samples and float input declares
 	/// float32 with 8 exponent bits; both set modular_16_bit_buffer_sufficient,
@@ -185,8 +215,16 @@ struct ImageHeaderReferenceTests {
 
 	/// The JPEG transcode header equals the committed cjxl -j output's prefix
 	/// (Fixtures/ac_entropy_jpeg_2x1.jxl, 513x267, colour encoding all_default).
-	@Test(.disabled("not yet implemented"))
-	func jpegHeaderMatchesCjxl() throws {}
+	@Test
+	func jpegHeaderMatchesCjxl() throws {
+		var writer = BitWriter()
+		try ImageHeader.write(
+			width: 513, height: 267, transferFunction: .sRGB, xybEncoded: false,
+			to: &writer)
+		let header = writer.take()
+		let fixture = try JPEGParserTests.fixture("ac_entropy_jpeg_2x1", "jxl")
+		#expect(Array(fixture.prefix(header.count)) == header)
+	}
 }
 
 #if (os(macOS) && !targetEnvironment(macCatalyst)) || os(Linux)

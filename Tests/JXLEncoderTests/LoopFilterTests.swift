@@ -56,7 +56,9 @@ struct LoopFilterTests {
 		}
 		_ = reader.read(2)
 		let xybEncoded = reader.read(1) == 1
-		_ = reader.read(20)
+		// Colour encoding (all_default, or the explicit fields), extensions and
+		// transform data.
+		_ = reader.read(reader.read(1) == 1 ? 3 : 19)
 		reader.alignToByte()
 
 		_ = reader.read(1 + 2 + 1)

@@ -81,8 +81,15 @@ struct ImageHeaderTests {
 
 	@Test("the transfer function is the only field that differs between sRGB and linear")
 	func transferFunctionIsOneField() throws {
-		let linear = try header(width: 601, height: 599, transferFunction: .linear)
-		let srgb = try header(width: 601, height: 599, transferFunction: .sRGB)
+		func gray(_ tf: TransferFunction) throws -> [UInt8] {
+			var w = BitWriter()
+			try ImageHeader.write(
+				width: 601, height: 599, transferFunction: tf, xybEncoded: false,
+				isGrayscale: true, to: &w)
+			return w.take()
+		}
+		let linear = try gray(.linear)
+		let srgb = try gray(.sRGB)
 		#expect(linear.count == srgb.count)
 		#expect(zip(linear, srgb).filter { $0 != $1 }.count == 1)
 	}
@@ -122,8 +129,8 @@ extension ImageHeaderTests {
 		try ICCProfile(validating: ICCCodecTests.displayP3())
 	}
 
-	/// A 64×64 JPEG-transcode header, read up to the colour encoding's
-	/// all_default bit.
+	/// A 64×64 JPEG-transcode header, read through the colour encoding's
+	/// all_default bit, which is set exactly when there is no profile.
 	static func jpegHeaderBits(iccProfile: ICCProfile?) throws -> HeaderBits {
 		var w = BitWriter()
 		try ImageHeader.write(
@@ -133,20 +140,20 @@ extension ImageHeaderTests {
 		#expect(bits.read(16) == 0x0AFF)
 		_ = bits.sizeHeader()
 		// all_default, extra_fields, integer 8-bit samples, modular 16 bit,
-		// no extra channels, not xyb, colour encoding not all_default.
-		for (count, value) in [
-			(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (2, 0), (1, 0), (1, 0),
-		] {
+		// no extra channels, not xyb.
+		for (count, value) in [(1, 0), (1, 0), (1, 0), (2, 0), (1, 1), (2, 0), (1, 0)] {
 			#expect(bits.read(count) == value)
 		}
+		#expect(bits.read(1) == (iccProfile == nil ? 1 : 0))  // colour encoding all_default
 		return bits
 	}
 
-	@Test("a nil profile keeps the enumerated colour encoding")
+	@Test("a non-default colour encoding keeps its enumerated fields")
 	func unprofiledHeaderKeepsEnums() throws {
 		for xyb in [true, false] {
 			for gray in [true, false] {
 				for tf in [TransferFunction.sRGB, .linear] {
+					if !gray && tf == .sRGB { continue }
 					var w = BitWriter()
 					try ImageHeader.write(
 						width: 64, height: 64, transferFunction: tf,
@@ -202,7 +209,8 @@ extension ImageHeaderTests {
 		#expect(bits.u64() == UInt64(ICCCodec.predict(try Self.displayP3().bytes).count))
 
 		var plain = try Self.jpegHeaderBits(iccProfile: nil)
-		#expect(plain.read(1) == 0)
+		#expect(plain.u64() == 0)  // no extensions
+		#expect(plain.read(1) == 1)  // all default transform data
 	}
 
 	@Test("the coded ICC follows the transform data and precedes byte padding")

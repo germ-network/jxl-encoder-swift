@@ -113,19 +113,26 @@ public enum ImageHeader {
 		}
 		writer.write(2, 0)  // no extra channels
 		writer.write(1, xybEncoded ? 1 : 0)  // xyb encoded
-		writer.write(1, 0)  // not all default color encoding
-		writer.write(1, iccProfile == nil ? 0 : 1)  // want icc
-		writer.write(2, isGrayscale ? 1 : 0)  // color space
-		// color_encoding_internal.cc:158 skips the enums under want_icc.
-		if iccProfile == nil {
-			writer.write(2, 1)  // D65 white point
-			if !isGrayscale {
-				writer.write(2, 1)  // sRGB primaries
+		// ColorEncoding is all_default when it equals upstream's default: RGB, no
+		// profile, D65, sRGB primaries, sRGB transfer, relative intent (the
+		// intent written below). color_encoding_internal.cc:145-149.
+		if iccProfile == nil, !isGrayscale, transferFunction == .sRGB {
+			writer.write(1, 1)  // all default color encoding
+		} else {
+			writer.write(1, 0)  // not all default color encoding
+			writer.write(1, iccProfile == nil ? 0 : 1)  // want icc
+			writer.write(2, isGrayscale ? 1 : 0)  // color space
+			// color_encoding_internal.cc:158 skips the enums under want_icc.
+			if iccProfile == nil {
+				writer.write(2, 1)  // D65 white point
+				if !isGrayscale {
+					writer.write(2, 1)  // sRGB primaries
+				}
+				writer.write(1, 0)  // no gamma
+				writer.write(2, 2)  // transfer function selector bits (2 .. 17)
+				writer.write(4, transferFunction.enumValue - 2)
+				writer.write(2, 1)  // relative rendering intent
 			}
-			writer.write(1, 0)  // no gamma
-			writer.write(2, 2)  // transfer function selector bits (2 .. 17)
-			writer.write(4, transferFunction.enumValue - 2)
-			writer.write(2, 1)  // relative rendering intent
 		}
 		writer.write(2, 0)  // no extensions
 		writer.write(1, 1)  // all default transform data
