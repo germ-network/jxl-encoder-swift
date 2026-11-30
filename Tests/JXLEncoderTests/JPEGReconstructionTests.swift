@@ -7,18 +7,57 @@ import Testing
 /// fixture or a byte-level edit that exercises it.
 @Suite("JPEG reconstruction retention")
 struct JPEGReconstructionRetentionTests {
-	@Test(
-		"marker order lists every marker after SOI, with 0xFF for skipped bytes",
-		.disabled("pending implementation"))
-	func markerOrderListsEveryMarker() throws {}
+	static func parse(_ name: String) throws -> JPEGImage {
+		try JPEGParser.parse(JPEGParserTests.fixture(name))
+	}
 
-	@Test(
-		"inter-marker data keeps each skipped run, fill bytes included",
-		.disabled("pending implementation"))
-	func interMarkerDataKeepsSkippedRuns() throws {}
+	@Test("marker order lists every marker after SOI, with 0xFF for skipped bytes")
+	func markerOrderListsEveryMarker() throws {
+		let plain = try Self.parse("small_444")
+		#expect(
+			plain.reconstruction.markerOrder
+				== [0xE0, 0xDB, 0xDB, 0xC0, 0xC4, 0xC4, 0xC4, 0xC4, 0xDA, 0xD9])
+		let filled = try Self.parse("jbrd_fill")
+		#expect(
+			filled.reconstruction.markerOrder
+				== [
+					0xE0, 0xFF, 0xDB, 0xDB, 0xC0, 0xFF, 0xC4, 0xC4, 0xC4, 0xC4,
+					0xDA, 0xD9,
+				])
+		// A standalone RST between headers is a marker of its own; the restart
+		// markers inside the scan are not.
+		var withRST = try JPEGParserTests.fixture("small_444")
+		withRST.insert(contentsOf: [0xFF, 0xD0], at: 2)
+		#expect(
+			try JPEGParser.parse(withRST).reconstruction.markerOrder.prefix(3)
+				== [0xD0, 0xE0, 0xDB])
+		let restarts = try Self.parse("hopper_420_restart")
+		#expect(
+			!restarts.reconstruction.markerOrder.contains { (0xD0...0xD7).contains($0) }
+		)
+	}
 
-	@Test("tail data keeps the bytes after EOI", .disabled("pending implementation"))
-	func tailDataKeepsBytesAfterEOI() throws {}
+	@Test("inter-marker data keeps each skipped run, fill bytes included")
+	func interMarkerDataKeepsSkippedRuns() throws {
+		#expect(try Self.parse("small_444").reconstruction.interMarkerData.isEmpty)
+		#expect(
+			try Self.parse("jbrd_fill").reconstruction.interMarkerData
+				== [[0xFF, 0xFF], [0x00, 0xAA, 0x55]])
+		// Bytes between a scan's last used byte and the next marker are a run too.
+		var afterScan = try JPEGParserTests.fixture("small_444")
+		afterScan.insert(contentsOf: [0x00, 0xAA], at: afterScan.count - 2)
+		let parsed = try JPEGParser.parse(afterScan).reconstruction
+		#expect(parsed.markerOrder.suffix(3) == [0xDA, 0xFF, 0xD9])
+		#expect(parsed.interMarkerData == [[0x00, 0xAA]])
+	}
+
+	@Test("tail data keeps the bytes after EOI")
+	func tailDataKeepsBytesAfterEOI() throws {
+		#expect(try Self.parse("small_444").reconstruction.tailData.isEmpty)
+		#expect(
+			try Self.parse("jbrd_tail").reconstruction.tailData
+				== [0xDE, 0xAD, 0xBE, 0xEF, 0x00])
+	}
 
 	@Test(
 		"APP and COM segments keep marker, length and payload in file order",

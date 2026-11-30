@@ -192,6 +192,7 @@ private struct JPEGSegmentParser {
 	var hasAPP0 = false
 	var adobeTransform: UInt8?
 	var iccChunks: [ArraySlice<UInt8>] = []
+	var reconstruction = JPEGReconstructionData()
 
 	mutating func run() throws -> JPEGImage {
 		guard data.count >= 2, data[0] == 0xFF, data[1] == 0xD8 else {
@@ -203,6 +204,7 @@ private struct JPEGSegmentParser {
 			guard let marker = nextMarker() else {
 				throw JPEGParseError.unexpectedEndOfData
 			}
+			reconstruction.markerOrder.append(marker)
 			switch marker {
 			case 0xC0, 0xC1:
 				try readFrameHeader(marker: marker)
@@ -239,6 +241,8 @@ private struct JPEGSegmentParser {
 				try skipSegment(marker: marker)
 			}
 		}
+
+		reconstruction.tailData = Array(data[index...])
 
 		guard let frame else { throw JPEGParseError.missingFrameHeader }
 		guard let planes, boundQuantTableIndices.contains(where: { $0 != nil }) else {
@@ -280,6 +284,7 @@ private struct JPEGSegmentParser {
 			restartInterval: restartInterval)
 		image.sourceIsRGB = sourceIsRGB
 		image.iccProfile = Self.assembleICCProfile(iccChunks)
+		image.reconstruction = reconstruction
 		return image
 	}
 
@@ -296,8 +301,10 @@ private struct JPEGSegmentParser {
 		return Int(high) << 8 | Int(try byte())
 	}
 
-	/// Advances to a recognized marker, skipping fill and inter-marker bytes.
+	/// Advances to a recognized marker, keeping the fill and inter-marker bytes
+	/// it skips as a run in `reconstruction`.
 	private mutating func nextMarker() -> UInt8? {
+		let start = index
 		while index + 1 < data.count {
 			guard data[index] == 0xFF else {
 				index += 1
@@ -307,6 +314,10 @@ private struct JPEGSegmentParser {
 			guard Self.isMarker(marker) else {
 				index += 1
 				continue
+			}
+			if index > start {
+				reconstruction.markerOrder.append(0xFF)
+				reconstruction.interMarkerData.append(Array(data[start..<index]))
 			}
 			index += 2
 			return marker
