@@ -196,4 +196,35 @@ struct JPEGHuffmanTests {
 		#expect(reader.read(1) == 0)
 		#expect(try reader.finish() == 5)
 	}
+
+	@Test("finish collects the unread bits of its last byte, most significant first")
+	func finishCollectsPaddingBits() throws {
+		var reader = JPEGBitReader(data: [0b1010_1100, 0xFF, 0xD9], index: 0)
+		_ = reader.read(3)
+		_ = try reader.finish()
+		#expect(reader.paddingBits == [false, true, true, false, false])
+
+		// Lookahead bytes are given back, not collected.
+		var lookahead = JPEGBitReader(data: [0b1010_1100, 0xFF, 0xD9], index: 0)
+		_ = lookahead.peek(16)
+		lookahead.skip(3)
+		#expect(try lookahead.finish() == 1)
+		#expect(lookahead.paddingBits == [false, true, true, false, false])
+
+		// A byte-aligned end leaves no pad bits; each restart adds its own.
+		var restarted = JPEGBitReader(
+			data: [0xA0, 0xFF, 0xD0, 0x0F, 0xFF, 0xD0, 0xFF, 0xD9], index: 0)
+		_ = restarted.read(4)
+		_ = try restarted.finish()
+		restarted.restart(at: 3)
+		_ = restarted.read(2)
+		_ = try restarted.finish()
+		restarted.restart(at: 6)
+		_ = restarted.read(0)
+		_ = try restarted.finish()
+		#expect(
+			restarted.paddingBits == [
+				false, false, false, false, false, false, true, true, true, true,
+			])
+	}
 }

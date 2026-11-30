@@ -265,21 +265,24 @@ struct JPEGCfLTests {
 			Int64(crResidual[1]) - 1
 				== Int64(transcode.block(channel: 2, x: 0, y: 0)[1]))
 
-		let parsed = try JPEGTranscode(JPEGParser.parse(Self.maximumACJPEG()))
-		#expect(parsed.component(1).coefficients[1] == 32_767)
-		let parsedLuma = parsed.block(channel: 1, x: 0, y: 0)
-		let parsedCb = parsed.block(channel: 0, x: 0, y: 0)
-		#expect(parsedLuma[8] == 32_767)
-		#expect(parsedCb[8] == 32_767)
-		#expect(parsed.block(channel: 2, x: 0, y: 0)[8] == -32_767)
-		let parsedCbResidual = try parsed.block(
+		var maximum = [Int32](repeating: 0, count: 64)
+		maximum[1] = 32_767
+		var negativeMaximum = maximum
+		negativeMaximum[1] = -32_767
+		let extreme = try Self.transcode(luma: maximum, cb: maximum, cr: negativeMaximum)
+		let extremeLuma = extreme.block(channel: 1, x: 0, y: 0)
+		let extremeCb = extreme.block(channel: 0, x: 0, y: 0)
+		#expect(extremeLuma[8] == 32_767)
+		#expect(extremeCb[8] == 32_767)
+		#expect(extreme.block(channel: 2, x: 0, y: 0)[8] == -32_767)
+		let extremeCbResidual = try extreme.block(
 			channel: 0, x: 0, y: 0, correlation: -7)
 		let scale = Int64(-7) * 2048 / 84
 		let coefficientScale =
-			(scale * Int64(parsed.quantizationRatios[0][8]) + 1024) >> 11
-		let prediction = (Int64(parsedLuma[8]) * coefficientScale + 1024) >> 11
-		#expect(parsedCbResidual[8] > 32_767)
-		#expect(Int64(parsedCbResidual[8]) + prediction == Int64(parsedCb[8]))
+			(scale * Int64(extreme.quantizationRatios[0][8]) + 1024) >> 11
+		let prediction = (Int64(extremeLuma[8]) * coefficientScale + 1024) >> 11
+		#expect(extremeCbResidual[8] > 32_767)
+		#expect(Int64(extremeCbResidual[8]) + prediction == Int64(extremeCb[8]))
 	}
 
 	static func transcode(
@@ -305,52 +308,6 @@ struct JPEGCfLTests {
 				components: components,
 				quantTables: quantTables, restartInterval: 0
 			))
-	}
-
-	private static func maximumACJPEG() -> [UInt8] {
-		func segment(_ marker: UInt8, _ payload: [UInt8]) -> [UInt8] {
-			let length = payload.count + 2
-			return [0xFF, marker, UInt8(length >> 8), UInt8(length & 0xFF)] + payload
-		}
-		func amplitude(_ value: Int32) -> [UInt8] {
-			let encoded = value >= 0 ? value : value + (1 << 15) - 1
-			return (0..<15).reversed().map { UInt8(encoded >> $0 & 1) }
-		}
-
-		var bits: [UInt8] = []
-		for coefficient: Int32 in [32_767, 32_767, -32_767] {
-			bits += [0, 0, 0]
-			bits += amplitude(coefficient)
-			bits += [0, 1]
-		}
-		while !bits.count.isMultiple(of: 8) { bits.append(1) }
-		var entropy: [UInt8] = []
-		for start in stride(from: 0, to: bits.count, by: 8) {
-			let byte = bits[start..<start + 8].reduce(UInt8(0)) { ($0 << 1) | $1 }
-			entropy.append(byte)
-			if byte == 0xFF { entropy.append(0) }
-		}
-
-		let quant = segment(0xDB, [0] + [UInt8](repeating: 1, count: 64))
-		let frame = segment(
-			0xC0,
-			[8, 0, 8, 0, 8, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0])
-		var huffmanPayload: [UInt8] = [0, 1]
-		huffmanPayload += [UInt8](repeating: 0, count: 15)
-		huffmanPayload.append(0)
-		huffmanPayload += [0x10, 0, 2]
-		huffmanPayload += [UInt8](repeating: 0, count: 14)
-		huffmanPayload += [0x0F, 0]
-		let huffman = segment(0xC4, huffmanPayload)
-		let scan = segment(0xDA, [3, 1, 0, 2, 0, 3, 0, 0, 63, 0])
-		var jpeg: [UInt8] = [0xFF, 0xD8]
-		jpeg += quant
-		jpeg += frame
-		jpeg += huffman
-		jpeg += scan
-		jpeg += entropy
-		jpeg += [0xFF, 0xD9]
-		return jpeg
 	}
 
 	@Test("Grayscale and subsampled inputs retain zero maps and original AC")

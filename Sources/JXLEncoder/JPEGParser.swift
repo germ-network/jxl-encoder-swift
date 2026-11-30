@@ -53,10 +53,14 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidQuantTable(index: Int)
 	case invalidHuffmanTable(isAC: Bool, index: Int)
 	case invalidHuffmanCode
-	/// A run length that would place a coefficient past the end of its block.
+	/// A run length that would place a coefficient past the end of its block, or
+	/// an end-of-band run, which a sequential scan cannot hold.
 	case invalidCoefficientRun
-	/// The differential DC predictor left the range 8-bit samples can produce.
+	/// The DC predictor left the Int16 range libjxl stores coefficients in.
 	case dcCoefficientOutOfRange
+	/// An AC magnitude category of 12 bits or more, which libjxl's reader
+	/// refuses.
+	case acCoefficientOutOfRange
 	case truncatedEntropyData
 	case missingRestartMarker(expected: Int)
 	case scanComponentNotInFrame(identifier: UInt8)
@@ -88,6 +92,8 @@ public struct JPEGImage: Equatable, Sendable {
 	/// source is unprofiled. Ports libjxl `ParseChunkedMarker`
 	/// (jpeg/enc_jpeg_data.cc), where a malformed chunk set falls back to sRGB.
 	var iccProfile: [UInt8]?
+	/// What rebuilding the file byte for byte needs beyond the fields below.
+	var reconstruction = JPEGReconstructionData()
 
 	public let width: Int
 	public let height: Int
@@ -187,6 +193,7 @@ private struct JPEGSegmentParser {
 	var hasAPP0 = false
 	var adobeTransform: UInt8?
 	var iccChunks: [ArraySlice<UInt8>] = []
+	var reconstruction = JPEGReconstructionData()
 
 	mutating func run() throws -> JPEGImage {
 		guard data.count >= 2, data[0] == 0xFF, data[1] == 0xD8 else {
@@ -198,6 +205,8 @@ private struct JPEGSegmentParser {
 			guard let marker = nextMarker() else {
 				throw JPEGParseError.unexpectedEndOfData
 			}
+			reconstruction.markerOrder.append(marker)
+			let segmentStart = index
 			switch marker {
 			case 0xC0, 0xC1:
 				try readFrameHeader(marker: marker)
@@ -233,7 +242,14 @@ private struct JPEGSegmentParser {
 			default:
 				try skipSegment(marker: marker)
 			}
+			if marker == 0xFE {
+				reconstruction.comData.append([marker] + data[segmentStart..<index])
+			} else if (0xE0...0xEF).contains(marker) {
+				reconstruction.appData.append([marker] + data[segmentStart..<index])
+			}
 		}
+
+		reconstruction.tailData = Array(data[index...])
 
 		guard let frame else { throw JPEGParseError.missingFrameHeader }
 		guard let planes, boundQuantTableIndices.contains(where: { $0 != nil }) else {
@@ -275,6 +291,7 @@ private struct JPEGSegmentParser {
 			restartInterval: restartInterval)
 		image.sourceIsRGB = sourceIsRGB
 		image.iccProfile = Self.assembleICCProfile(iccChunks)
+		image.reconstruction = reconstruction
 		return image
 	}
 
@@ -291,8 +308,10 @@ private struct JPEGSegmentParser {
 		return Int(high) << 8 | Int(try byte())
 	}
 
-	/// Advances to a recognized marker, skipping fill and inter-marker bytes.
+	/// Advances to a recognized marker, keeping the fill and inter-marker bytes
+	/// it skips as a run in `reconstruction`.
 	private mutating func nextMarker() -> UInt8? {
+		let start = index
 		while index + 1 < data.count {
 			guard data[index] == 0xFF else {
 				index += 1
@@ -302,6 +321,10 @@ private struct JPEGSegmentParser {
 			guard Self.isMarker(marker) else {
 				index += 1
 				continue
+			}
+			if index > start {
+				reconstruction.markerOrder.append(0xFF)
+				reconstruction.interMarkerData.append(Array(data[start..<index]))
 			}
 			index += 2
 			return marker
@@ -448,6 +471,7 @@ private struct JPEGSegmentParser {
 			mcusPerLine: ceilDiv(width, 8 * maxHorizontal),
 			mcusPerColumn: ceilDiv(height, 8 * maxVertical))
 		boundQuantTableIndices = [Int?](repeating: nil, count: count)
+		reconstruction.componentQuantDefinitions = [Int](repeating: 0, count: count)
 	}
 
 	private mutating func readQuantTables() throws {
@@ -477,6 +501,11 @@ private struct JPEGSegmentParser {
 				values[JPEGParser.zigzag[k]] = value
 			}
 			activeQuantTables[table] = values
+			reconstruction.quantDefinitions.append(
+				.init(
+					precision: UInt8(precision), slot: UInt8(table),
+					values: values,
+					isLast: index == end))
 		}
 		guard index == end else {
 			throw JPEGParseError.invalidSegmentLength(marker: 0xDB)
@@ -485,6 +514,12 @@ private struct JPEGSegmentParser {
 
 	private mutating func readHuffmanTables() throws {
 		let end = try segmentEnd(marker: 0xC4)
+		if index == end {
+			reconstruction.huffmanCodes.append(
+				.init(
+					slotID: 0, counts: [Int](repeating: 0, count: 17),
+					values: [], isLast: true))
+		}
 		while index < end {
 			let header = try byte()
 			let tableClass = header >> 4
@@ -522,6 +557,14 @@ private struct JPEGSegmentParser {
 				throw JPEGParseError.invalidHuffmanTable(isAC: isAC, index: table)
 			}
 			if isAC { acTables[table] = built } else { dcTables[table] = built }
+			let maxDepth = counts.lastIndex { $0 != 0 }.map { $0 + 1 } ?? 1
+			var storedCounts = [0] + counts
+			storedCounts[maxDepth] += 1
+			reconstruction.huffmanCodes.append(
+				.init(
+					slotID: header, counts: storedCounts,
+					values: values.map(Int.init) + [256],
+					isLast: index == end))
 		}
 		guard index == end else {
 			throw JPEGParseError.invalidSegmentLength(marker: 0xC4)
@@ -580,7 +623,7 @@ private struct JPEGSegmentParser {
 		}
 		let spectralStart = try byte()
 		let spectralEnd = try byte()
-		_ = try byte()
+		let approximation = try byte()
 		guard spectralStart <= spectralEnd, spectralEnd <= 63 else {
 			throw JPEGParseError.invalidScanParameters
 		}
@@ -609,9 +652,19 @@ private struct JPEGSegmentParser {
 			try bindQuantTable(for: componentIndex, frame: frame)
 		}
 		let entropy = scanEntropyBounds(from: index)
-		try decodeScan(
+		let extraZeroRuns = try decodeScan(
 			frame: frame, order: order, dcTables: dc, acTables: ac,
 			entropyByteCount: entropy.byteCount, scanEnd: entropy.end)
+		reconstruction.scans.append(
+			.init(
+				components: order.indices.map {
+					.init(
+						componentIndex: order[$0], dcTable: dcSelectors[$0],
+						acTable: acSelectors[$0])
+				},
+				ss: Int(spectralStart), se: Int(spectralEnd),
+				ah: Int(approximation >> 4), al: Int(approximation & 0x0F),
+				extraZeroRuns: extraZeroRuns))
 	}
 
 	private mutating func bindQuantTable(for componentIndex: Int, frame: JPEGFrame) throws {
@@ -619,6 +672,16 @@ private struct JPEGSegmentParser {
 		guard let values = activeQuantTables[destination] else {
 			throw JPEGParseError.undefinedQuantTable(index: destination)
 		}
+		// An identical redefinition names the original definition, as libjxl's
+		// first-definition binding does, so the repeat stays unused.
+		let definitions = reconstruction.quantDefinitions
+		var position = definitions.lastIndex { $0.slot == destination }!
+		while let earlier = definitions[..<position].lastIndex(where: {
+			$0.slot == destination
+		}), definitions[earlier].values == values {
+			position = earlier
+		}
+		reconstruction.componentQuantDefinitions[componentIndex] = position
 		if boundQuantTables[destination] == nil {
 			boundQuantTables[destination] = values
 			boundQuantTableIndices[componentIndex] = destination
@@ -660,7 +723,7 @@ private struct JPEGSegmentParser {
 	private mutating func decodeScan(
 		frame: JPEGFrame, order: [Int], dcTables: [JPEGHuffmanTable],
 		acTables: [JPEGHuffmanTable], entropyByteCount: Int, scanEnd: Int
-	) throws {
+	) throws -> [JPEGReconstructionData.ExtraZeroRun] {
 		let interleaved = order.count > 1
 		let codedBlocks: Int
 		if interleaved {
@@ -738,6 +801,8 @@ private struct JPEGSegmentParser {
 							* frame.components[order[0]]
 							.verticalSampling, frame.maxVertical), 8)
 		var restartsSeen = 0
+		var blockIndex = 0
+		var extraZeroRuns: [JPEGReconstructionData.ExtraZeroRun] = []
 
 		for mcu in 0..<mcuCount {
 			if restartInterval > 0, mcu > 0, mcu % restartInterval == 0 {
@@ -760,14 +825,21 @@ private struct JPEGSegmentParser {
 				let block =
 					row * (frame.mcusPerLine * component.horizontalSampling)
 					+ column
-				try decodeBlock(
+				let zeroRuns = try decodeBlock(
 					into: &planes![slot.component], offset: block * 64,
 					dc: dcTables[slot.scan], ac: acTables[slot.scan],
 					predictor: &predictors[slot.component], reader: &reader)
+				if zeroRuns > 0 {
+					extraZeroRuns.append(
+						.init(blockIndex: blockIndex, count: zeroRuns))
+				}
+				blockIndex += 1
 			}
 		}
 
 		index = try reader.finish()
+		reconstruction.paddingBits += reader.paddingBits
+		return extraZeroRuns
 	}
 
 	/// Restart markers are byte-aligned and cycle RST0...RST7. A mismatch means
@@ -786,41 +858,48 @@ private struct JPEGSegmentParser {
 	}
 }
 
-/// Beyond anything an 8-bit frame can produce: the DC coefficient of such a
-/// frame is bounded by ±1024 times the DCT scale, so this only fires on
-/// malformed data, where it stops the predictor accumulating without bound.
-private let dcLimit: Int32 = 1 << 20
+/// libjxl stores each coefficient as an Int16 and refuses a DC predictor that
+/// does not fit, which also stops it accumulating without bound.
+private let dcRange = Int32(Int16.min)...Int32(Int16.max)
 
+/// Decodes one block and returns the ZRL symbols it spent after its last
+/// nonzero coefficient, which a decoder needs to rebuild the same bits.
 private func decodeBlock(
 	into plane: inout [Int32], offset: Int,
 	dc: JPEGHuffmanTable, ac: JPEGHuffmanTable,
 	predictor: inout Int32, reader: inout JPEGBitReader
-) throws {
+) throws -> Int {
 	let category = Int(try dc.decode(&reader))
 	if category != 0 {
 		predictor += extend(reader.read(category), category)
-		guard abs(predictor) <= dcLimit else {
+		guard dcRange.contains(predictor) else {
 			throw JPEGParseError.dcCoefficientOutOfRange
 		}
 	}
 	plane[offset] = predictor
 
 	var k = 1
+	var zeroRuns = 0
 	while k < 64 {
 		let symbol = try ac.decode(&reader)
 		let size = Int(symbol & 0x0F)
 		let run = Int(symbol >> 4)
 		if size == 0 {
-			// 0xF0 is a run of 16 zeros; any other zero size ends the block.
-			if run != 15 { return }
+			// Only EOB (0x00) and ZRL (0xF0) have size 0 in a sequential scan.
+			if run == 0 { return zeroRuns }
+			guard run == 15 else { throw JPEGParseError.invalidCoefficientRun }
+			zeroRuns += 1
 			k += 16
 			continue
 		}
+		guard size < 12 else { throw JPEGParseError.acCoefficientOutOfRange }
 		k += run
 		guard k < 64 else { throw JPEGParseError.invalidCoefficientRun }
 		plane[offset + JPEGParser.zigzag[k]] = extend(reader.read(size), size)
 		k += 1
+		zeroRuns = 0
 	}
+	return zeroRuns
 }
 
 /// Sign-extends an `n`-bit magnitude to the symmetric range JPEG codes with it

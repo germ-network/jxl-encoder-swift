@@ -73,7 +73,7 @@ private let corpus: [CorpusInput] = {
 	/// Runs an external decoder over a stream. The binary comes only from an
 	/// environment variable, never from PATH, so a missing tool cannot silently
 	/// skip the check.
-	private enum ExternalDecoder {
+	enum ExternalDecoder {
 		static func binary(variable: String) -> String? {
 			ProcessInfo.processInfo.environment[variable]
 		}

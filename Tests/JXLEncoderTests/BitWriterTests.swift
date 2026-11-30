@@ -40,6 +40,31 @@ struct BitWriterTests {
 		#expect(w.take() == [0x42])
 	}
 
+	@Test(
+		"a U32 field takes a matching direct value, else the fewest extra bits, first on ties"
+	)
+	func u32SelectorChoice() {
+		func written(_ value: UInt32, _ d: [(offset: UInt32, bitCount: Int)]) -> (
+			UInt8, Int
+		) {
+			var w = BitWriter()
+			w.writeU32(value, d)
+			let bits = w.bitsWritten
+			w.zeroPadToByte()
+			return (w.take()[0], bits)
+		}
+		// Direct value 3 is selector 2 with no extra bits.
+		#expect(written(3, [(1, 0), (2, 0), (3, 0), (4, 0)]) == (0b10, 2))
+		// A direct match beats a wider field that also holds the value.
+		#expect(written(5, [(0, 3), (5, 0), (0, 0), (0, 0)]) == (0b01, 2))
+		// 7 fits selectors 2 (3 bits) and 3 (2 bits): the narrower one wins.
+		#expect(written(7, [(0, 0), (1, 0), (2, 3), (4, 2)]) == (0b1111, 4))
+		// Selectors 0 and 1 tie at 2 extra bits: the first wins.
+		#expect(written(2, [(0, 2), (1, 2), (0, 8), (1, 16)]) == (0b1000, 4))
+		// The extra bits are the offset-relative value, least significant first.
+		#expect(written(6, [(0, 0), (1, 0), (2, 3), (9, 8)]) == (0b1_0010, 5))
+	}
+
 	@Test("append concatenates at bit granularity")
 	func appendBits() {
 		var a = BitWriter()

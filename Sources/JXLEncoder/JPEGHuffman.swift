@@ -131,6 +131,9 @@ struct JPEGBitReader {
 	private var buffer: UInt32 = 0
 	private var bitCount = 0
 	private var markerBoundary: Int
+	/// The bits each `finish()` left unread in its last byte, most significant
+	/// first, as libjxl `FinishStream` collects them.
+	private(set) var paddingBits: [Bool] = []
 
 	init(data: [UInt8], index: Int, scanEnd: Int? = nil) {
 		self.data = data
@@ -149,6 +152,10 @@ struct JPEGBitReader {
 	}
 
 	mutating func finish() throws -> Int {
+		let padCount = bitCount & 7
+		for shift in (0..<padCount).reversed() {
+			paddingBits.append((buffer >> (bitCount - padCount + shift)) & 1 == 1)
+		}
 		var unusedBytes = bitCount >> 3
 		while unusedBytes > 0 {
 			index -= 1

@@ -107,6 +107,24 @@ public struct BitWriter: Sendable {
 		}
 	}
 
+	/// A header `U32` field given its four (offset, extra bits) distributions,
+	/// a direct value having 0 extra bits: the first with the fewest extra bits
+	/// that holds `value` (fields.cc:454-489, enc_fields.cc:110-127). `value`
+	/// must fit one of them.
+	mutating func writeU32(
+		_ value: UInt32, _ distributions: [(offset: UInt32, bitCount: Int)]
+	) {
+		let (selector, distribution) = distributions.enumerated()
+			.filter {
+				value >= $0.element.offset
+					&& UInt64(value - $0.element.offset) < UInt64(1)
+						<< $0.element.bitCount
+			}
+			.min { $0.element.bitCount < $1.element.bitCount }!
+		write(2, UInt64(selector))
+		write(distribution.bitCount, UInt64(value - distribution.offset))
+	}
+
 	/// Finished bytes. Requires byte alignment so no uninitialized bits escape.
 	public func take() -> [UInt8] {
 		precondition(isByteAligned, "take() requires byte alignment")
