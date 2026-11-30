@@ -144,9 +144,54 @@ struct JPEGReconstructionRetentionTests {
 	}
 
 	@Test(
-		"DHT codes keep wire order, slot byte, counts, values and segment end, empty DHT included",
-		.disabled("pending implementation"))
-	func huffmanCodesKeepWireFacts() throws {}
+		"DHT codes keep wire order, slot byte, counts, values and segment end, empty DHT included"
+	)
+	func huffmanCodesKeepWireFacts() throws {
+		let plain = try Self.parse("small_444").reconstruction.huffmanCodes
+		#expect(plain.count == 4)
+		for code in plain {
+			#expect(code.counts.count == 17)
+			#expect(code.counts[0] == 0)
+			#expect(code.values.last == 256)
+			#expect(code.counts.reduce(0, +) == code.values.count)
+			#expect(code.isLast)
+		}
+		#expect(Set(plain.map(\.slotID)) == [0x00, 0x01, 0x10, 0x11])
+
+		// Lengths 2 and 3 get the sentinel at length 3.
+		let small = JPEGParserTests.dhtDefinition(
+			selector: 0x03, counts: [0, 1, 1], values: [0, 1])
+		// A table with no symbols is one sentinel at length 1.
+		let none = JPEGParserTests.dhtDefinition(selector: 0x12, counts: [], values: [])
+		let source = try JPEGParserTests.fixture("small_444")
+		let payload = small + none
+		let both = try JPEGParser.parse(
+			JPEGParserTests.withDHT(
+				payload, declaredLength: payload.count + 2, in: source)
+		).reconstruction.huffmanCodes
+		#expect(Array(both.prefix(2)).map(\.isLast) == [false, true])
+		#expect(
+			both[0]
+				== .init(
+					slotID: 0x03,
+					counts: [0, 0, 1, 2] + [Int](repeating: 0, count: 13),
+					values: [0, 1, 256], isLast: false))
+		#expect(
+			both[1]
+				== .init(
+					slotID: 0x12,
+					counts: [0, 1] + [Int](repeating: 0, count: 15),
+					values: [256], isLast: true))
+
+		// An empty DHT is one all-zero code, distinct from a table with no symbols.
+		let empty = try Self.parse("jbrd_empty_dht").reconstruction.huffmanCodes
+		#expect(
+			empty.first
+				== .init(
+					slotID: 0, counts: [Int](repeating: 0, count: 17),
+					values: [], isLast: true))
+		#expect(empty.count == 5)
+	}
 
 	@Test(
 		"scans keep component positions, table selectors and Ss, Se, Ah, Al",

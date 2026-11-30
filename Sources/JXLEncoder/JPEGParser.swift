@@ -506,7 +506,8 @@ private struct JPEGSegmentParser {
 			activeQuantDefinitions[table] = reconstruction.quantDefinitions.count
 			reconstruction.quantDefinitions.append(
 				.init(
-					precision: UInt8(precision), slot: UInt8(table), values: values,
+					precision: UInt8(precision), slot: UInt8(table),
+					values: values,
 					isLast: index == end))
 		}
 		guard index == end else {
@@ -516,6 +517,12 @@ private struct JPEGSegmentParser {
 
 	private mutating func readHuffmanTables() throws {
 		let end = try segmentEnd(marker: 0xC4)
+		if index == end {
+			reconstruction.huffmanCodes.append(
+				.init(
+					slotID: 0, counts: [Int](repeating: 0, count: 17),
+					values: [], isLast: true))
+		}
 		while index < end {
 			let header = try byte()
 			let tableClass = header >> 4
@@ -553,6 +560,14 @@ private struct JPEGSegmentParser {
 				throw JPEGParseError.invalidHuffmanTable(isAC: isAC, index: table)
 			}
 			if isAC { acTables[table] = built } else { dcTables[table] = built }
+			let maxDepth = counts.lastIndex { $0 != 0 }.map { $0 + 1 } ?? 1
+			var storedCounts = [0] + counts
+			storedCounts[maxDepth] += 1
+			reconstruction.huffmanCodes.append(
+				.init(
+					slotID: header, counts: storedCounts,
+					values: values.map(Int.init) + [256],
+					isLast: index == end))
 		}
 		guard index == end else {
 			throw JPEGParseError.invalidSegmentLength(marker: 0xC4)
