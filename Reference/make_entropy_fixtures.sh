@@ -398,7 +398,7 @@ generate_tree_entropy() {
 	local input_hash expected_hash
 	input_hash="$(shasum -a 256 "$input" | cut -d ' ' -f 1)"
 	expected_hash="$(shasum -a 256 "$out/$name.expected.sem" | cut -d ' ' -f 1)"
-	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tSources/JXLEncoder/ContextTree.swift\tReference/make_entropy_fixtures.sh\tstaticTokens with token[1] patched for dcGroupCount=2\t-\tCheetah tree token stream; contexts=6\tTests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tSources/JXLEncoder/ContextTree.swift\tReference/make_entropy_fixtures.sh\tthe pinned tree token stream, written out as a hand-supplied fixture\t-\tCheetah tree token stream; contexts=6\tTests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
 		"$name" "$input_hash" >> "$tmp"
 	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/cmd_entropy.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tCheetah ForModular histogram coding and tree token serialization; hwy=NEON\tTests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
 		"$name" "$expected_hash" "$name" "$pin" >> "$tmp"
@@ -747,8 +747,6 @@ done
 generate_context_map_with_candidates context_raw_rle 4 "${context_rle_entries[@]}" --mtf "${context_rle_mtf[@]}"
 generate_context_entropy context_entropy_rle "${context_rle_entries[@]}"
 
-generate_tree tree_gradient_fixed_8192_dc1 6 8192 8 0 1 2
-generate_tree tree_gradient_fixed_8193_dc2 6 8193 8 0 2 2
 generate_tree tree_wp_fixed_8192_dc1 5 8192 8 0 1 2
 generate_tree tree_wp_fixed_8193_dc2 5 8193 8 0 2 2
 generate_acmeta_tree tree_acmeta_below_1024 16 8

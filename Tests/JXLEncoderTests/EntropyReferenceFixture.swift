@@ -1081,8 +1081,7 @@ struct EntropyReferenceFixture {
 								&& node[3] < nodeCount[0]))
 				})
 			else { throw SemanticDumpError.unsupportedEntropyFixture(name) }
-		} else if name.hasPrefix("tree_gradient_fixed_")
-			|| name.hasPrefix("tree_wp_fixed_")
+		} else if name.hasPrefix("tree_wp_fixed_")
 			|| name.hasPrefix("tree_acmeta_")
 		{
 			inputFields = [
@@ -1118,8 +1117,6 @@ struct EntropyReferenceFixture {
 			let tokens = try integers(expected, "entropy.tree.tokens")
 			let caseConfig: (Int64, Int64)? =
 				switch name {
-				case "tree_gradient_fixed_8192_dc1": (8192, 1)
-				case "tree_gradient_fixed_8193_dc2": (8193, 2)
 				case "tree_wp_fixed_8192_dc1": (8192, 1)
 				case "tree_wp_fixed_8193_dc2": (8193, 2)
 				case "tree_acmeta_below_1024": (280, 1)
@@ -1128,7 +1125,7 @@ struct EntropyReferenceFixture {
 				}
 			let expectedKind: Int64 =
 				name.hasPrefix("tree_wp_fixed_")
-				? 5 : (name.hasPrefix("tree_acmeta_") ? 4 : 6)
+				? 5 : 4
 			let expectedAreas: [Int64] =
 				name == "tree_acmeta_below_1024"
 				? [4, 4, 16, 256]

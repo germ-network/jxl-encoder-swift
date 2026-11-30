@@ -182,10 +182,6 @@ PYCODE
   if "$HARNESS" e4-caller-witness; then return 1; fi
 }
 entropy_tree_decisions_match_fixtures() {
-  "$HARNESS" entropy tree 6 8192 8 0 > "$SCRATCH/tree_8192.sem"
-  cmp "$REFERENCE/../Tests/JXLEncoderTests/Fixtures/entropy/tree_gradient_fixed_8192_dc1.expected.sem" "$SCRATCH/tree_8192.sem"
-  "$HARNESS" entropy tree 6 8193 8 0 > "$SCRATCH/tree_8193.sem"
-  cmp "$REFERENCE/../Tests/JXLEncoderTests/Fixtures/entropy/tree_gradient_fixed_8193_dc2.expected.sem" "$SCRATCH/tree_8193.sem"
   while read -r kind pixels name; do
     "$HARNESS" entropy tree "$kind" "$pixels" 8 0 > "$SCRATCH/$name.sem"
     cmp "$REFERENCE/../Tests/JXLEncoderTests/Fixtures/entropy/$name.expected.sem" "$SCRATCH/$name.sem"

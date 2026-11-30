@@ -245,14 +245,14 @@ struct EntropyReferenceTests {
 				name: "context_mtf_ans", input: contextMTF.input,
 				expected: emptyMTFCandidateTokenCount)
 		}
-		let tree = try EntropyReferenceFixture.load("tree_gradient_fixed_8193_dc2")
+		let tree = try EntropyReferenceFixture.load("tree_wp_fixed_8193_dc2")
 		let mismatchedTreeInput = try SemanticDump(
 			parsing: tree.input.serialized.replacingOccurrences(
 				of: "input.tree.total_pixels i 1 8193",
 				with: "input.tree.total_pixels i 1 8192"))
 		#expect(throws: Error.self) {
 			try EntropyReferenceFixture.validate(
-				name: "tree_gradient_fixed_8193_dc2", input: mismatchedTreeInput,
+				name: "tree_wp_fixed_8193_dc2", input: mismatchedTreeInput,
 				expected: tree.expected)
 		}
 		let mismatchedTreeNodeCount = try SemanticDump(
@@ -261,7 +261,7 @@ struct EntropyReferenceTests {
 				with: "entropy.tree.node_count i 1 66"))
 		#expect(throws: Error.self) {
 			try EntropyReferenceFixture.validate(
-				name: "tree_gradient_fixed_8193_dc2", input: tree.input,
+				name: "tree_wp_fixed_8193_dc2", input: tree.input,
 				expected: mismatchedTreeNodeCount)
 		}
 		let maximalTreeNodeCount = try SemanticDump(
@@ -270,7 +270,7 @@ struct EntropyReferenceTests {
 				with: "entropy.tree.node_count i 1 \(Int64.max)"))
 		#expect(throws: Error.self) {
 			try EntropyReferenceFixture.validate(
-				name: "tree_gradient_fixed_8193_dc2", input: tree.input,
+				name: "tree_wp_fixed_8193_dc2", input: tree.input,
 				expected: maximalTreeNodeCount)
 		}
 		let maximalTreeTokenCount = try SemanticDump(
@@ -279,7 +279,7 @@ struct EntropyReferenceTests {
 				with: "entropy.tree.token_count i 1 \(Int64.max)"))
 		#expect(throws: Error.self) {
 			try EntropyReferenceFixture.validate(
-				name: "tree_gradient_fixed_8193_dc2", input: tree.input,
+				name: "tree_wp_fixed_8193_dc2", input: tree.input,
 				expected: maximalTreeTokenCount)
 		}
 		let modular = try EntropyReferenceFixture.load("modular_dc_gradient_rows")
@@ -662,6 +662,10 @@ struct EntropyReferenceTests {
 			else { throw SemanticDumpError.unimplemented }
 			#expect(kind == [5])
 			#expect(projectionRoot == [2])
+			#expect(
+				swiftFullTokens.prefix(4)
+					== [1, 2, 0, Int64(packSigned(Int32(2 * groupCount)))],
+				"\(name): the root splits streams at 2 * dcGroupCount")
 			#expect(pixels == (groupCount == 1 ? [8192] : [8193]))
 			var referenceProjection = SemanticDump()
 			for field in ["node_count", "nodes", "token_count", "tokens"] {
@@ -702,6 +706,12 @@ struct EntropyReferenceTests {
 					).fields["entropy.tree.full_tokens"]
 			else { throw SemanticDumpError.unimplemented }
 			#expect(projectionRoot == [1])
+			let blockShape = name == "tree_acmeta_below_1024" ? (86, 1) : (179, 2)
+			let shape = DCGroupData(
+				widthInBlocks: blockShape.0, heightInBlocks: blockShape.1)
+			#expect(
+				2 * shape.cmapWidth * shape.cmapHeight
+					+ 3 * blockShape.0 * blockShape.1 == Int(totalPixels[0]))
 			#expect(channelAreas.reduce(0, +) == totalPixels[0])
 			#expect(expectedNodeCount == (totalPixels[0] < 1024 ? [1] : [27]))
 			let actual = SwiftEntropySemanticEncoding.projectedTree(
