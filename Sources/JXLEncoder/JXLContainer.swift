@@ -37,6 +37,23 @@ enum JXLContainer {
 		header: ArraySlice<UInt8>, frame: ArraySlice<UInt8>,
 		reconstruction: JPEGReconstruction, requiresLevel10: Bool
 	) -> [UInt8] {
-		preconditionFailure("not built")
+		var out = JXLSignature.container
+		out += box(.ftyp, Array("jxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8))
+		if requiresLevel10 { out += box(.jxll, [10]) }
+		out += box(.jxlp, [0, 0, 0, 0] + header)
+		out += box(.jbrd, reconstruction.jbrd)
+		if let exif = reconstruction.exif {
+			out += brob(.exif, [0, 0, 0, 0] + exif)
+		}
+		if let xmp = reconstruction.xmp, !xmp.isEmpty {
+			out += brob(.xml, xmp)
+		}
+		return out + box(.jxlp, [0x80, 0, 0, 1] + frame)
+	}
+
+	/// A `brob` box: the wrapped type's four characters, then the contents
+	/// Brotli-compressed.
+	private static func brob(_ type: BoxType, _ contents: [UInt8]) -> [UInt8] {
+		box(.brob, Array(type.rawValue.utf8) + BrotliEncoder.compress(contents))
 	}
 }

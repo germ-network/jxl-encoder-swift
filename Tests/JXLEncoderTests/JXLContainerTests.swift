@@ -43,6 +43,43 @@ struct JXLContainerTests {
 		return Array(source[0..<2]) + segments + Array(source[2...])
 	}
 
+	static let exifPayload: [UInt8] = Array(1...20)
+	static let xmpPayload = Array("<x:xmpmeta/>".utf8)
+	static let exifTag = Array("Exif\0\0".utf8)
+	static let xmpTag = Array("http://ns.adobe.com/xap/1.0/\0".utf8)
+
+	/// A reconstruction for `small_444` with the given APP1 payloads spliced in.
+	static func reconstruction(
+		app1 payloads: [[UInt8]] = []
+	) throws -> JPEGReconstruction {
+		let source =
+			payloads.isEmpty
+			? try JPEGParserTests.fixture("small_444") : try jpeg(withAPP1: payloads)
+		return try JPEGReconstruction(JPEGTranscode(JPEGParser.parse(source)))
+	}
+
+	static let header: [UInt8] = [1, 2, 3]
+	static let frame: [UInt8] = [4, 5, 6, 7]
+
+	static func container(
+		_ reconstruction: JPEGReconstruction, level10: Bool = false
+	) -> [Box]? {
+		boxes(
+			Array(
+				JXLContainer.jpegReconstruction(
+					header: header[...], frame: frame[...],
+					reconstruction: reconstruction, requiresLevel10: level10
+				).dropFirst(JXLSignature.container.count)))
+	}
+
+	static func brotliStream(_ box: Box?) -> [UInt8]? {
+		box.map { Array($0.contents.dropFirst(4)) }
+	}
+
+	static var bothMetadata: [[UInt8]] {
+		[exifTag + exifPayload, xmpTag + xmpPayload]
+	}
+
 	@Test("a box is its big-endian size with the header, its type, then its contents")
 	func boxHeader() throws {
 		#expect(
@@ -73,27 +110,93 @@ struct JXLContainerTests {
 
 	@Test("jxll(10) follows ftyp only when level 10 is required")
 	func jxllBox() throws {
-		Issue.record("pending")
+		let plain = try Self.reconstruction()
+		#expect(Self.container(plain)?.map(\.type) == ["ftyp", "jxlp", "jbrd", "jxlp"])
+		let leveled = try #require(Self.container(plain, level10: true))
+		#expect(leveled.map(\.type) == ["ftyp", "jxll", "jxlp", "jbrd", "jxlp"])
+		#expect(leveled[1].contents == [10])
+		let full = JXLContainer.jpegReconstruction(
+			header: Self.header[...], frame: Self.frame[...],
+			reconstruction: plain, requiresLevel10: true)
+		#expect(full.starts(with: JXLSignature.container))
 	}
 
 	@Test("boxes run signature, ftyp, jxlp, jbrd, Exif, xml, jxlp")
 	func boxOrder() throws {
-		Issue.record("pending")
+		let ftyp = [UInt8](
+			[0, 0, 0, 0x14] + Array("ftypjxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8)
+		)
+		let bytes = JXLContainer.jpegReconstruction(
+			header: Self.header[...], frame: Self.frame[...],
+			reconstruction: try Self.reconstruction(), requiresLevel10: false)
+		#expect(
+			bytes.dropFirst(JXLSignature.container.count).starts(with: ftyp))
+		let exifOnly = try JPEGParserTests.fixture("hopper_420_restart")
+		let reconstructions = [
+			(try Self.reconstruction(), ["ftyp", "jxlp", "jbrd", "jxlp"]),
+			(
+				try JPEGReconstruction(JPEGTranscode(JPEGParser.parse(exifOnly))),
+				["ftyp", "jxlp", "jbrd", "brob", "jxlp"]
+			),
+			(
+				try JPEGReconstruction(
+					JPEGTranscode(
+						JPEGParser.parse(
+							JPEGParserTests.fixture("jbrd_xmp")))),
+				["ftyp", "jxlp", "jbrd", "brob", "jxlp"]
+			),
+			(
+				try Self.reconstruction(app1: Self.bothMetadata),
+				["ftyp", "jxlp", "jbrd", "brob", "brob", "jxlp"]
+			),
+			(
+				try Self.reconstruction(app1: [Self.xmpTag]),
+				["ftyp", "jxlp", "jbrd", "jxlp"]
+			),
+		]
+		for (reconstruction, order) in reconstructions {
+			#expect(Self.container(reconstruction)?.map(\.type) == order)
+		}
+		let both = try #require(
+			Self.container(try Self.reconstruction(app1: Self.bothMetadata)))
+		#expect(both[3].contents.prefix(4) == Array("Exif".utf8)[...])
+		#expect(both[4].contents.prefix(4) == Array("xml ".utf8)[...])
 	}
 
 	@Test("the jxlp boxes are counted 0 then last, and rejoin to the codestream")
 	func jxlpSplit() throws {
-		Issue.record("pending")
+		let boxes = try #require(Self.container(try Self.reconstruction()))
+		let parts = boxes.filter { $0.type == "jxlp" }
+		#expect(parts.count == 2)
+		#expect(parts[0].contents == [0, 0, 0, 0] + Self.header)
+		#expect(parts[1].contents == [0x80, 0, 0, 1] + Self.frame)
+		#expect(Self.codestream(boxes) == Self.header + Self.frame)
+		#expect(
+			boxes.first { $0.type == "jbrd" }?.contents
+				== (try Self.reconstruction()).jbrd)
 	}
 
 	@Test("Exif travels in a brob box with a zero TIFF offset ahead of the payload")
 	func exifBox() throws {
-		Issue.record("pending")
+		let boxes = try #require(
+			Self.container(try Self.reconstruction(app1: Self.bothMetadata)))
+		let brob = try #require(boxes.first { $0.type == "brob" })
+		#expect(brob.contents.prefix(4) == Array("Exif".utf8)[...])
+		#expect(
+			Self.brotliStream(brob)
+				== BrotliEncoder.compress([0, 0, 0, 0] + Self.exifPayload))
 	}
 
 	@Test("XMP travels in a brob xml box, and an empty payload writes none")
 	func xmpBox() throws {
-		Issue.record("pending")
+		let boxes = try #require(
+			Self.container(try Self.reconstruction(app1: Self.bothMetadata)))
+		let xml = try #require(boxes.last { $0.type == "brob" })
+		#expect(xml.contents.prefix(4) == Array("xml ".utf8)[...])
+		#expect(Self.brotliStream(xml) == BrotliEncoder.compress(Self.xmpPayload))
+		let bare = try #require(
+			Self.container(try Self.reconstruction(app1: [Self.xmpTag])))
+		#expect(!bare.contains { $0.type == "brob" })
 	}
 }
 
