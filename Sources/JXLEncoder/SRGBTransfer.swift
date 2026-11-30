@@ -19,6 +19,17 @@ enum SRGBTransfer {
 		lut[Int(value)]
 	}
 
+	/// The public encoder's 8-bit input scaling: a multiply by the float
+	/// reciprocal, which differs from dividing by 255 on about half the bytes.
+	static let byteScale: Float = 1.0 / 255
+
+	/// `TF_SRGB::DisplayFromEncoded`: the linear segment at or below the
+	/// sRGB threshold, the rational polynomial above it, with the input's sign
+	/// carried through.
+	static func displayFromEncoded(_ encoded: Float) -> Float {
+		fatalError("not yet translated")
+	}
+
 	static let lut: [Float] = [
 		0, 0.000303526991, 0.000607053982, 0.000910580973,
 		0.00121410796, 0.00151763496, 0.00182116195, 0.00212468882,

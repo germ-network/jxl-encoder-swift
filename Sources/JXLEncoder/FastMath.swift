@@ -54,6 +54,12 @@ enum FastMath {
 		return num / den
 	}
 
+	/// `FastPowf`: `pow2(log2(base) * exponent)`, which the quantization weight
+	/// interpolation uses in place of libm's `pow`.
+	static func pow(_ base: Float, _ exponent: Float) -> Float {
+		fatalError("not yet translated")
+	}
+
 	// Scaling difference between jxl's opsin space and butteraugli's.
 	static let sgMul: Float = 226.048_044_670_588_3
 	static let sgMul2: Float = 1.0 / 73.377_132_366_608_819

@@ -86,6 +86,13 @@ enum QuantMatrices {
 		return inv
 	}()
 
+	/// `GetQuantWeights` for an 8x8 transform with the default DCT distance
+	/// bands: the quantization weights upstream stores as its inverse table,
+	/// 64 per channel in block order, before the lowest frequency is zeroed.
+	static func dct8QuantWeights() -> [Float] {
+		fatalError("not yet translated")
+	}
+
 	static func inverseMatrix(channel: Int) -> ArraySlice<Float> {
 		inverseWeights[channel * blockSize..<(channel + 1) * blockSize]
 	}

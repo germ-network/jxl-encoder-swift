@@ -36,6 +36,12 @@ extension Quantizer {
 			-defaultQuantBias[3], ReciprocalEstimate.apply(quant))
 	}
 
+	/// `Quantizer::inv_quant_ac`: the float-rounded inverse global scale
+	/// divided by `quant` in float, not one reciprocal of the product.
+	static func inverseQuantAC(scale: Float, quant: Int32) -> Float {
+		fatalError("not yet translated")
+	}
+
 	/// Quantizes the Y block and writes the dequantized reconstruction back.
 	static func roundtripYBlockAC(
 		coefficients: ArraySlice<Float>,

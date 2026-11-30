@@ -289,3 +289,15 @@ struct QuantizerTests {
 	}
 
 }
+
+extension QuantizerTests {
+	@Test(
+		"inverse AC quant rounds the inverse global scale before dividing by quant",
+		.disabled("not yet implemented"))
+	func inverseQuantACRoundsInverseScaleFirst() {}
+
+	@Test(
+		"the inverse global scale equals upstream's 65536/gs quotient for every global scale",
+		.disabled("not yet implemented"))
+	func inverseScaleMatchesUpstreamQuotient() {}
+}
