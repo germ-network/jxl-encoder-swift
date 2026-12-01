@@ -322,21 +322,32 @@ enum SwiftEntropySemanticEncoding {
 	) -> SemanticDump {
 		let histograms = HistogramCluster.buildHistograms(
 			tokens: tokens, contextMap: nil, contextCount: ContextTree.treeContextCount)
-		let optimizedCode = HistogramCluster.optimizeEntropyCode(
-			tokens: tokens, contextCount: ContextTree.treeContextCount)
-		let code =
-			contextMapOverride.map {
-				EntropyCode(contextMap: $0, prefixCodes: optimizedCode.prefixCodes)
-			} ?? optimizedCode
-		var codeWriter = BitWriter()
-		EntropyCodeWriter.writeHistograms(code, writer: &codeWriter)
+		let optimizedCode = SectionOptimizer.modularCode(
+			tokenStreams: [tokens], contextCount: ContextTree.treeContextCount,
+			extraDCPrecision: 0)
+		let code: EntropyCode
+		if let contextMapOverride {
+			if let ansHistograms = optimizedCode.ansHistograms {
+				code = EntropyCode(
+					contextMap: contextMapOverride,
+					prefixCodes: optimizedCode.prefixCodes,
+					ansHistograms: ansHistograms,
+					uintConfigurations: optimizedCode.uintConfigurations,
+					logAlphabetSize: optimizedCode.logAlphabetSize)
+			} else {
+				code = EntropyCode(
+					contextMap: contextMapOverride,
+					prefixCodes: optimizedCode.prefixCodes,
+					uintConfigurations: optimizedCode.uintConfigurations,
+					logAlphabetSize: optimizedCode.logAlphabetSize)
+			}
+		} else {
+			code = optimizedCode
+		}
 		var streamWriter = BitWriter()
-		EntropyCodeWriter.writeHistograms(code, writer: &streamWriter)
-		for token in tokens { streamWriter.write(token: token, code: code) }
-		var fullWriter = BitWriter()
-		fullWriter.write(1, 1)
-		EntropyCodeWriter.write(code, writer: &fullWriter)
-		for token in tokens { fullWriter.write(token: token, code: code) }
+		EntropyCodeWriter.write(code, writer: &streamWriter)
+		EntropyCodeWriter.writeTokens(tokens, code: code, writer: &streamWriter)
+		let usePrefixCode: Int64 = code.ansInfoTables == nil ? 1 : 0
 		var dump = SemanticDump()
 		dump.record(
 			"entropy.tree_entropy.context_map",
@@ -347,39 +358,15 @@ enum SwiftEntropySemanticEncoding {
 		dump.record(
 			"entropy.tree_entropy.tokens",
 			.integers(tokens.flatMap { [Int64($0.context), Int64($0.value)] }))
+		dump.record("entropy.tree_entropy.use_prefix_code", .integers([usePrefixCode]))
 		dump.record(
-			"entropy.tree_entropy.prefix_code_count",
-			.integers([Int64(code.prefixCodes.count)]))
-		dump.record(
-			"entropy.tree_entropy.prefix_depths",
-			.integers(code.prefixCodes.flatMap { $0.depths.map(Int64.init) }))
-		dump.record(
-			"entropy.tree_entropy.prefix_bits",
-			.integers(code.prefixCodes.flatMap { $0.bits.map(Int64.init) }))
-		dump.record("entropy.tree_entropy.use_prefix_code", .integers([1]))
-		dump.record(
-			"entropy.tree_entropy.code_bit_count",
-			.integers([Int64(codeWriter.bitsWritten)]))
-		dump.record(
-			"entropy.tree_entropy.code_bytes",
-			.integers(codeWriter.bytes.map(Int64.init)))
+			"entropy.tree_entropy.log_alpha_size",
+			.integers([Int64(code.logAlphabetSize)]))
 		dump.record(
 			"entropy.tree_entropy.bit_count",
 			.integers([Int64(streamWriter.bitsWritten)]))
 		dump.record(
 			"entropy.tree_entropy.bytes", .integers(streamWriter.bytes.map(Int64.init)))
-		dump.record(
-			"entropy.tree_entropy.stream_bit_count",
-			.integers([Int64(streamWriter.bitsWritten)]))
-		dump.record(
-			"entropy.tree_entropy.stream_bytes",
-			.integers(streamWriter.bytes.map(Int64.init)))
-		dump.record(
-			"entropy.tree_entropy.full_bit_count",
-			.integers([Int64(fullWriter.bitsWritten)]))
-		dump.record(
-			"entropy.tree_entropy.full_bytes",
-			.integers(fullWriter.bytes.map(Int64.init)))
 		return dump
 	}
 
