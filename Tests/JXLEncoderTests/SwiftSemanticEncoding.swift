@@ -92,10 +92,9 @@ enum SwiftSemanticEncoding {
 		var dcCode = EntropyCode.staticDC
 		var acCode = EntropyCode.staticAC
 		var sections = Array(
-			repeating: SectionWriter(mode: .staging(dcCode)),
+			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
 		let acRange = (2 + dim.dcGroupCount)..<sections.count
-		for i in acRange { sections[i] = SectionWriter(mode: .staging(acCode)) }
 		let computes = (0..<dim.groupCount).map {
 			Encoder.computeACGroup(
 				xybAt: pixelFrame.xybAt, dim: dim,
@@ -118,7 +117,7 @@ enum SwiftSemanticEncoding {
 			coeffOrder: order, blockContextMap: blockContextMap, acCode: acCode,
 			plan: plan)
 		let outputs = computes.reversed().map {
-			Encoder.tokenizeACGroup($0, analysis: analysis, mode: .staging(acCode))
+			Encoder.tokenizeACGroup($0, analysis: analysis)
 		}
 		let dcData = try Encoder.assemble(
 			outputs: outputs, dim: dim, params: params,

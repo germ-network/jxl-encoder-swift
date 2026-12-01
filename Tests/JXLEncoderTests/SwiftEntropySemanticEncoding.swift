@@ -418,7 +418,7 @@ enum SwiftEntropySemanticEncoding {
 		group: Encoder.ACGroupCompute, order: [[Int]],
 		blockContextMap: JPEGBlockContextMap.Result
 	) -> SemanticDump {
-		var writer = SectionWriter(mode: .staging(.staticAC))
+		var writer = SectionWriter()
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: group.coefficients,
 			widthInBlocks: group.widthInBlocks,
@@ -452,7 +452,7 @@ enum SwiftEntropySemanticEncoding {
 			records.append(contentsOf: [Int64(index), Int64(stream.count)])
 			records.append(
 				contentsOf: stream.flatMap { [Int64($0.context), Int64($0.value)] })
-			var section = SectionWriter(mode: .staging(.staticAC))
+			var section = SectionWriter()
 			for token in stream { section.write(token: token) }
 			section.flush(code: code)
 			let writer = section.finished()

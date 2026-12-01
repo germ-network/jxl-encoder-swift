@@ -136,9 +136,7 @@ struct StreamingEntropyTests {
 		setCount: Int, contextsPerSet: Int, _ values: (Int, Int) -> [UInt32]
 	) -> [SectionWriter] {
 		(0..<setCount).map { set in
-			var section = SectionWriter(
-				mode: .staging(.staticAC),
-				contextOffset: UInt32(set * contextsPerSet))
+			var section = SectionWriter(contextOffset: UInt32(set * contextsPerSet))
 			for context in 0..<contextsPerSet {
 				for value in values(set, context) {
 					section.write(

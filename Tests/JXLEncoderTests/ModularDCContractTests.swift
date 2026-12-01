@@ -181,7 +181,7 @@ struct ModularDCContractTests {
 				channel: channel, fullHeightInBlocks: dim.heightInBlocks)
 			return [Int32](repeating: 0, count: width * height)
 		}
-		var writer = SectionWriter(mode: .direct(.staticAC))
+		var writer = SectionWriter()
 		try ACGroupEncoder.encodeJPEG(
 			transcode: transcode,
 			colorCorrelation: DCGroupData(
@@ -192,6 +192,9 @@ struct ModularDCContractTests {
 			widthInBlocks: dim.widthInBlocks, heightInBlocks: dim.heightInBlocks,
 			quantDC: &quantDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &writer)
+		writer.flush(
+			code: HistogramCluster.optimizeEntropyCode(
+				tokens: writer.staged, contextCount: ACContext.totalCount))
 		for channel in 0..<3 {
 			let width = transcode.subsampling.blocksAcross(
 				channel: channel, fullWidthInBlocks: dim.widthInBlocks)

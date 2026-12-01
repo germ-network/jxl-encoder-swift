@@ -126,7 +126,7 @@ struct StreamingPlanTests {
 
 	@Test("the selector stays outside the staged token stream")
 	func selectorStaysOutsideStagedTokens() {
-		var writer = SectionWriter(mode: .staging(.staticAC), contextOffset: 1980)
+		var writer = SectionWriter(contextOffset: 1980)
 		writer.writeUnstaged(1, 1)
 		writer.write(token: Token(context: 3, value: 0))
 		#expect(writer.bitsWritten == 1)
@@ -138,16 +138,21 @@ struct StreamingPlanTests {
 		#expect(token.context == 1983)
 	}
 
-	@Test("a direct-mode selector precedes the tokens")
+	@Test("a prefix-flush selector precedes the tokens")
 	func directSelectorPrecedesTokens() {
-		var withSelector = SectionWriter(mode: .direct(.staticAC), contextOffset: 0)
+		var withSelector = SectionWriter(contextOffset: 0)
 		withSelector.writeUnstaged(1, 1)
-		var bare = SectionWriter(mode: .direct(.staticAC))
+		var bare = SectionWriter()
 		for index in 0..<4 {
 			let token = Token(context: UInt32(index), value: UInt32(index))
 			withSelector.write(token: token)
 			bare.write(token: token)
 		}
+		let code = EntropyCode(
+			contextMap: [0, 0, 0, 0],
+			prefixCodes: [PrefixCode(depths: [2, 2, 2, 2], bits: [0, 1, 2, 3])])
+		withSelector.flush(code: code)
+		bare.flush(code: code)
 		#expect(withSelector.bitsWritten == bare.bitsWritten + 1)
 		let selected = withSelector.finished()
 		let plain = bare.finished()
@@ -164,7 +169,7 @@ struct StreamingPlanTests {
 	@Test("the selector still leads the section after an ANS flush")
 	func selectorLeadsSectionAfterANSFlush() throws {
 		func section(selector: Bool) -> SectionWriter {
-			var writer = SectionWriter(mode: .staging(.staticAC), contextOffset: 0)
+			var writer = SectionWriter(contextOffset: 0)
 			if selector { writer.writeUnstaged(1, 1) }
 			for index in 0..<400 {
 				writer.write(
@@ -227,10 +232,7 @@ struct StreamingPlanTests {
 		let analysis = Encoder.analyzePixelFrame(
 			computes: computes, dim: dim, params: params)
 		var sections = computes.map {
-			Encoder.tokenizeACGroup(
-				$0, analysis: analysis, mode: .staging(analysis.acCode)
-			)
-			.section
+			Encoder.tokenizeACGroup($0, analysis: analysis).section
 		}
 		let code = SectionOptimizer.optimize(
 			sections: &sections, range: 0..<sections.count, baseCode: analysis.acCode)
@@ -253,8 +255,7 @@ struct StreamingPlanTests {
 			computes: computes, dim: dim, params: params)
 		let perSet = analysis.acContextsPerSet
 		for (compute, (_, set)) in zip(computes, cases) {
-			let output = Encoder.tokenizeACGroup(
-				compute, analysis: analysis, mode: .staging(analysis.acCode))
+			let output = Encoder.tokenizeACGroup(compute, analysis: analysis)
 			#expect(output.section.writer.bitsWritten == 1)
 			#expect(Int(output.section.writer.bytes[0] & 1) == set)
 			let contexts = output.section.staged.map { Int($0.context) }

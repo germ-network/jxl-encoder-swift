@@ -56,7 +56,7 @@ public enum ACTokenizer {
 	///
 	/// `nonZeroRow` is this block row's running non-zero counts for the channel,
 	/// updated in place so later blocks can predict from it.
-	public static func writeBlockAdaptive(
+	static func writeBlockAdaptive(
 		quantized: ArraySlice<Int32>,
 		blockCategory: Int,
 		numCategories: Int,

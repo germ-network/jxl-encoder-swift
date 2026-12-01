@@ -264,7 +264,7 @@ struct HistogramClusteringTranslationTests {
 			let baseCode = EntropyCode(
 				contextMap: Array(repeating: 0, count: Int(contextCount)),
 				prefixCodes: [])
-			var section = SectionWriter(mode: .staging(baseCode))
+			var section = SectionWriter()
 			for index in stride(from: 0, to: pairs.count, by: 2) {
 				section.write(
 					token: Token(
@@ -298,7 +298,7 @@ struct HistogramClusteringTranslationTests {
 		).map(UInt32.init)
 		let selected = ANSEncodingHistogram.computeBest(
 			counts: counts, strategy: .approximate)
-		var section = SectionWriter(mode: .staging(.staticAC))
+		var section = SectionWriter()
 		for (symbol, count) in counts.enumerated() {
 			for _ in 0..<count {
 				section.write(token: Token(context: 0, value: UInt32(symbol)))

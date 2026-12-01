@@ -2,24 +2,21 @@
 //  SectionWriter.swift
 //  JXLEncoder
 //
-//  Lets a section be written either straight out with a fixed entropy code, or
-//  staged so the code can be optimised for the image before anything is
-//  emitted.
+//  Stages tokens while statistics are collected so an image-specific entropy
+//  code can be built before anything is emitted, or wraps a section written
+//  elsewhere.
 //
 //  Optimising is worth a lot on small images: per-image codes drop the
 //  contexts the image never used.
 //
 
-public struct SectionWriter: Sendable {
-	public enum Mode: Sendable {
-		/// Emit immediately with a code fixed in advance.
-		case direct(EntropyCode)
-		/// Record, so a code can be built from the actual statistics. The
-		/// associated code supplies the context map used while staging.
-		case staging(EntropyCode)
+struct SectionWriter: Sendable {
+	private enum State: Sendable {
+		case staging
+		case closed
 	}
 
-	var mode: Mode
+	private var state: State
 	var writer = BitWriter()
 	var staged: [Token] = []
 	/// Added to every token's context, so an AC group's tokens land in its
@@ -27,40 +24,31 @@ public struct SectionWriter: Sendable {
 	/// enc_group.cc:543-561).
 	let contextOffset: UInt32
 
-	public init(mode: Mode) {
-		self.init(mode: mode, contextOffset: 0)
-	}
-
-	init(mode: Mode, contextOffset: UInt32) {
-		self.mode = mode
+	init(contextOffset: UInt32 = 0) {
+		state = .staging
 		self.contextOffset = contextOffset
 	}
 
 	/// Wraps bits produced elsewhere, for sections written directly rather than
 	/// through the token path.
 	init(prewritten: BitWriter) {
-		mode = .direct(.staticAC)
+		state = .closed
 		writer = prewritten
 		contextOffset = 0
 	}
 
-	public var bitsWritten: Int { writer.bitsWritten }
+	var bitsWritten: Int { writer.bitsWritten }
 
 	mutating func write(token: Token) {
-		let token = Token(context: token.context + contextOffset, value: token.value)
-		switch mode {
-		case .direct(let code):
-			writer.write(token: token, code: code)
-		case .staging:
-			staged.append(token)
-		}
+		precondition(state == .staging, "cannot write tokens to a closed section")
+		staged.append(Token(context: token.context + contextOffset, value: token.value))
 	}
 
-	/// Bits that open an empty section, ahead of its entropy-coded stream in
-	/// either mode. Only valid before anything else is written.
+	/// Bits that open an empty staging section, ahead of its entropy-coded
+	/// stream. Only valid before anything else is written.
 	mutating func writeUnstaged(_ count: Int, _ value: UInt64) {
 		precondition(
-			staged.isEmpty && writer.bitsWritten == 0,
+			state == .staging && staged.isEmpty && writer.bitsWritten == 0,
 			"unstaged bits must open the section")
 		writer.write(count, value)
 	}
@@ -68,7 +56,7 @@ public struct SectionWriter: Sendable {
 	/// Replays staged tokens through a finished code, whose context map must
 	/// span the full context space the tokens were staged with.
 	mutating func flush(code: EntropyCode) {
-		guard case .staging = mode else { return }
+		precondition(state == .staging, "cannot flush a closed section")
 		if let infoTables = code.ansInfoTables {
 			flushANS(contextMap: code.contextMap, infoTables: infoTables)
 		} else {
@@ -77,7 +65,7 @@ public struct SectionWriter: Sendable {
 			}
 		}
 		staged = []
-		mode = .direct(code)
+		state = .closed
 	}
 
 	/// ANS encodes the whole staged token stream in reverse.
@@ -87,7 +75,7 @@ public struct SectionWriter: Sendable {
 			writer: &writer)
 	}
 
-	public func finished() -> BitWriter { writer }
+	func finished() -> BitWriter { writer }
 }
 
 enum SectionOptimizer {

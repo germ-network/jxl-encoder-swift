@@ -199,13 +199,12 @@ public enum Encoder {
 	/// Tokenizes one already-computed AC group using the frame-global
 	/// coefficient order.
 	static func tokenizeACGroup(
-		_ compute: ACGroupCompute, analysis: PixelFrameAnalysis,
-		mode: SectionWriter.Mode
+		_ compute: ACGroupCompute, analysis: PixelFrameAnalysis
 	) -> ACGroupOutput {
 		let set = analysis.plan.histogramIndex(
 			groupX: compute.groupX, groupY: compute.groupY)
 		var writer = SectionWriter(
-			mode: mode, contextOffset: UInt32(set * analysis.acContextsPerSet))
+			contextOffset: UInt32(set * analysis.acContextsPerSet))
 		if analysis.plan.selectorBits > 0 {
 			writer.writeUnstaged(analysis.plan.selectorBits, UInt64(set))
 		}
@@ -442,14 +441,9 @@ public enum Encoder {
 	/// Placeholders: assembly replaces every section with its tokenized or
 	/// prewritten form.
 	static func initialPixelSections(dim: ImageDim) -> [SectionWriter] {
-		var sections = [SectionWriter](
-			repeating: SectionWriter(mode: .staging(.staticDC)),
+		[SectionWriter](
+			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
-		let acRange = (2 + dim.dcGroupCount)..<(2 + dim.dcGroupCount + dim.groupCount)
-		for index in acRange {
-			sections[index] = SectionWriter(mode: .staging(.staticAC))
-		}
-		return sections
 	}
 
 	static func encodeFrame(
@@ -473,7 +467,6 @@ public enum Encoder {
 		let analysis = analyzePixelFrame(
 			computes: computes, dim: dim, params: params)
 
-		let acMode = SectionWriter.Mode.staging(analysis.acCode)
 		var outputs: [ACGroupOutput] = []
 		outputs.reserveCapacity(dim.groupCount)
 		// Drains rather than iterates: each group's coefficients are only
@@ -482,7 +475,7 @@ public enum Encoder {
 		while !computes.isEmpty {
 			let compute = computes.removeLast()
 			outputs.append(
-				tokenizeACGroup(compute, analysis: analysis, mode: acMode))
+				tokenizeACGroup(compute, analysis: analysis))
 		}
 		try finishPixelFrame(
 			outputs: outputs, dim: dim, params: params, analysis: analysis,
@@ -567,12 +560,11 @@ extension Encoder {
 		}
 		let analysis = analyzePixelFrame(
 			computes: computes, dim: dim, params: params)
-		let acMode = SectionWriter.Mode.staging(analysis.acCode)
 
 		let outputs = await withTaskGroup(of: ACGroupOutput.self) { group in
 			for compute in computes {
 				group.addTask {
-					tokenizeACGroup(compute, analysis: analysis, mode: acMode)
+					tokenizeACGroup(compute, analysis: analysis)
 				}
 			}
 			var collected: [ACGroupOutput] = []
@@ -659,12 +651,9 @@ extension Encoder {
 			prefixCodes: [])
 
 		var sections = [SectionWriter](
-			repeating: SectionWriter(mode: .staging(dcCode)),
+			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
 		let acRange = (2 + dim.dcGroupCount)..<(2 + dim.dcGroupCount + dim.groupCount)
-		for i in acRange {
-			sections[i] = SectionWriter(mode: .staging(acCode))
-		}
 
 		// DC groups collect the DC image; the AC pass fills it in as it goes,
 		// exactly as on the pixel path.

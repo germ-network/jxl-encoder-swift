@@ -48,18 +48,79 @@ struct EntropyAlphabetContractTests {
 		#expect(code.logAlphabetSize == 15)
 	}
 
-	@Test(
-		"a new section emits no bits for staged tokens until it is flushed",
-		.disabled("not yet implemented"))
-	func newSectionStagesUntilFlushed() {}
+	@Test("a new section emits no bits for staged tokens until it is flushed")
+	func newSectionStagesUntilFlushed() {
+		var section = SectionWriter()
+		section.write(token: Token(context: 0, value: 0))
+		section.write(token: Token(context: 0, value: 1))
+		#expect(section.bitsWritten == 0)
+		#expect(section.finished().bitsWritten == 0)
+		#expect(
+			section.staged == [
+				Token(context: 0, value: 0),
+				Token(context: 0, value: 1),
+			])
+
+		let code = EntropyCode(
+			contextMap: [0],
+			prefixCodes: [PrefixCode(depths: [1, 1], bits: [0, 1])])
+		section.flush(code: code)
+		#expect(section.staged.isEmpty)
+		#expect(section.bitsWritten == 2)
+	}
 
 	@Test(
-		"flushing through a prefix code emits each token's prefix bits with its extra bits above them, in order",
-		.disabled("not yet implemented"))
-	func flushThroughPrefixCodeWritesEachToken() {}
+		"flushing through a prefix code emits each token's prefix bits with its extra bits above them, in order"
+	)
+	func flushThroughPrefixCodeWritesEachToken() {
+		var depths0 = [UInt8](repeating: 0, count: 17)
+		var bits0 = [UInt16](repeating: 0, count: 17)
+		depths0[0] = 1
+		bits0[0] = 0
+		depths0[16] = 1
+		bits0[16] = 1
 
-	@Test(
-		"a prewritten section finishes with exactly the bits it was given",
-		.disabled("not yet implemented"))
-	func prewrittenSectionFinishesWithItsBits() {}
+		var depths1 = [UInt8](repeating: 0, count: 21)
+		var bits1 = [UInt16](repeating: 0, count: 21)
+		depths1[0] = 1
+		bits1[0] = 0
+		depths1[2] = 2
+		bits1[2] = 0b01
+		depths1[20] = 2
+		bits1[20] = 0b11
+
+		let code = EntropyCode(
+			contextMap: [1, 0, 1],
+			prefixCodes: [
+				PrefixCode(depths: depths0, bits: bits0),
+				PrefixCode(depths: depths1, bits: bits1),
+			])
+
+		var section = SectionWriter(contextOffset: 1)
+		section.write(token: Token(context: 0, value: 17))
+		section.write(token: Token(context: 1, value: 2))
+		section.write(token: Token(context: 1, value: 37))
+		section.flush(code: code)
+
+		var finished = section.finished()
+		#expect(finished.bitsWritten == 10)
+		finished.zeroPadToByte()
+		#expect(finished.take() == [0xEB, 0x02])
+	}
+
+	@Test("a prewritten section finishes with exactly the bits it was given")
+	func prewrittenSectionFinishesWithItsBits() {
+		var prewritten = BitWriter()
+		prewritten.write(5, 0b10110)
+		prewritten.write(8, 0xA5)
+		let section = SectionWriter(prewritten: prewritten)
+		#expect(section.bitsWritten == 13)
+		#expect(section.staged.isEmpty)
+
+		var finished = section.finished()
+		#expect(finished.bitsWritten == 13)
+		#expect(finished.bytes == [0xB6, 0x14])
+		finished.zeroPadToByte()
+		#expect(finished.take() == [0xB6, 0x14])
+	}
 }

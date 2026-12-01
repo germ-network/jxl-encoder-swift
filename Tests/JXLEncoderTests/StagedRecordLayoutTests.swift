@@ -10,7 +10,7 @@ import Testing
 struct StagedRecordLayoutTests {
 	@Test("staged tokens stay 8 bytes")
 	func stride() {
-		let writer = SectionWriter(mode: .staging(.staticAC))
+		let writer = SectionWriter()
 		let _: [Token] = writer.staged
 		#expect(MemoryLayout<Token>.stride == 8)
 	}

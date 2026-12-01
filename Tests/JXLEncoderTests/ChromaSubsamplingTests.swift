@@ -152,7 +152,9 @@ struct SubsampledEncodingTests {
 		return ChannelPlanes(planes: data, widths: widths, heights: heights)
 	}
 
-	static func encode(subsampling: ChromaSubsampling) -> (bits: Int, dc: [[Float]]) {
+	static func stage(
+		subsampling: ChromaSubsampling
+	) -> (section: SectionWriter, dc: [[Float]]) {
 		let blocks = 8
 		let full = blocks * DCT.blockDim
 		let planes = planes(fullWidth: full, fullHeight: full, subsampling: subsampling)
@@ -170,21 +172,21 @@ struct SubsampledEncodingTests {
 			quantField: [UInt8](repeating: 5, count: blocks * blocks),
 			scale: 0.112_075_805_664_062_5, xQuantMatrixScale: 2,
 			rawDC: &rawDC)
-		var writer = SectionWriter(mode: .direct(.staticAC))
+		var writer = SectionWriter()
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficients, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: subsampling, order: CoeffOrder.Result.identity.orders,
 			blockContextMap: .tinyEquivalent,
 			rawQuantField: [UInt8](repeating: 5, count: blocks * blocks),
 			writer: &writer)
-		return (writer.bitsWritten, rawDC)
+		return (writer, rawDC)
 	}
 
 	@Test("chroma DC arrays hold a quarter as many entries at 4:2:0")
 	func dcExtent() {
 		let cs = ChromaSubsampling.fromJPEG(
 			horizontalSampling: [2, 1, 1], verticalSampling: [2, 1, 1])!
-		let (_, dc) = Self.encode(subsampling: cs)
+		let (_, dc) = Self.stage(subsampling: cs)
 		#expect(dc[1].count == 64, "luma stays full resolution")
 		#expect(dc[0].count == 16)
 		#expect(dc[2].count == 16)
@@ -225,16 +227,26 @@ struct SubsampledEncodingTests {
 
 	@Test("subsampling shrinks the bitstream")
 	func fewerBits() {
-		let full = Self.encode(subsampling: .none).bits
+		var full = Self.stage(subsampling: .none).section
 		let cs420 = ChromaSubsampling.fromJPEG(
 			horizontalSampling: [2, 1, 1], verticalSampling: [2, 1, 1])!
 		let cs422 = ChromaSubsampling.fromJPEG(
 			horizontalSampling: [2, 1, 1], verticalSampling: [1, 1, 1])!
-		let bits420 = Self.encode(subsampling: cs420).bits
-		let bits422 = Self.encode(subsampling: cs422).bits
+		var section420 = Self.stage(subsampling: cs420).section
+		var section422 = Self.stage(subsampling: cs422).section
+		let code = HistogramCluster.optimizeEntropyCode(
+			tokens: full.staged + section422.staged + section420.staged,
+			contextCount: ACContext.totalCount)
+		full.flush(code: code)
+		section422.flush(code: code)
+		section420.flush(code: code)
 
-		#expect(bits420 < bits422, "4:2:0 codes fewer chroma blocks than 4:2:2")
-		#expect(bits422 < full, "4:2:2 codes fewer chroma blocks than 4:4:4")
+		#expect(
+			section420.bitsWritten < section422.bitsWritten,
+			"4:2:0 codes fewer chroma blocks than 4:2:2")
+		#expect(
+			section422.bitsWritten < full.bitsWritten,
+			"4:2:2 codes fewer chroma blocks than 4:4:4")
 	}
 
 	/// The 4:4:4 path must be untouched by the restructure — the whole-file
@@ -255,7 +267,7 @@ struct SubsampledEncodingTests {
 			xyb: stripe, widthInBlocks: blocks, heightInBlocks: blocks,
 			quantField: quantField, scale: 0.112_075_805_664_062_5,
 			xQuantMatrixScale: 2, rawDC: &dcA)
-		var writerA = SectionWriter(mode: .direct(.staticAC))
+		var writerA = SectionWriter()
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficientsA, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: .none, order: CoeffOrder.Result.identity.orders,
@@ -268,13 +280,19 @@ struct SubsampledEncodingTests {
 			planes: stripe.channelPlanes, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: .none, quantField: quantField, scale: 0.112_075_805_664_062_5,
 			xQuantMatrixScale: 2, rawDC: &dcB)
-		var writerB = SectionWriter(mode: .direct(.staticAC))
+		var writerB = SectionWriter()
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficientsB, widthInBlocks: blocks, heightInBlocks: blocks,
 			subsampling: .none, order: CoeffOrder.Result.identity.orders,
 			blockContextMap: .tinyEquivalent,
 			rawQuantField: [UInt8](repeating: 5, count: blocks * blocks),
 			writer: &writerB)
+
+		let code = HistogramCluster.optimizeEntropyCode(
+			tokens: writerA.staged + writerB.staged,
+			contextCount: ACContext.totalCount)
+		writerA.flush(code: code)
+		writerB.flush(code: code)
 
 		#expect(writerA.bitsWritten == writerB.bitsWritten)
 		var writerABits = writerA.finished()

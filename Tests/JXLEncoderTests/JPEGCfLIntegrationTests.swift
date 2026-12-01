@@ -107,7 +107,7 @@ struct JPEGCfLIntegrationTests {
 		#expect(ordered[2][8] == 0)
 		#expect(ordered[2][16] == 0)
 		var rawDC = [[Int32]](repeating: [0], count: 3)
-		var rawWriter = SectionWriter(mode: .direct(.staticAC))
+		var rawWriter = SectionWriter()
 		let uncorrelated = DCGroupData(widthInBlocks: dcGroupBlocks, heightInBlocks: 1)
 		try ACGroupEncoder.encodeJPEG(
 			transcode: transcode, colorCorrelation: uncorrelated,
@@ -117,7 +117,7 @@ struct JPEGCfLIntegrationTests {
 			blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &rawWriter)
 		var mappedDC = [[Int32]](repeating: [0], count: 3)
-		var mappedWriter = SectionWriter(mode: .direct(.staticAC))
+		var mappedWriter = SectionWriter()
 		try ACGroupEncoder.encodeJPEG(
 			transcode: transcode, colorCorrelation: data,
 			colorCorrelationBlockX0: dcGroupBlocks, colorCorrelationBlockY0: 0,
@@ -125,6 +125,11 @@ struct JPEGCfLIntegrationTests {
 			widthInBlocks: 1, heightInBlocks: 1,
 			quantDC: &mappedDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &mappedWriter)
+		let code = HistogramCluster.optimizeEntropyCode(
+			tokens: rawWriter.staged + mappedWriter.staged,
+			contextCount: ACContext.totalCount)
+		rawWriter.flush(code: code)
+		mappedWriter.flush(code: code)
 		#expect(rawDC == [[17], [23], [-19]])
 		#expect(mappedDC == rawDC)
 		#expect(rawWriter.bitsWritten != mappedWriter.bitsWritten)

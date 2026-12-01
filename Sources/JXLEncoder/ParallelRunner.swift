@@ -37,11 +37,10 @@ extension Encoder {
 		analysis: PixelFrameAnalysis,
 		runner: any ParallelRunner, maximumWorkers: Int
 	) -> [ACGroupOutput] {
-		let mode = SectionWriter.Mode.staging(analysis.acCode)
-		return ParallelWork.drain(
+		ParallelWork.drain(
 			consume computes, maximumWorkers: maximumWorkers, runner: runner
 		) { compute in
-			tokenizeACGroup(compute, analysis: analysis, mode: mode)
+			tokenizeACGroup(compute, analysis: analysis)
 		}
 	}
 
