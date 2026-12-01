@@ -87,11 +87,11 @@ struct SemanticCrossCheckTests {
 		try Self.writeEncodings(to: directory)
 		let files = try FileManager.default.contentsOfDirectory(
 			at: directory, includingPropertiesForKeys: nil)
-		#expect(files.filter { $0.pathExtension == "jxl" }.count >= 17)
+		#expect(files.filter { $0.pathExtension == "jxl" }.count >= 19)
 		if ProcessInfo.processInfo.environment["JXL_CROSSCHECK_ELIGIBLE_INPUT"] != nil {
 			#expect(files.contains { $0.lastPathComponent == "swift_2057x257.jxl" })
 		}
-		#expect(files.filter { $0.lastPathComponent.hasSuffix(".swift.sem") }.count == 15)
+		#expect(files.filter { $0.lastPathComponent.hasSuffix(".swift.sem") }.count == 17)
 	}
 
 	@Test(
@@ -115,7 +115,7 @@ struct SemanticCrossCheckTests {
 				)
 			}
 		#expect(pixelEntries.count == 5)
-		#expect(jpegEntries.count == 10)
+		#expect(jpegEntries.count == 12)
 		for entry in pixelEntries + jpegEntries {
 			let reference = try SemanticDump(
 				parsing: String(

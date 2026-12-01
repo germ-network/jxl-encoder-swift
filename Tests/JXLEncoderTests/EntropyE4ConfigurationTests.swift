@@ -66,15 +66,120 @@ struct EntropyE4ConfigurationTests {
 		#expect(serialized == 8)
 	}
 
-	@Test(
-		"Shannon cost adds symbol i into lane i mod 4 and reduces (l0+l1)+(l2+l3), as HistogramEntropy does on NEON (enc_cluster.cc:64-81)",
-		.disabled("pending implementation"))
-	func bitCostAccumulatesInFourLanes() throws {}
+	private static func fourLaneBitCost(
+		_ counts: [UInt32],
+		reduce: (SIMD4<Float>) -> Float = { ($0[0] + $0[1]) + ($0[2] + $0[3]) }
+	) -> Float {
+		let totalCount = counts.reduce(0) { $0 + Int($1) }
+		guard totalCount != 0 else { return 0 }
+		let total = Float(totalCount)
+		let inverseTotal = 1.0 / total
+		var lanes = SIMD4<Float>(repeating: 0)
+		for (i, count) in counts.enumerated() {
+			let value = Float(count)
+			if count == 0 || value == total { continue }
+			lanes[i & 3] += -(value * FastMath.log2(inverseTotal * value))
+		}
+		return reduce(lanes)
+	}
+
+	private static func serialBitCost(_ counts: [UInt32]) -> Float {
+		let totalCount = counts.reduce(0) { $0 + Int($1) }
+		guard totalCount != 0 else { return 0 }
+		let total = Float(totalCount)
+		let inverseTotal = 1.0 / total
+		var cost: Float = 0
+		for count in counts {
+			let value = Float(count)
+			if count == 0 || value == total { continue }
+			cost += -(value * FastMath.log2(inverseTotal * value))
+		}
+		return cost
+	}
+
+	private static let reductionCounts: [UInt32] = [
+		511_835, 609_709, 128_043, 579_356, 793_822, 787_856, 59_456, 194_498,
+		128_268, 702_709, 329_019, 477_493, 50_554, 964_476, 996_148, 945_260,
+		905_508, 395_548, 729_126, 527_050, 315_437, 574_725, 845_840, 828_396,
+		394_900, 217_088, 851_621, 202_291, 346_378, 657_774, 160_264, 614_604,
+	]
+
+	private static func histogram(from counts: [UInt32]) -> Histogram {
+		var histogram = Histogram()
+		for (symbol, count) in counts.enumerated() {
+			histogram.counts[symbol] = count
+			histogram.totalCount += Int(count)
+		}
+		return histogram
+	}
 
 	@Test(
-		"histogram distance is the four-lane combined cost minus both four-lane costs (enc_cluster.cc:84-103)",
-		.disabled("pending implementation"))
-	func distanceUsesFourLaneCosts() throws {}
+		"Shannon cost adds symbol i into lane i mod 4 and reduces (l0+l1)+(l2+l3), as HistogramEntropy does on NEON (enc_cluster.cc:64-81)"
+	)
+	func bitCostAccumulatesInFourLanes() throws {
+		var histogram = Self.histogram(from: Self.reductionCounts)
+		histogram.computeBitCost()
+		let expected = Self.fourLaneBitCost(Self.reductionCounts)
+		let serial = Self.serialBitCost(Self.reductionCounts)
+		#expect(expected.bitPattern != serial.bitPattern)
+		#expect(histogram.bitCost.bitPattern == expected.bitPattern)
+
+		// Distinguish (l0+l1)+(l2+l3) from (l0+l2)+(l1+l3): a 4-symbol histogram
+		// whose four unequal lanes round differently under the two pair groupings.
+		let pairOrderCounts: [UInt32] = [500_000, 2, 3, 4]
+		var pairOrderHistogram = Self.histogram(from: pairOrderCounts)
+		pairOrderHistogram.computeBitCost()
+		let expectedPairOrder = Self.fourLaneBitCost(pairOrderCounts)
+		let swappedPairOrder = Self.fourLaneBitCost(pairOrderCounts) {
+			($0[0] + $0[2]) + ($0[1] + $0[3])
+		}
+		#expect(expectedPairOrder.bitPattern != swappedPairOrder.bitPattern)
+		#expect(pairOrderHistogram.bitCost.bitPattern == expectedPairOrder.bitPattern)
+	}
+
+	@Test(
+		"histogram distance is the four-lane combined cost minus both four-lane costs (enc_cluster.cc:84-103)"
+	)
+	func distanceUsesFourLaneCosts() throws {
+		let countsA = Self.reductionCounts.map { $0 / 2 }
+		let countsB = zip(Self.reductionCounts, countsA).map { $0 - $1 }
+		var a = Self.histogram(from: countsA)
+		var b = Self.histogram(from: countsB)
+		a.computeBitCost()
+		b.computeBitCost()
+
+		let expectedA = Self.fourLaneBitCost(countsA)
+		let expectedB = Self.fourLaneBitCost(countsB)
+		let expectedCombined = Self.fourLaneBitCost(Self.reductionCounts)
+		let expectedDistance = (expectedCombined - expectedA) - expectedB
+
+		let serialDistance =
+			(Self.serialBitCost(Self.reductionCounts) - Self.serialBitCost(countsA))
+			- Self.serialBitCost(countsB)
+		#expect(expectedDistance.bitPattern != serialDistance.bitPattern)
+		#expect(
+			HistogramCluster.distance(a, b).bitPattern == expectedDistance.bitPattern)
+
+		// Also verify distance uses (l0+l1)+(l2+l3) rather than (l0+l2)+(l1+l3).
+		let pairA: [UInt32] = [500_000, 1, 2, 3]
+		let pairB: [UInt32] = [500_000, 2, 3, 4]
+		let pairCombined = zip(pairA, pairB).map(+)
+		var histA = Self.histogram(from: pairA)
+		var histB = Self.histogram(from: pairB)
+		histA.computeBitCost()
+		histB.computeBitCost()
+		let expectedPairDistance =
+			(Self.fourLaneBitCost(pairCombined) - Self.fourLaneBitCost(pairA))
+			- Self.fourLaneBitCost(pairB)
+		let swappedPairDistance =
+			(Self.fourLaneBitCost(pairCombined) { ($0[0] + $0[2]) + ($0[1] + $0[3]) }
+				- Self.fourLaneBitCost(pairA) { ($0[0] + $0[2]) + ($0[1] + $0[3]) })
+			- Self.fourLaneBitCost(pairB) { ($0[0] + $0[2]) + ($0[1] + $0[3]) }
+		#expect(expectedPairDistance.bitPattern != swappedPairDistance.bitPattern)
+		#expect(
+			HistogramCluster.distance(histA, histB).bitPattern
+				== expectedPairDistance.bitPattern)
+	}
 
 	@Test(
 		"uint-config cost adds CeilLog2(split+1) + CeilLog2(split-msb+1) for the config's signaling (enc_ans.cc:863-864)",

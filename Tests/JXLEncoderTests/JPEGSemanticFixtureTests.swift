@@ -31,14 +31,7 @@ struct JPEGSemanticCorpusEntry: Sendable, CustomTestStringConvertible {
 		("jpeg_flower_513x267_422", "ac_entropy_jpeg_2x1"),
 		("jpeg_flower_513x267_440", "jpeg_flower_513x267_440"),
 	].map { name, fixture in
-		var issues: [String: Set<String>] = [:]
-		if name == "jpeg_flower_513x267_420"
-			|| name == "jpeg_flower_513x267_440"
-		{
-			issues["context_map"] = ["GER-3386"]
-		}
-		return JPEGSemanticCorpusEntry(
-			name: name, jpegFixture: fixture, knownIssues: issues)
+		JPEGSemanticCorpusEntry(name: name, jpegFixture: fixture, knownIssues: [:])
 	}
 	static let rejectedJPEGFixtures = ["small_411"]
 
@@ -107,10 +100,7 @@ struct JPEGSemanticCase: Sendable, CustomTestStringConvertible {
 			$0.split(separator: ".").first == Substring(category)
 		}
 	}
-	static let knownDivergentFields: [String: Set<String>] = [
-		"jpeg_flower_513x267_420#context_map": ["context_map.ac"],
-		"jpeg_flower_513x267_440#context_map": ["context_map.ac"],
-	]
+	static let knownDivergentFields: [String: Set<String>] = [:]
 
 	static var knownIssueReferences: Set<String> {
 		Set(
@@ -372,7 +362,7 @@ struct JPEGSemanticFixtureTests {
 		#expect(
 			JPEGSemanticCase.knownIssueReferences.isSubset(
 				of: JPEGSemanticCase.references))
-		#expect(JPEGSemanticCase.knownIssueReferences.count == 2)
+		#expect(JPEGSemanticCase.knownIssueReferences.count == 0)
 		#expect(
 			JPEGSemanticCorpusEntry.all.allSatisfy { entry in
 				entry.knownIssues.values.allSatisfy {
