@@ -376,6 +376,16 @@ enum SectionOptimizer {
 	/// context has entropy below 1e-5.
 	static let ansMinimumTokens = 100
 
+	/// Cost of coding one cluster's tokens with `configuration`, as libjxl's
+	/// kFast uint-config search scores it (enc_ans.cc:854-864): ANS population
+	/// cost, then extra bits, then the config's own signaling widths, each
+	/// added to a Float in that order.
+	static func uintConfigCost(
+		counts: Histogram, extraBits: Int, configuration: HybridUintConfiguration
+	) -> Float {
+		fatalError("unimplemented")
+	}
+
 	static func usesPrefixCode(
 		originalHistograms: [Histogram], totalTokens: Int
 	) -> Bool {
