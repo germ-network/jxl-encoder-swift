@@ -838,30 +838,10 @@ struct ContextMapTranslationTests {
 			#expect(actual.bytes == expected.bytes)
 		}
 
-		for code in [EntropyCode.staticDC, EntropyCode.staticAC] {
-			let entries =
-				code.originalContextMap.map { original in
-					original.map { code.contextMap[Int($0)] }
-				} ?? code.contextMap
-			let numHistograms =
-				code.ansHistograms?.count
-				?? code.ansInfoTables?.count ?? code.prefixCodeCount
-			var expected = BitWriter()
-			ContextMapEncoding.write(
-				ContextMapEncoding.prepare(entries, numHistograms: numHistograms),
-				to: &expected)
-			var actual = BitWriter()
-			EntropyCodeWriter.writeContextMap(code, writer: &actual)
-			#expect(actual.bitsWritten == expected.bitsWritten)
-			#expect(actual.bytes == expected.bytes)
-		}
-
+		let leaf = PrefixCode(depths: [1], bits: [0])
 		let composed = EntropyCode(
 			contextMap: [0, 1],
-			prefixCodes: [
-				EntropyCode.staticDC.prefixCodes[0],
-				EntropyCode.staticDC.prefixCodes[0],
-			],
+			prefixCodes: [leaf, leaf],
 			originalContextMap: [1, 0, 1])
 		var composedExpected = BitWriter()
 		ContextMapEncoding.write(

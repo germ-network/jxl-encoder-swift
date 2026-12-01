@@ -46,9 +46,10 @@ struct ContextMapCoverageTests {
 	/// quarter the size, so whole swathes of the context space go untouched.
 	@Test(
 		"a re-clustered code stays reachable when buckets go unused",
-		arguments: [1, 2, 3, 5, 8], [EntropyCode.staticDC, EntropyCode.staticAC])
-	func reclusteredCoverage(usedBuckets: Int, base: EntropyCode) {
-		let bucketCount = base.prefixCodeCount
+		arguments: [1, 2, 3, 5, 8], [45, 1980])
+	func reclusteredCoverage(usedBuckets: Int, contextCount: Int) {
+		let bucketCount = 8
+		let originalMap = (0..<contextCount).map { UInt8($0 % bucketCount) }
 
 		// Only the first `usedBuckets` buckets see any tokens.
 		var histograms = [Histogram](repeating: Histogram(), count: bucketCount)
@@ -64,10 +65,10 @@ struct ContextMapCoverageTests {
 		let code = EntropyCode(
 			contextMap: contextMap,
 			prefixCodes: HistogramCluster.buildPrefixCodes(clusters),
-			originalContextMap: base.contextMap)
+			originalContextMap: originalMap)
 
 		let map = Self.transmitted(code)
-		#expect(map.count == base.contextMap.count)
+		#expect(map.count == contextCount)
 		let detail =
 			"\(code.prefixCodeCount) codes but the transmitted map "
 			+ "reaches \(Set(map).count): every code must be referenced"

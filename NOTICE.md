@@ -52,10 +52,9 @@ they were written against full `libjxl`'s source from the start:
 `enc_frame.cc`'s `ComputeJPEGTranscodingData` ingestion) · `QuantMatrixWriter`
 (`DequantMatricesEncode`/`EncodeQuantTable`)
 
-**Generated tables.** These hold upstream constants, extracted by compiler-driven
-generators in `Reference/legacy-tiny/tools/` rather than transcribed by hand:
-`StaticEntropyCodes.swift` (context maps and prefix codes),
-`ContextTree.swift` (the modular context tree's static tokens).
+**Modular context tree.** `ContextTree.swift` builds the selected modular trees
+for e4 Cheetah pixel and JPEG `-j 1` from full `libjxl`
+(`lib/jxl/modular/encoding/enc_encoding.cc`).
 
 **Test fixtures.** `Tests/*/Fixtures/` holds intermediate dumps and whole-file
 output produced by the reference encoder, used as golden data.

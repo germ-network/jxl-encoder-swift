@@ -10,8 +10,6 @@ struct ProvenanceFreezeTests {
 	/// here; nothing is ever added.
 	static let frozenInheritedTinyFixtures: Set<String> = [
 		"Tests/JXLEncoderTests/Fixtures/edge_whole.jxl",
-		"Tests/JXLEncoderTests/Fixtures/prefix_codes.txt",
-		"Tests/JXLEncoderTests/Fixtures/context_tree.txt",
 		"Tests/JXLEncoderTests/Fixtures/ac_context.bin",
 	]
 

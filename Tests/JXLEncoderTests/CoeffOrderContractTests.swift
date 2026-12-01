@@ -228,12 +228,17 @@ struct CoeffOrderContractTests {
 
 	@Test
 	func usedOrdersSelectorMatchesSourceBranches() throws {
+		let code = EntropyCode(
+			contextMap: [0], prefixCodes: [PrefixCode(depths: [1], bits: [0])])
+		var codeWriter = BitWriter()
+		EntropyCodeWriter.write(code, writer: &codeWriter)
+
 		var defaultWriter = BitWriter()
 		try FrameAssembly.writeACGlobal(
-			groupCount: 1, code: .staticAC, coeffOrder: .identity,
+			groupCount: 1, code: code, coeffOrder: .identity,
 			writer: &defaultWriter)
 		#expect(defaultWriter.bytes[0] & 0x0F == 0x05)
-		#expect(defaultWriter.bitsWritten == 4519)
+		#expect(defaultWriter.bitsWritten == 3 + codeWriter.bitsWritten)
 
 		var customOrder = CoeffOrder.natural
 		customOrder[1...].reverse()
@@ -241,7 +246,7 @@ struct CoeffOrderContractTests {
 			orders: [customOrder, customOrder, customOrder], isCustom: true)
 		var customWriter = BitWriter()
 		try FrameAssembly.writeACGlobal(
-			groupCount: 1, code: .staticAC, coeffOrder: custom,
+			groupCount: 1, code: code, coeffOrder: custom,
 			writer: &customWriter)
 		#expect(Array(customWriter.bytes.prefix(2)) == [0x0F, 0x00])
 	}

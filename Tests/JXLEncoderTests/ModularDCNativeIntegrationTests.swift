@@ -96,7 +96,8 @@
 				logAlphaSize: Int(logAlpha[0]))
 			let code = EntropyCode(
 				contextMap: contextMap.map(UInt8.init), prefixCodes: [],
-				ansInfoTables: [table])
+				ansInfoTables: [table], uintConfigurations: nil,
+				logAlphabetSize: Int(logAlpha[0]))
 			let dump = SwiftEntropySemanticEncoding.tokenStreams(
 				tokens: streams, code: code)
 			#expect(dump.differences(from: fixture.expected).isEmpty)

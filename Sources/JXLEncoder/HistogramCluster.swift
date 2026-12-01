@@ -5,14 +5,15 @@
 //  Port of libjxl-tiny's encoder/enc_cluster.cc and the histogram helpers from
 //  encoder/enc_entropy_code.cc.
 //
-//  Contexts are clustered so that several of them can share one prefix code:
+//  Contexts are clustered so that several of them can share one entropy code:
 //  every distinct code costs header bytes, so merging contexts with similar
-//  statistics is usually a net win. Needed even with static coefficient tables,
-//  because the modular context tree builds a code for its own token stream.
+//  statistics is usually a net win.
 //
 
 struct Histogram {
-	var counts = [UInt32](repeating: 0, count: StaticEntropyCodes.alphabetSize)
+	/// Symbol frequencies, starting empty and growing in multiples of 8 as
+	/// symbols are added (libjxl `Histogram`, enc_ans_params.h:105-106, 122-128).
+	var counts: [UInt32] = []
 	var totalCount = 0
 	/// Cached Shannon entropy in bits; recomputed explicitly after mutation.
 	var bitCost: Float = 0
@@ -398,7 +399,7 @@ enum HistogramCluster {
 				counts: histogram.counts, length: length, treeLimit: 15)
 			let bits = HuffmanTree.convertBitDepthsToSymbols(
 				depth: depths, length: length)
-			// The alphabet is fixed width even when the code uses fewer symbols.
+			// Pad back to the histogram's width; unused trailing symbols have depth 0.
 			return PrefixCode(
 				depths: depths
 					+ [UInt8](

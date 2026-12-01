@@ -14,8 +14,8 @@ struct SwiftFrameDecisions {
 	var coeffOrder: CoeffOrder.Result
 	var acCode: EntropyCode
 	var blockContextMap: JPEGBlockContextMap.Result
-	/// No category reads it yet; the entropy categories will.
-	var dcCode: EntropyCode
+	/// Frame-level modular DC code, or nil on the streaming path where each DC group codes locally.
+	var dcCode: EntropyCode?
 	/// Per AC group, in group raster order: the raw quant field the group
 	/// wrote, block-major.
 	var quantFields: [[UInt8]]
@@ -89,13 +89,11 @@ enum SwiftSemanticEncoding {
 		try ImageHeader.write(
 			width: width, height: height, transferFunction: transfer,
 			sampleFormat: sampleFormat, to: &writer)
-		var dcCode = EntropyCode.staticDC
-		var acCode = EntropyCode.staticAC
+		var dcCode: EntropyCode? = nil
 		var sections = Array(
-			repeating: SectionWriter(mode: .staging(dcCode)),
+			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
 		let acRange = (2 + dim.dcGroupCount)..<sections.count
-		for i in acRange { sections[i] = SectionWriter(mode: .staging(acCode)) }
 		let computes = (0..<dim.groupCount).map {
 			Encoder.computeACGroup(
 				xybAt: pixelFrame.xybAt, dim: dim,
@@ -107,18 +105,10 @@ enum SwiftSemanticEncoding {
 		altering.coeffOrder(&order)
 		let blockContextMap = Encoder.computeBlockContextMap(
 			computes, params: params, plan: plan)
-		acCode = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: plan.histogramSetCount
-					* Encoder.PixelFrameAnalysis.contextsPerSet(blockContextMap)
-			),
-			prefixCodes: [])
 		let analysis = Encoder.PixelFrameAnalysis(
-			coeffOrder: order, blockContextMap: blockContextMap, acCode: acCode,
-			plan: plan)
+			coeffOrder: order, blockContextMap: blockContextMap, plan: plan)
 		let outputs = computes.reversed().map {
-			Encoder.tokenizeACGroup($0, analysis: analysis, mode: .staging(acCode))
+			Encoder.tokenizeACGroup($0, analysis: analysis)
 		}
 		let dcData = try Encoder.assemble(
 			outputs: outputs, dim: dim, params: params,
@@ -144,9 +134,10 @@ enum SwiftSemanticEncoding {
 					data: $0.element, groupIndex: $0.offset, tree: tree)
 			}
 			let payloadTokens = streams.flatMap { $0.dc + $0.metadata }
-			dcCode = SectionOptimizer.modularCode(
+			let modularDCCode = SectionOptimizer.modularCode(
 				tokenStreams: [payloadTokens], contextCount: tree.contextCount,
 				extraDCPrecision: 1)
+			dcCode = modularDCCode
 			let treeCode = SectionOptimizer.modularCode(
 				tokenStreams: [tree.tokens],
 				contextCount: ContextTree.treeContextCount, extraDCPrecision: 1)
@@ -154,14 +145,15 @@ enum SwiftSemanticEncoding {
 				var section = BitWriter()
 				try DCGroupEncoder.write(
 					data: dcData[index], streams: streams[index],
-					code: dcCode, writer: &section)
+					code: modularDCCode, writer: &section)
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
 			try FrameAssembly.writeDCGlobal(
-				params: params, code: dcCode,
+				params: params, code: modularDCCode,
 				modularTree: (tree: tree, code: treeCode),
 				blockContextMap: blockContextMap, writer: &dcGlobal)
 		}
+		var acCode: EntropyCode
 		if isStreaming {
 			acCode = SectionOptimizer.optimizeStreaming(
 				sections: &sections, range: acRange,
@@ -169,7 +161,8 @@ enum SwiftSemanticEncoding {
 				contextsPerSet: analysis.acContextsPerSet)
 		} else {
 			acCode = SectionOptimizer.optimize(
-				sections: &sections, range: acRange, baseCode: acCode)
+				sections: &sections, range: acRange,
+				contextCount: plan.histogramSetCount * analysis.acContextsPerSet)
 		}
 		altering.acCode(&acCode)
 		sections[0] = SectionWriter(prewritten: dcGlobal)

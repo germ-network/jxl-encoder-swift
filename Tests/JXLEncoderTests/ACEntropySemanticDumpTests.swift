@@ -4,6 +4,8 @@ import Testing
 
 @Suite("AC entropy semantic records")
 struct ACEntropySemanticDumpTests {
+	private static let testLogAlphaSize = 7
+
 	private func ansCode(_ firstFrequency: Int = 1024) -> EntropyCode {
 		func table(_ first: Int, _ second: Int) -> [ANSEncSymbolInfo] {
 			[first, second].map { frequency in
@@ -19,7 +21,9 @@ struct ACEntropySemanticDumpTests {
 			ansInfoTables: [
 				table(firstFrequency, 4096 - firstFrequency),
 				table(4096 - firstFrequency, firstFrequency),
-			])
+			],
+			uintConfigurations: nil,
+			logAlphabetSize: Self.testLogAlphaSize)
 	}
 
 	private func ansCode(
@@ -38,14 +42,17 @@ struct ACEntropySemanticDumpTests {
 		}
 		return EntropyCode(
 			contextMap: contextMap ?? Array(repeating: 0, count: tables.count),
-			prefixCodes: [], ansInfoTables: infoTables)
+			prefixCodes: [], ansInfoTables: infoTables,
+			uintConfigurations: nil, logAlphabetSize: Self.testLogAlphaSize)
 	}
 
 	private func prefixCode(_ depths: [UInt8]) -> EntropyCode {
 		EntropyCode(
 			contextMap: [0],
 			prefixCodes: [
-				PrefixCode(depths: depths, bits: [UInt16](repeating: 0, count: 64))
+				PrefixCode(
+					depths: depths,
+					bits: [UInt16](repeating: 0, count: depths.count))
 			])
 	}
 
@@ -75,11 +82,6 @@ struct ACEntropySemanticDumpTests {
 		let depths = try #require(
 			integerValues("ac_entropy.prefix.depths", in: prefix))
 		#expect(depths.contains { $0 > 8 })
-		var staticCode = SemanticDump()
-		try staticCode.recordACEntropyCode(.staticAC)
-		#expect(
-			prefix.restricted(to: ["ac_entropy", "ac_entropy_alphabet"])
-				.differences(from: staticCode).isEmpty)
 
 		let singleton = try SemanticDump(fixture: "ac_entropy_flat_singleton")
 		#expect(integerValues("ac_entropy.kind", in: singleton) == [0])
@@ -194,7 +196,7 @@ struct ACEntropySemanticDumpTests {
 		#expect(dump == original)
 		dump = original
 		let malformedPrefix = EntropyCode(
-			contextMap: [0], prefixCodes: [PrefixCode(depths: [0], bits: [0])])
+			contextMap: [0], prefixCodes: [PrefixCode(depths: [0], bits: [])])
 		#expect(throws: ACEntropyCaptureError.invalidPrefixTable(0)) {
 			try dump.recordACEntropyCode(malformedPrefix)
 		}

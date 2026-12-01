@@ -72,10 +72,6 @@ struct ACContextTests {
 	@Test("context map sizes match the model")
 	func sizes() {
 		#expect(ACContext.totalCount == 1980)
-		#expect(StaticEntropyCodes.acContextMap.count == ACContext.totalCount)
-		#expect(StaticEntropyCodes.dcContextMap.count == 45)
-		#expect(StaticEntropyCodes.acPrefixCodes.count == 8)
-		#expect(StaticEntropyCodes.dcPrefixCodes.count == 8)
 	}
 
 	/// Compared over the whole domain rather than at sample points: hand-derived
@@ -120,16 +116,6 @@ struct ACContextTests {
 		#expect(index == reference.values.count)
 	}
 
-	@Test("every context index maps into a valid prefix code")
-	func contextMapInRange() {
-		for entry in StaticEntropyCodes.acContextMap {
-			#expect(Int(entry) < StaticEntropyCodes.acPrefixCodes.count)
-		}
-		for entry in StaticEntropyCodes.dcContextMap {
-			#expect(Int(entry) < StaticEntropyCodes.dcPrefixCodes.count)
-		}
-	}
-
 	/// The tighter 458 bound holds only under the encoder's invariant that
 	/// non-zeros remaining plus scan position stays below 64 — the tokenizer
 	/// decrements `nonzeros` as `k` advances, so it always does. Without that
@@ -161,22 +147,42 @@ struct ACContextTests {
 
 @Suite("Token writer")
 struct TokenWriterTests {
-	/// Bit counts and bytes come from the reference's own `WriteToken`.
+	/// A token is written as its prefix code bits with any hybrid-uint extra
+	/// bits packed above them.
 	@Test(
-		"emits the same bits as libjxl-tiny",
+		"writes each token's prefix bits with its hybrid-uint extra bits above them",
 		arguments: [
-			(UInt32(0), UInt32(0), 4, [UInt8(0x00)]),
-			(0, 1, 4, [0x08]),
-			(0, 63, 9, [0xEF, 0x01]),
-			(5, 7, 8, [0x3F]),
-			(100, 300, 21, [0xFF, 0x03, 0x16]),
-			(148, 1, 4, [0x08]),
-			(700, 12, 12, [0xFF, 0x0A]),
-			(1979, 65535, 28, [0xFF, 0xFF, 0xFF, 0x0F]),
+			(UInt32(1), UInt32(0), 1, [UInt8(0x00)]),
+			(1, 2, 2, [0x01]),
+			(2, 37, 6, [0x2B]),
+			(1, 65535, 16, [0xFF, 0xFF]),
+			(0, 65535, 13, [0xFF, 0x1F]),
 		])
 	func writesToken(context: UInt32, value: UInt32, bitCount: Int, bytes: [UInt8]) {
+		var depths0 = [UInt8](repeating: 0, count: 64)
+		var bits0 = [UInt16](repeating: 0, count: 64)
+		depths0[0] = 1
+		bits0[0] = 0b0
+		depths0[2] = 2
+		bits0[2] = 0b01
+		depths0[20] = 3
+		bits0[20] = 0b011
+		depths0[63] = 3
+		bits0[63] = 0b111
+
+		var depths1 = [UInt8](repeating: 0, count: 64)
+		let bits1 = [UInt16](repeating: 0, count: 64)
+		depths1[63] = 1
+
+		let code = EntropyCode(
+			contextMap: [1, 0, 0],
+			prefixCodes: [
+				PrefixCode(depths: depths0, bits: bits0),
+				PrefixCode(depths: depths1, bits: bits1),
+			])
+
 		var writer = BitWriter()
-		writer.write(token: Token(context: context, value: value), code: .staticAC)
+		writer.write(token: Token(context: context, value: value), code: code)
 		#expect(writer.bitsWritten == bitCount)
 		writer.zeroPadToByte()
 		#expect(writer.take() == bytes)

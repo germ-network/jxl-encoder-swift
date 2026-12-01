@@ -353,8 +353,7 @@ struct SemanticMutationTests {
 							coeffOrder: baseline.decisions.coeffOrder,
 							blockContextMap: baseline.decisions
 								.blockContextMap,
-							acCode: code, plan: .oneShot),
-						mode: .staging(code)
+							plan: .oneShot)
 					).section.staged.map { Int($0.context) }
 				})
 			let map = code.contextMap

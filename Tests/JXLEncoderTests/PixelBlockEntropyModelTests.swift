@@ -303,12 +303,7 @@ struct PixelBlockEntropyModelTests {
 			channel[DCT.blockSize + 1] = 5
 			return channel
 		}
-		let entropy = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: 6 * (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
-			prefixCodes: [])
-		var writer = SectionWriter(mode: .staging(entropy))
+		var writer = SectionWriter()
 		ACGroupEncoder.tokenizeGroup(
 			coefficients: coefficients, widthInBlocks: 2, heightInBlocks: 1,
 			subsampling: .none,

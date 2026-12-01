@@ -61,12 +61,6 @@ enum SwiftJPEGSemanticEncoding {
 		let coeffOrder = CoeffOrder.compute(
 			counts: counts, widthInBlocks: dim.widthInBlocks,
 			heightInBlocks: dim.heightInBlocks)
-		let baseCode = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: blockContextMap.numContexts
-					* (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
-			prefixCodes: [])
 		var acGroups = [[Token]]()
 		for gy in 0..<dim.heightInGroups {
 			for gx in 0..<dim.widthInGroups {
@@ -74,7 +68,7 @@ enum SwiftJPEGSemanticEncoding {
 				let groupDim = ImageDim(
 					width: rect.width, height: rect.height,
 					blockAlignment: alignment)
-				var section = SectionWriter(mode: .staging(baseCode))
+				var section = SectionWriter()
 				var quantDC = (0..<3).map { channel in
 					[Int32](
 						repeating: 0,
@@ -183,7 +177,7 @@ enum SwiftJPEGSemanticEncoding {
 
 		let acRange = (2 + dim.dcGroupCount)..<(2 + dim.dcGroupCount + dim.groupCount)
 		var sections = [SectionWriter](
-			repeating: SectionWriter(mode: .staging(d.dcCode)),
+			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
 		for i in 0..<dim.groupCount {
 			sections[acRange.lowerBound + i].staged = d.acGroups[i]
@@ -275,12 +269,6 @@ enum SwiftJPEGSemanticEncoding {
 				y: 1 << transcode.subsampling.maxVerticalShift
 			))
 		let order = orders
-		let baseCode = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: contextCount
-					* (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
-			prefixCodes: [])
 		var dump = SemanticDump()
 		let bucketCount = thresholds.count + 1
 		var buckets = [Int64]()
@@ -352,7 +340,7 @@ enum SwiftJPEGSemanticEncoding {
 								fullHeightInBlocks: groupDim
 									.heightInBlocks))
 				}
-				var section = SectionWriter(mode: .staging(baseCode))
+				var section = SectionWriter()
 				try ACGroupEncoder.encodeJPEG(
 					transcode: transcode,
 					colorCorrelation: DCGroupData(

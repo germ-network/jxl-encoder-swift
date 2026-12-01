@@ -448,11 +448,11 @@ struct EntropyReferenceTests {
 					throw SemanticDumpError.unimplemented
 				}
 				var histogram = Histogram()
-				for (symbol, count) in counts[cursor..<end].enumerated() {
+				for count in counts[cursor..<end] {
 					guard count >= 0, count <= Int64(UInt32.max) else {
 						throw SemanticDumpError.unimplemented
 					}
-					histogram.counts[symbol] = UInt32(count)
+					histogram.counts.append(UInt32(count))
 					histogram.totalCount += Int(count)
 				}
 				cursor = end
@@ -516,17 +516,6 @@ struct EntropyReferenceTests {
 			)
 		}
 		let actual = SwiftEntropySemanticEncoding.treeEntropy(tokens: tokens)
-		let histogramCounts = tokens.reduce(
-			into: Array(repeating: 0, count: 6 * StaticEntropyCodes.alphabetSize)
-		) { counts, token in
-			let (symbol, _, _) = UintCoder.encode(token.value)
-			counts[
-				Int(token.context) * StaticEntropyCodes.alphabetSize + Int(symbol)] +=
-				1
-		}
-		#expect(
-			actual.fields["entropy.tree_entropy.histogram_counts"]
-				== .integers(histogramCounts.map(Int64.init)))
 		#expect(
 			actual.fields["entropy.tree_entropy.context_map"]
 				== fixture.expected.fields["entropy.tree_entropy.context_map"])
@@ -587,9 +576,6 @@ struct EntropyReferenceTests {
 			changedCoding.fields["entropy.tree_entropy.tokens"]
 				== actual.fields[
 					"entropy.tree_entropy.tokens"])
-		#expect(
-			changedCoding.fields["entropy.tree_entropy.histogram_counts"]
-				== actual.fields["entropy.tree_entropy.histogram_counts"])
 		let changedFields = Set(changedCoding.differences(from: actual).map(\.field))
 		#expect(changedFields.contains("entropy.tree_entropy.context_map"))
 		#expect(changedFields.contains("entropy.tree_entropy.bytes"))
@@ -1124,7 +1110,8 @@ struct EntropyReferenceTests {
 			logAlphaSize: Int(logAlpha[0]))
 		let code = EntropyCode(
 			contextMap: contextMap.map(UInt8.init), prefixCodes: [],
-			ansInfoTables: [info])
+			ansInfoTables: [info], uintConfigurations: nil,
+			logAlphabetSize: Int(logAlpha[0]))
 		let actual = SwiftEntropySemanticEncoding.tokenStreams(
 			tokens: streams, code: code)
 		try exportCurrentStreamDump(actual, name: "stream_shared_ans")

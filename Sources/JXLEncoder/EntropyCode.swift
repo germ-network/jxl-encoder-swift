@@ -2,17 +2,14 @@
 //  EntropyCode.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/entropy_code.h and the token writer from
-//  encoder/enc_entropy_code.h.
-//
-//  JPEG XL permits either ANS or prefix codes; libjxl-tiny uses prefix
-//  (Huffman) codes exclusively, so no ANS coder appears in this port.
+//  Entropy code tables (context map, prefix codes or ANS histograms,
+//  hybrid-uint configurations, and token writer) for JPEG XL bitstreams.
 //
 
 /// A context map plus the prefix codes it selects between.
 public struct EntropyCode: Sendable {
 	var uintConfigurations: [HybridUintConfiguration]? = nil
-	var logAlphabetSize: Int = ANSConstants.logAlphaSize
+	let logAlphabetSize: Int
 
 	public let contextMap: [UInt8]
 	public let prefixCodes: [PrefixCode]
@@ -27,15 +24,15 @@ public struct EntropyCode: Sendable {
 	public let ansInfoTables: [[ANSEncSymbolInfo]]?
 	private(set) var ansHistograms: [ANSEncodingHistogram]? = nil
 
+	/// Prefix-only code; records `PREFIX_MAX_BITS` (enc_ans.cc:717-718).
 	public init(
 		contextMap: [UInt8], prefixCodes: [PrefixCode],
-		originalContextMap: [UInt8]? = nil,
-		ansInfoTables: [[ANSEncSymbolInfo]]? = nil
+		originalContextMap: [UInt8]? = nil
 	) {
 		self.init(
 			contextMap: contextMap, prefixCodes: prefixCodes,
-			originalContextMap: originalContextMap, ansInfoTables: ansInfoTables,
-			uintConfigurations: nil, logAlphabetSize: ANSConstants.logAlphaSize)
+			originalContextMap: originalContextMap, ansInfoTables: nil,
+			uintConfigurations: nil, logAlphabetSize: PrefixCodeWriter.prefixMaxBits)
 	}
 
 	init(
@@ -56,7 +53,7 @@ public struct EntropyCode: Sendable {
 		contextMap: [UInt8], prefixCodes: [PrefixCode],
 		originalContextMap: [UInt8]? = nil, ansHistograms: [ANSEncodingHistogram],
 		uintConfigurations: [HybridUintConfiguration]? = nil,
-		logAlphabetSize: Int = ANSConstants.logAlphaSize
+		logAlphabetSize: Int
 	) {
 		precondition(!ansHistograms.isEmpty)
 		self.contextMap = contextMap
@@ -80,14 +77,6 @@ public struct EntropyCode: Sendable {
 	public var transmittedContextCount: Int {
 		originalContextMap?.count ?? contextMap.count
 	}
-
-	public static let staticDC = EntropyCode(
-		contextMap: StaticEntropyCodes.dcContextMap,
-		prefixCodes: StaticEntropyCodes.dcPrefixCodes)
-
-	public static let staticAC = EntropyCode(
-		contextMap: StaticEntropyCodes.acContextMap,
-		prefixCodes: StaticEntropyCodes.acPrefixCodes)
 
 	/// The stream's LZ77 header; nil writes `enabled = 0` (dec_ans.cc:304-315).
 	var lz77: LZ77.Parameters? = nil

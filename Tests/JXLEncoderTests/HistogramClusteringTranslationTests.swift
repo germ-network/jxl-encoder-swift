@@ -97,10 +97,8 @@ struct HistogramClusteringTranslationTests {
 		var analyticCosts: [Float] = []
 		for counts in analyticCounts {
 			var histogram = Histogram()
-			for (symbol, count) in counts.enumerated() {
-				histogram.counts[symbol] = count
-				histogram.totalCount += Int(count)
-			}
+			histogram.counts = counts
+			histogram.totalCount = counts.reduce(0) { $0 + Int($1) }
 			histogram.computeBitCost()
 			analyticCosts.append(histogram.bitCost)
 		}
@@ -263,10 +261,7 @@ struct HistogramClusteringTranslationTests {
 			guard pairs.count.isMultiple(of: 2) else {
 				throw SemanticDumpError.unimplemented
 			}
-			let baseCode = EntropyCode(
-				contextMap: Array(repeating: 0, count: Int(contextCount)),
-				prefixCodes: [])
-			var section = SectionWriter(mode: .staging(baseCode))
+			var section = SectionWriter()
 			for index in stride(from: 0, to: pairs.count, by: 2) {
 				section.write(
 					token: Token(
@@ -276,7 +271,7 @@ struct HistogramClusteringTranslationTests {
 			var sections = [section]
 			let actual = SectionOptimizer.optimize(
 				sections: &sections, range: 0..<sections.count,
-				baseCode: baseCode)
+				contextCount: Int(contextCount))
 			let expectedUsePrefixCode = try fixture.integers(
 				fixture.expected, "entropy.coder_choice.use_prefix_code")
 			let expectedContextMap = try fixture.integers(
@@ -300,7 +295,7 @@ struct HistogramClusteringTranslationTests {
 		).map(UInt32.init)
 		let selected = ANSEncodingHistogram.computeBest(
 			counts: counts, strategy: .approximate)
-		var section = SectionWriter(mode: .staging(.staticAC))
+		var section = SectionWriter()
 		for (symbol, count) in counts.enumerated() {
 			for _ in 0..<count {
 				section.write(token: Token(context: 0, value: UInt32(symbol)))
@@ -309,7 +304,7 @@ struct HistogramClusteringTranslationTests {
 		var sections = [section]
 		let optimized = SectionOptimizer.optimize(
 			sections: &sections, range: 0..<sections.count,
-			baseCode: .staticAC)
+			contextCount: 1)
 		#expect(optimized.ansHistograms?.count == 1)
 		#expect(optimized.ansHistograms?.first?.method == selected.method)
 		#expect(
@@ -340,11 +335,11 @@ private func histograms(from fixture: EntropyReferenceFixture) throws -> [Histog
 		let end = offset + Int(length)
 		guard end <= counts.count else { throw SemanticDumpError.unimplemented }
 		var histogram = Histogram()
-		for (symbol, count) in counts[offset..<end].enumerated() {
+		for count in counts[offset..<end] {
 			guard (0...Int64(Int32.max)).contains(count) else {
 				throw SemanticDumpError.unimplemented
 			}
-			histogram.counts[symbol] = UInt32(count)
+			histogram.counts.append(UInt32(count))
 			histogram.totalCount += Int(count)
 		}
 		offset = end
