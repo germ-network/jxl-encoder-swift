@@ -4,6 +4,8 @@ import Testing
 
 @Suite("AC entropy semantic records")
 struct ACEntropySemanticDumpTests {
+	private static let testLogAlphaSize = 7
+
 	private func ansCode(_ firstFrequency: Int = 1024) -> EntropyCode {
 		func table(_ first: Int, _ second: Int) -> [ANSEncSymbolInfo] {
 			[first, second].map { frequency in
@@ -19,7 +21,9 @@ struct ACEntropySemanticDumpTests {
 			ansInfoTables: [
 				table(firstFrequency, 4096 - firstFrequency),
 				table(4096 - firstFrequency, firstFrequency),
-			])
+			],
+			uintConfigurations: nil,
+			logAlphabetSize: Self.testLogAlphaSize)
 	}
 
 	private func ansCode(
@@ -38,7 +42,8 @@ struct ACEntropySemanticDumpTests {
 		}
 		return EntropyCode(
 			contextMap: contextMap ?? Array(repeating: 0, count: tables.count),
-			prefixCodes: [], ansInfoTables: infoTables)
+			prefixCodes: [], ansInfoTables: infoTables,
+			uintConfigurations: nil, logAlphabetSize: Self.testLogAlphaSize)
 	}
 
 	private func prefixCode(_ depths: [UInt8]) -> EntropyCode {

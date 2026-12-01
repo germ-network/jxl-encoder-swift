@@ -38,9 +38,15 @@ struct EntropyAlphabetContractTests {
 	}
 
 	@Test(
-		"a code from the public initializer is prefix-coded and records PREFIX_MAX_BITS (enc_ans.cc:717-718)",
-		.disabled("not yet implemented"))
-	func publicInitializerBuildsPrefixCode() {}
+		"a code from the public initializer is prefix-coded and records PREFIX_MAX_BITS (enc_ans.cc:717-718)"
+	)
+	func publicInitializerBuildsPrefixCode() {
+		let prefixCode = PrefixCode(depths: [1, 1], bits: [0, 1])
+		let code = EntropyCode(contextMap: [0], prefixCodes: [prefixCode])
+		#expect(code.ansInfoTables == nil)
+		#expect(code.logAlphabetSize == PrefixCodeWriter.prefixMaxBits)
+		#expect(code.logAlphabetSize == 15)
+	}
 
 	@Test(
 		"a new section emits no bits for staged tokens until it is flushed",

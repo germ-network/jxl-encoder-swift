@@ -138,7 +138,9 @@ struct JPEGSemanticFixtureTests {
 		let invalidCode = EntropyCode(
 			contextMap: [], prefixCodes: decisions.acCode.prefixCodes,
 			originalContextMap: decisions.acCode.originalContextMap,
-			ansInfoTables: decisions.acCode.ansInfoTables)
+			ansInfoTables: decisions.acCode.ansInfoTables,
+			uintConfigurations: nil,
+			logAlphabetSize: decisions.acCode.logAlphabetSize)
 		let invalid = SwiftJPEGFrameDecisions(
 			transcode: decisions.transcode, coeffOrder: decisions.coeffOrder,
 			blockContextMap: decisions.blockContextMap, dcCode: decisions.dcCode,
@@ -193,7 +195,9 @@ struct JPEGSemanticFixtureTests {
 			contextMap: [0],
 			prefixCodes: baseline.acCode.prefixCodes,
 			originalContextMap: [1],
-			ansInfoTables: baseline.acCode.ansInfoTables)
+			ansInfoTables: baseline.acCode.ansInfoTables,
+			uintConfigurations: nil,
+			logAlphabetSize: baseline.acCode.logAlphabetSize)
 		#expect(throws: ACEntropyCaptureError.invalidContextMap) {
 			try capture(invalidOriginalMap)
 		}
@@ -203,7 +207,9 @@ struct JPEGSemanticFixtureTests {
 				count: baseline.blockContextMap.numContexts
 					* (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
 			prefixCodes: baseline.acCode.prefixCodes,
-			ansInfoTables: baseline.acCode.ansInfoTables)
+			ansInfoTables: baseline.acCode.ansInfoTables,
+			uintConfigurations: nil,
+			logAlphabetSize: baseline.acCode.logAlphabetSize)
 		#expect(throws: ACEntropyCaptureError.invalidContextMap) {
 			try capture(invalidSelectedTable)
 		}
@@ -214,7 +220,9 @@ struct JPEGSemanticFixtureTests {
 		let malformedShape = EntropyCode(
 			contextMap: Array(baseline.acCode.contextMap.dropLast()),
 			prefixCodes: baseline.acCode.prefixCodes,
-			ansInfoTables: baseline.acCode.ansInfoTables)
+			ansInfoTables: baseline.acCode.ansInfoTables,
+			uintConfigurations: nil,
+			logAlphabetSize: baseline.acCode.logAlphabetSize)
 		do {
 			_ = try capture(malformedShape)
 			Issue.record("expected the JPEG adapter to reject malformed map shape")

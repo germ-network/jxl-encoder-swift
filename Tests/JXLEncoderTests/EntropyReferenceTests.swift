@@ -1110,7 +1110,8 @@ struct EntropyReferenceTests {
 			logAlphaSize: Int(logAlpha[0]))
 		let code = EntropyCode(
 			contextMap: contextMap.map(UInt8.init), prefixCodes: [],
-			ansInfoTables: [info])
+			ansInfoTables: [info], uintConfigurations: nil,
+			logAlphabetSize: Int(logAlpha[0]))
 		let actual = SwiftEntropySemanticEncoding.tokenStreams(
 			tokens: streams, code: code)
 		try exportCurrentStreamDump(actual, name: "stream_shared_ans")
