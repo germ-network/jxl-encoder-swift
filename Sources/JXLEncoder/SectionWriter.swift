@@ -286,18 +286,9 @@ enum SectionOptimizer {
 		return remaining < 20 ? min(remaining, 4) : remaining / 4
 	}
 
-	/// libjxl's cluster limit (`kClustersLimit`, enc_context_map.h). Tiny's
-	/// static tables pre-bucket the raw context space down to as few as 8
-	/// entries before optimisation ever runs; clustering at the reference's
-	/// own limit, directly over the tokens' original contexts, is rung 1's
-	/// single largest recovered gap — see docs/gap-closure-plan.md Phase A/B.
+	/// libjxl's cluster limit (`kClustersLimit`, enc_context_map.h).
 	static let clustersLimit = 128
 
-	/// Clusters directly over the full raw context space of `contextCount`
-	/// contexts, so unused contexts collapse away and used contexts stay
-	/// separable until the image's own statistics merge them.
-	/// libjxl keeps prefix coding for short sections and when every original
-	/// context has entropy below 1e-5.
 	static let ansMinimumTokens = 100
 
 	/// Cost of coding one cluster's tokens with `configuration`, as libjxl's
@@ -329,6 +320,11 @@ enum SectionOptimizer {
 		}
 	}
 
+	/// Clusters directly over the full raw context space of `contextCount`
+	/// contexts, so unused contexts collapse away and used contexts stay
+	/// separable until the image's own statistics merge them.
+	/// libjxl keeps prefix coding for short sections and when every original
+	/// context has entropy below 1e-5.
 	static func optimize(
 		sections: inout [SectionWriter],
 		range: Range<Int>,

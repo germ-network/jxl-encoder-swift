@@ -148,7 +148,7 @@ struct ACContextTests {
 @Suite("Token writer")
 struct TokenWriterTests {
 	/// A token is written as its prefix code bits with any hybrid-uint extra
-	/// bits packed above them (EC-02).
+	/// bits packed above them.
 	@Test(
 		"writes each token's prefix bits with its hybrid-uint extra bits above them",
 		arguments: [

@@ -32,6 +32,7 @@ struct EntropyE4ConfigurationTests {
 		let image = try ConcurrentEncodeTests.image(width: 64, height: 64)
 		let pixel = try SwiftSemanticEncoding.encode(image, distance: 1)
 		#expect(try Encoder.encode(image, distance: 1) == pixel.codestream)
+		#expect(pixel.decisions.dcCode != nil)
 		let pixelAC = pixel.decisions.acCode
 		#expect(pixelAC.ansInfoTables != nil)
 		#expect(pixelAC.logAlphabetSize == 7)
@@ -59,6 +60,7 @@ struct EntropyE4ConfigurationTests {
 		#expect(ImageDim(width: 2049, height: 16).groupCount == 9)
 		let streaming = try SwiftSemanticEncoding.encode(image, distance: 1)
 		#expect(try Encoder.encode(image, distance: 1) == streaming.codestream)
+		#expect(streaming.decisions.dcCode == nil)
 		let acCode = streaming.decisions.acCode
 		#expect(acCode.ansInfoTables != nil)
 		#expect(acCode.logAlphabetSize == 8)
