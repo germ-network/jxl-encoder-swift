@@ -109,6 +109,13 @@ struct ICCProfileTests {
 				+ entries.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }
 		}
 
+		static func cicp(
+			_ primaries: UInt8, _ transfer: UInt8, matrix: UInt8 = 0,
+			fullRange: UInt8 = 1
+		) -> [UInt8] {
+			ascii("cicp") + [0, 0, 0, 0, primaries, transfer, matrix, fullRange]
+		}
+
 		/// A 'GRAY' profile whose only tone tag is `kTRC`, keeping 'wtpt' and 'chad'.
 		static func gray(kTRC: [UInt8]) -> Builder {
 			var profile = Builder()
@@ -595,52 +602,107 @@ struct ICCProfileTests {
 		Self.expectRejected(profile.bytes, .degeneratePrimaries)
 	}
 
-	/// ApplyCICP sets kRGB and returns before the white point and primaries (jxl_cms.cc:957-981, 1035-1041).
+	/// ApplyCICP sets kRGB and returns before the white point and primaries (jxl_cms.cc:957-981, 1034-1041).
 	@Test("an SDR cicp that ApplyCICP applies admits as RGB")
-	func sdrCICPAdmittedAsRGB() {
-		Issue.record("pending")
+	func sdrCICPAdmittedAsRGB() throws {
+		for (primaries, transfer) in [(1, 13), (1, 1), (9, 8), (11, 17), (12, 13)]
+			as [(UInt8, UInt8)]
+		{
+			// Without 'wtpt' only an applied cicp admits the profile.
+			var profile = Builder()
+			profile.removeTag("wtpt")
+			profile.setTag("cicp", Builder.cicp(primaries, transfer))
+			Self.expectAccepted(profile.bytes)
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+		}
 	}
 
 	/// A profile with no 'wtpt' or degenerate colorants is admitted under an applied cicp.
 	@Test("an applied cicp skips the white point and primaries checks")
 	func appliedCICPSkipsWhitePointAndPrimaries() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.removeTag("wtpt")
+		profile.setTag("rXYZ", Builder.xyz(0, 0, 0))
+		Self.expectRejected(profile.bytes, .missingTag(signature: Self.signature("wtpt")))
+		profile.setTag("cicp", Builder.cicp(1, 13))
+		Self.expectAccepted(profile.bytes)
 	}
 
 	/// cicp is parsed before usable_as_src (skcms.cc:1497-1507), so a missing TRC is notUsableAsSource. Uses an SDR cicp so the HDR rule cannot fire.
 	@Test("an applied cicp still needs a usable matrix/TRC source")
 	func appliedCICPStillNeedsUsableSource() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.removeTag("bTRC")
+		profile.setTag("cicp", Builder.cicp(1, 13))
+		Self.expectRejected(profile.bytes, .notUsableAsSource)
 	}
 
 	/// ApplyCICP always sets kRGB.
 	@Test("a Gray profile with an applied cicp derives RGB")
-	func grayProfileWithAppliedCICPDerivesRGB() {
-		Issue.record("pending")
+	func grayProfileWithAppliedCICPDerivesRGB() throws {
+		var profile = Builder.gray(kTRC: Builder.curv([0x0233]))
+		profile.setTag("cicp", Builder.cicp(1, 13))
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
 	}
 
 	/// Transfer 16 and 18 get an HDR intensity target upstream (luminance.cc:13-25); HDR is out of scope. Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
 	@Test("an applied PQ or HLG cicp is rejected as HDR")
 	func hdrCICPRejected() {
-		Issue.record("pending")
+		for base in [Builder(), Builder.gray(kTRC: Builder.curv([0x0233]))] {
+			for transfer: UInt8 in [16, 18] {
+				var profile = base
+				profile.setTag("cicp", Builder.cicp(9, transfer))
+				Self.expectRejected(profile.bytes, .highDynamicRangeTransfer)
+			}
+		}
 	}
 
-	/// skcms_Transform still evaluates a cicp PQ/HLG curve in place of the TRCs (skcms.cc:2608-2616, 2852-2858), for primaries and, through DetectTransferFunction (jxl_cms.cc:1043; skcms.cc:1741-1781), for Gray too. So every transfer 16 or 18 is HDR. Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
+	/// skcms_Transform still evaluates a cicp PQ/HLG curve in place of the TRCs (skcms.cc:2608-2616, 2852-2858), for primaries and, through DetectTransferFunction (jxl_cms.cc:1054; skcms.cc:1741-1781), for Gray too. So every transfer 16 or 18 is HDR. Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
 	@Test("a PQ or HLG cicp that ApplyCICP declines is rejected as HDR")
 	func declinedHDRCICPRejected() {
-		Issue.record("pending")
+		let declined = [
+			Builder.cicp(9, 16, matrix: 1), Builder.cicp(9, 16, fullRange: 0),
+			Builder.cicp(2, 16), Builder.cicp(2, 18), Builder.cicp(9, 18, matrix: 9),
+		]
+		for base in [Builder(), Builder.gray(kTRC: Builder.curv([0x0233]))] {
+			for cicp in declined {
+				var profile = base
+				profile.setTag("cicp", cicp)
+				Self.expectRejected(profile.bytes, .highDynamicRangeTransfer)
+			}
+		}
 	}
 
-	/// With an SDR transfer, matrix_coefficients ≠ 0, full_range ≠ 1, or unknown transfer or primaries fall through (jxl_cms.cc:961-968).
+	/// With an SDR transfer, matrix_coefficients ≠ 0, full_range ≠ 1, or unknown transfer or primaries fall through (jxl_cms.cc:961-967).
 	@Test("an SDR cicp ApplyCICP declines takes the matrix/TRC path")
 	func unappliedCICPUsesMatrixPath() {
-		Issue.record("pending")
+		let declined = [
+			Builder.cicp(1, 13, matrix: 1), Builder.cicp(1, 13, fullRange: 0),
+			Builder.cicp(2, 13), Builder.cicp(1, 5),
+		]
+		for cicp in declined {
+			var profile = Builder()
+			profile.setTag("cicp", cicp)
+			Self.expectAccepted(profile.bytes)
+			profile.removeTag("wtpt")
+			Self.expectRejected(
+				profile.bytes, .missingTag(signature: Self.signature("wtpt")))
+		}
 	}
 
 	/// read_cicp needs type 'cicp' and 12 bytes (skcms.cc:1315-1327).
 	@Test("a malformed cicp tag is rejected")
 	func malformedCICPRejected() {
-		Issue.record("pending")
+		for tag in [
+			Builder.ascii("cicp") + [0, 0, 0, 0, 1, 13, 0],
+			Builder.ascii("sf32") + [0, 0, 0, 0, 1, 13, 0, 1],
+		] {
+			var profile = Builder()
+			profile.setTag("cicp", tag)
+			Self.expectRejected(
+				profile.bytes, .malformedTag(signature: Self.signature("cicp")))
+		}
 	}
 
 	@Test("big-endian intents 0 through 3 are admitted")

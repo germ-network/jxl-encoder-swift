@@ -55,7 +55,9 @@ public struct ICCProfile: Equatable, Sendable {
 		case invalidTagExtent
 		/// The 'wtpt' tag is absent.
 		case missingTag(signature: UInt32)
-		/// A colorant or 'wtpt' tag that is not an 'XYZ ' of at least 20 bytes.
+		/// A colorant or 'wtpt' tag that is not an 'XYZ ' of at least 20 bytes, or
+		/// a 'cicp' tag that is not type 'cicp' of at least 12 bytes
+		/// (skcms.cc:1315-1327).
 		/// A malformed 'chad' is not this case: like `skcms_GetCHAD`
 		/// (skcms.cc:451-459) it counts as absent.
 		case malformedTag(signature: UInt32)
@@ -64,7 +66,7 @@ public struct ICCProfile: Equatable, Sendable {
 		case lutTagPresent
 		/// A 'cicp' tag naming PQ or HLG. skcms evaluates its curve in place of
 		/// the TRCs (skcms.cc:2852-2858), so upstream sets an HDR intensity target
-		/// when `ApplyCICP` applies it and can when it does not (jxl_cms.cc:1043).
+		/// when `ApplyCICP` applies it and can when it does not (jxl_cms.cc:1054).
 		case highDynamicRangeTransfer
 		/// A TRC that is neither a 'para' nor a 'curv' curve.
 		case unsupportedCurveType
@@ -184,8 +186,33 @@ public struct ICCProfile: Equatable, Sendable {
 		{
 			throw .lutTagPresent
 		}
-		guard tags[Self.signature("cicp")] == nil else { throw .highDynamicRangeTransfer }
+		var cicp: (primaries: UInt8, transfer: UInt8, matrix: UInt8, fullRange: UInt8)?
+		if let tag = tags[Self.signature("cicp")] {
+			guard tag.count >= 12, Self.be32(tag, 0) == Self.signature("cicp") else {
+				throw .malformedTag(signature: Self.signature("cicp"))
+			}
+			cicp = (
+				tag[tag.startIndex + 8], tag[tag.startIndex + 9],
+				tag[tag.startIndex + 10], tag[tag.startIndex + 11]
+			)
+		}
 		guard usable else { throw .notUsableAsSource }
+		if let cicp {
+			guard cicp.transfer != 16, cicp.transfer != 18 else {
+				throw .highDynamicRangeTransfer
+			}
+			// `ApplyCICP` (jxl_cms.cc:940-981) names the encoding, and
+			// `JxlCmsSetFieldsFromICC` returns before the white point and primaries
+			// are read (jxl_cms.cc:1034-1041).
+			if cicp.matrix == 0, cicp.fullRange == 1,
+				[1, 8, 13, 17].contains(cicp.transfer),
+				[1, 9, 11, 12].contains(cicp.primaries)
+			{
+				self.bytes = bytes
+				self.colorSpace = .rgb
+				return
+			}
+		}
 
 		let white = try xyz("wtpt")
 		var inverseCHAD: [[Float]]?
