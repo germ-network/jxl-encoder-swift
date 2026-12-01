@@ -1,5 +1,33 @@
 # @germ-network/jxl-encoder-swift
 
+## 0.5.0
+
+### Minor Changes
+
+- [#74](https://github.com/germ-network/jxl-encoder-swift/pull/74) [`2c9a466`](https://github.com/germ-network/jxl-encoder-swift/commit/2c9a466d79928f9ec991a5649c7556e72aa63a20) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Encoded output now declares 8-bit integer samples instead of float32, uses the small and fixed-aspect-ratio size forms, and writes all_default for a default colour encoding and image metadata, so the codestream header equals libjxl's. `ImageHeader.write` gains a `sampleFormat:` parameter (public `SampleFormat`, default `.uint8`), and sides up to 2^30 are accepted while areas above 2^40 are rejected.
+
+- [#65](https://github.com/germ-network/jxl-encoder-swift/pull/65) [`2ff9cea`](https://github.com/germ-network/jxl-encoder-swift/commit/2ff9ceab2648ee312068f251d34b82904fe1d280) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Recompress JPEGs carrying an SDR ICC v4 display RGB matrix profile, coding the exact profile into the JPEG XL header. Adds the public `ICCProfile` and `JPEGTranscode.iccProfile`, and `EncoderError.unsupportedICCProfile`, thrown by `encodeJPEG` for a profile libjxl's ICC reader would reject.
+
+- [#68](https://github.com/germ-network/jxl-encoder-swift/pull/68) [`a551320`](https://github.com/germ-network/jxl-encoder-swift/commit/a55132008dce7ac9b6d6bc752d773648d52de01b) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Refuse sequential JPEGs whose AC symbols or DC values libjxl's reader refuses (EOB runs, AC categories of 12 or more, DC outside Int16). `JPEGParseError` gains `acCoefficientOutOfRange`, and `recompressJPEG` returns nil for such files so they take the pixel path.
+
+- [#71](https://github.com/germ-network/jxl-encoder-swift/pull/71) [`8d4e73a`](https://github.com/germ-network/jxl-encoder-swift/commit/8d4e73af1d4847e6dd606279c2900fe6ee11facf) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - `Encoder.recompressJPEG` now returns libjxl's JPEG container, with a `jbrd` box and Exif and XMP in `brob` boxes, so a decoder can rebuild the original JPEG byte for byte. A JPEG whose reconstruction data cannot be expressed, including one with irregular ICC chunking, is declined (nil) for the pixel path, where it used to recompress as unprofiled.
+
+- [#67](https://github.com/germ-network/jxl-encoder-swift/pull/67) [`5e34ebb`](https://github.com/germ-network/jxl-encoder-swift/commit/5e34ebb43c9f4915fb26edc9093d650411305bc4) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the `optimizeCodes` parameter from `Encoder.encode`, `Encoder.encodeConcurrently`, the runner-based `Encoder.encode` and `Encoder.encodeJPEG`. Every encode builds per-image entropy codes, coefficient orders and block context maps, as libjxl does at every effort. Callers passing `optimizeCodes: false` must drop the argument; output for callers using the default is unchanged.
+
+- [#73](https://github.com/germ-network/jxl-encoder-swift/pull/73) [`bb7abdd`](https://github.com/germ-network/jxl-encoder-swift/commit/bb7abdd79431c1f3c004aa647667d54d32493695) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the libjxl-tiny primitives that no encode path reaches: `DCGroupEncoder.write(data:writer:)`, the `ACGroupEncoder.encodeJPEG` overload without chroma-from-luma data, the `ACGroupEncoder.tokenizeGroup` overload without a block context map, `ACTokenizer.writeBlock` and `ACContext.blockContext`. `ACGroupEncoder` now requires a block context map for every block. Output of `Encoder.encode` and `Encoder.encodeJPEG` is unchanged.
+
+### Patch Changes
+
+- [#59](https://github.com/germ-network/jxl-encoder-swift/pull/59) [`8af5f13`](https://github.com/germ-network/jxl-encoder-swift/commit/8af5f130f5c6cef256568aa35716037c18b8505c) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Signal unprofiled single-component JPEG recompressions as grayscale sRGB while preserving their YCbCr coefficient path.
+
+- [#75](https://github.com/germ-network/jxl-encoder-swift/pull/75) [`8f083d8`](https://github.com/germ-network/jxl-encoder-swift/commit/8f083d8c68844b8a74b4284021adcf6c6964e739) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - `Encoder.encode` output bytes change to match libjxl: DCT8 quant matrices are computed from libjxl's quant weights, the inverse AC quantizer follows its float order, and 8-bit sRGB input is linearized with its sRGB transfer function. This removes the residual ±1 AC coefficient differences from libjxl. The public API is unchanged.
+
+- [#60](https://github.com/germ-network/jxl-encoder-swift/pull/60) [`69df2b3`](https://github.com/germ-network/jxl-encoder-swift/commit/69df2b3e50226363a659d1cb69b8d7e4f65cce9e) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Give each DC group its own AC histogram set when a frame has more than eight AC groups, matching libjxl's streaming layout.
+
+- [#57](https://github.com/germ-network/jxl-encoder-swift/pull/57) [`fe753ba`](https://github.com/germ-network/jxl-encoder-swift/commit/fe753ba29e26d2421614f7c34d658ae0ce0bdb1d) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Recompress recognized unprofiled 4:4:4 RGB JPEGs from their quantized coefficients while signaling RGB meaning and the source decoder's integer DC offset.
+
+  The offset can leave a fractional source-unit difference in decoded pixels when q00 does not divide 1024, while the original JPEG coefficients remain exactly recoverable.
+
 ## 0.4.1
 
 ### Patch Changes
