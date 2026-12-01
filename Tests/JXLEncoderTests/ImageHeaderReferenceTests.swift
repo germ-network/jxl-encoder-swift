@@ -175,7 +175,7 @@ struct ImageHeaderReferenceTests {
 		for xyb in [true, false] {
 			for gray in [true, false] {
 				for tf in [TransferFunction.sRGB, .linear] {
-					for profiled in [false, true] where !(profiled && gray) {
+					for profiled in [false, true] {
 						var writer = BitWriter()
 						try ImageHeader.write(
 							width: 64, height: 64, transferFunction: tf,

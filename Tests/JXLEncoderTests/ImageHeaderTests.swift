@@ -22,6 +22,16 @@ struct ImageHeaderTests {
 			return value
 		}
 
+		/// An `Enum` field (fields.h:206-215): 0 and 1 directly, 2...17 as
+		/// selector 2 and four bits.
+		mutating func enumValue() -> Int {
+			switch read(2) {
+			case 2: read(4) + 2
+			case 3: read(6) + 18
+			case let value: value
+			}
+		}
+
 		/// Reads a `SizeHeader` in `VisitFields` order (headers.cc:129-153).
 		mutating func sizeHeader() -> (
 			width: Int, height: Int, ratio: Int, isSmall: Bool, bitCount: Int
@@ -140,11 +150,13 @@ extension ImageHeaderTests {
 
 	/// A 64×64 JPEG-transcode header, read through the colour encoding's
 	/// all_default bit, which is set exactly when there is no profile.
-	static func jpegHeaderBits(iccProfile: ICCProfile?) throws -> HeaderBits {
+	static func jpegHeaderBits(
+		iccProfile: ICCProfile?, isGrayscale: Bool = false
+	) throws -> HeaderBits {
 		var w = BitWriter()
 		try ImageHeader.write(
 			width: 64, height: 64, transferFunction: .sRGB, xybEncoded: false,
-			isGrayscale: false, iccProfile: iccProfile, to: &w)
+			isGrayscale: isGrayscale, iccProfile: iccProfile, to: &w)
 		var bits = HeaderBits(bytes: w.take())
 		#expect(bits.read(16) == 0x0AFF)
 		_ = bits.sizeHeader()
@@ -219,6 +231,36 @@ extension ImageHeaderTests {
 		var plain = try Self.jpegHeaderBits(iccProfile: nil)
 		#expect(plain.u64() == 0)  // no extensions
 		#expect(plain.read(1) == 1)  // all default transform data
+	}
+
+	/// color_space comes from the profile (enum values RGB 0, Gray 1, Unknown 3), not from isGrayscale (color_encoding_internal.cc:151-159).
+	@Test("a profile's derived colour space is written under want_icc")
+	func iccHeaderWritesProfileColorSpace() throws {
+		typealias Builder = ICCProfileTests.Builder
+		var lab = Builder()
+		lab.setHeader(16, Builder.ascii("Lab "))
+		var cmyk = Builder()
+		cmyk.setHeader(16, Builder.ascii("CMYK"))
+		let profiles: [(ICCProfile, Int)] = [
+			(try Self.displayP3(), 0),
+			(try ICCProfile(validating: cmyk.bytes), 0),
+			(
+				try ICCProfile(
+					validating: Builder.gray(kTRC: Builder.curv([0x0233])).bytes
+				), 1
+			),
+			(try ICCProfile(validating: lab.bytes), 3),
+		]
+		for (profile, colorSpace) in profiles {
+			for gray in [false, true] {
+				var bits = try Self.jpegHeaderBits(
+					iccProfile: profile, isGrayscale: gray)
+				#expect(bits.read(1) == 1)  // want_icc
+				#expect(
+					bits.enumValue() == colorSpace,
+					"profile \(colorSpace) gray \(gray)")
+			}
+		}
 	}
 
 	@Test("the coded ICC follows the transform data and precedes byte padding")
