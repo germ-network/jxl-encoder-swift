@@ -1,0 +1,35 @@
+import Testing
+
+@testable import JXLEncoder
+
+/// The entropy coder has no fixed alphabet or placeholder code: histograms
+/// grow with the symbols they see, every code's log alphabet size is chosen
+/// by its builder, and a section stages its tokens until a code is built for
+/// them.
+@Suite("Entropy alphabet and staging contract")
+struct EntropyAlphabetContractTests {
+	@Test(
+		"a new histogram is empty and grows to the next multiple of 8 above its largest symbol (enc_ans_params.h:122-128)",
+		.disabled("not yet implemented"))
+	func newHistogramIsEmpty() {}
+
+	@Test(
+		"a code from the public initializer is prefix-coded and records PREFIX_MAX_BITS (enc_ans.cc:717-718)",
+		.disabled("not yet implemented"))
+	func publicInitializerBuildsPrefixCode() {}
+
+	@Test(
+		"a new section emits no bits for staged tokens until it is flushed",
+		.disabled("not yet implemented"))
+	func newSectionStagesUntilFlushed() {}
+
+	@Test(
+		"flushing through a prefix code emits each token's prefix bits with its extra bits above them, in order",
+		.disabled("not yet implemented"))
+	func flushThroughPrefixCodeWritesEachToken() {}
+
+	@Test(
+		"a prewritten section finishes with exactly the bits it was given",
+		.disabled("not yet implemented"))
+	func prewrittenSectionFinishesWithItsBits() {}
+}
