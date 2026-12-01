@@ -450,9 +450,11 @@ enum SectionOptimizer {
 		// composition needed, unlike the pre-bucketed approach this replaced.
 		let optimized: EntropyCode
 		if let ansHistograms {
+			// Non-streaming VarDCT AC with LZ77 disabled uses log_alpha_size 7
+			// (enc_ans.cc:725; LZ77 forced off at e4 by enc_frame.cc:1289-1293).
 			optimized = EntropyCode(
 				contextMap: contextMap, prefixCodes: prefixCodes,
-				ansHistograms: ansHistograms)
+				ansHistograms: ansHistograms, logAlphabetSize: 7)
 		} else {
 			optimized = EntropyCode(
 				contextMap: contextMap, prefixCodes: prefixCodes)

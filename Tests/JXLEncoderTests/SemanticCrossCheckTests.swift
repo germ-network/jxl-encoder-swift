@@ -87,11 +87,11 @@ struct SemanticCrossCheckTests {
 		try Self.writeEncodings(to: directory)
 		let files = try FileManager.default.contentsOfDirectory(
 			at: directory, includingPropertiesForKeys: nil)
-		#expect(files.filter { $0.pathExtension == "jxl" }.count >= 8)
+		#expect(files.filter { $0.pathExtension == "jxl" }.count >= 17)
 		if ProcessInfo.processInfo.environment["JXL_CROSSCHECK_ELIGIBLE_INPUT"] != nil {
 			#expect(files.contains { $0.lastPathComponent == "swift_2057x257.jxl" })
 		}
-		#expect(files.filter { $0.lastPathComponent.hasSuffix(".swift.sem") }.count == 6)
+		#expect(files.filter { $0.lastPathComponent.hasSuffix(".swift.sem") }.count == 15)
 	}
 
 	@Test(
@@ -99,36 +99,42 @@ struct SemanticCrossCheckTests {
 		.enabled(if: directory != nil))
 	func harnessAgreesWithEmitters() throws {
 		let directory = try #require(Self.directory)
-		let pixelEntries = SemanticCorpusEntry.all.map { ($0.name, $0.knownIssues) }
+		let pixelEntries = SemanticCorpusEntry.all.map {
+			(
+				name: $0.name, issues: $0.knownIssues,
+				emitted: SemanticDump.swiftEmittedCategories,
+				compared: SemanticDump.decoderObservableCategories, isJPEG: false
+			)
+		}
 		let jpegEntries = JPEGSemanticCorpusEntry.all
-			.filter { $0.knownIssues.isEmpty }.map { ($0.name, $0.knownIssues) }
+			.filter { $0.knownIssues.isEmpty }.map {
+				(
+					name: $0.name, issues: $0.knownIssues,
+					emitted: SemanticDump.decoderObservableCategories,
+					compared: Set($0.applicableCategories), isJPEG: true
+				)
+			}
 		#expect(pixelEntries.count == 5)
-		#expect(jpegEntries.count == 1)
-		for (name, issues) in pixelEntries + jpegEntries {
+		#expect(jpegEntries.count == 10)
+		for entry in pixelEntries + jpegEntries {
 			let reference = try SemanticDump(
 				parsing: String(
 					contentsOf: directory.appendingPathComponent(
-						name + ".harness.sem"), encoding: .utf8))
+						entry.name + ".harness.sem"), encoding: .utf8))
 			let actual = try SemanticDump(
 				parsing: String(
 					contentsOf: directory.appendingPathComponent(
-						name + ".swift.sem"), encoding: .utf8))
-			let emittedCategories =
-				name == "jpeg_flat_444"
-				? SemanticDump.decoderObservableCategories
-				: SemanticDump.swiftEmittedCategories
+						entry.name + ".swift.sem"), encoding: .utf8))
 			#expect(
 				Set(actual.fields.keys.map { String($0.split(separator: ".")[0]) })
-					== emittedCategories)
-			if name == "jpeg_flat_444" { #expect(issues.isEmpty) }
+					== entry.emitted)
+			if entry.isJPEG { #expect(entry.issues.isEmpty) }
 			#expect(
-				reference.restricted(to: SemanticDump.decoderObservableCategories)
+				reference.restricted(to: entry.compared)
 					.differences(
-						from: actual.restricted(
-							to: SemanticDump.decoderObservableCategories
-						)
+						from: actual.restricted(to: entry.compared)
 					).isEmpty,
-				"\(name): \(reference.restricted(to: SemanticDump.decoderObservableCategories).differences(from: actual.restricted(to: SemanticDump.decoderObservableCategories)))"
+				"\(entry.name): \(reference.restricted(to: entry.compared).differences(from: actual.restricted(to: entry.compared)))"
 			)
 		}
 	}

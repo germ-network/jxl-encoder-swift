@@ -31,24 +31,16 @@ struct SemanticCorpusEntry: CustomTestStringConvertible, Sendable {
 	static let all: [SemanticCorpusEntry] = [
 		SemanticCorpusEntry(
 			name: "edge", input: .linear(file: "edge_linear"), distance: 1,
-			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"]
-			]),
+			knownIssues: [:]),
 		SemanticCorpusEntry(
 			name: "multigroup", input: .linear(file: "multigroup_linear"), distance: 1,
-			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"]
-			]),
+			knownIssues: [:]),
 		SemanticCorpusEntry(
 			name: "flower_512_d1", input: .srgb8(file: "flower_512"), distance: 1,
-			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"]
-			]),
+			knownIssues: [:]),
 		SemanticCorpusEntry(
 			name: "flower_512_d3", input: .srgb8(file: "flower_512"), distance: 3,
-			knownIssues: [
-				"ac_entropy_alphabet": ["GER-3386"]
-			]),
+			knownIssues: [:]),
 		SemanticCorpusEntry(
 			name: "flower_1024", input: .srgb8(file: "flower_1024"), distance: 1,
 			knownIssues: [:]),
@@ -384,59 +376,6 @@ struct SemanticFixtureTests {
 			}
 		}
 	}
-
-	@Test("a known alphabet divergence does not hide an entropy frequency mutation")
-	func knownAlphabetIssueDoesNotMaskEntropyMutation() throws {
-		let jpeg = try JPEGParserTests.fixture("ac_entropy_jpeg_2x1")
-		let transcode = try JPEGTranscode(JPEGParser.parse(jpeg))
-		var writer = BitWriter()
-		let acCode = try Encoder.encodeJPEGFrame(
-			transcode, loopFilter: .init(gaborish: false, epfIterations: 0),
-			writer: &writer
-		).ac
-		var actual = SemanticDump()
-		try actual.recordACEntropyCode(acCode)
-		let reference = try SemanticDump(fixture: "ac_entropy_jpeg_2x1")
-		let alphabetDifferences = SemanticFixtureComparison.differences(
-			actual: actual, reference: reference,
-			category: "ac_entropy_alphabet")
-		#expect(!alphabetDifferences.isEmpty)
-		#expect(
-			alphabetDifferences.map(\.field) == [
-				"ac_entropy_alphabet.ans_log_alpha_size"
-			])
-		withKnownIssue(Comment(rawValue: "GER-3388")) {
-			#expect(alphabetDifferences.isEmpty)
-		}
-		let entropyDifferences = SemanticFixtureComparison.differences(
-			actual: actual, reference: reference, category: "ac_entropy")
-		#expect(entropyDifferences.isEmpty)
-		let frequencyLine = try #require(
-			actual.serialized.split(separator: "\n").first {
-				$0.hasPrefix("ac_entropy.ans.frequencies ")
-			})
-		var parts = frequencyLine.split(separator: " ").map(String.init)
-		let values = parts.dropFirst(3).compactMap { Int64($0) }
-		#expect(values.count >= 2)
-		parts[3] = String(values[0] + 1)
-		parts[4] = String(values[1] - 1)
-		let mutatedLine = parts.joined(separator: " ")
-		let entropyMutation = try SemanticDump(
-			parsing: actual.serialized.replacingOccurrences(
-				of: String(frequencyLine), with: mutatedLine))
-		let mutatedEntropyDifferences = SemanticFixtureComparison.differences(
-			actual: entropyMutation, reference: reference, category: "ac_entropy")
-		#expect(
-			mutatedEntropyDifferences.contains {
-				$0.field == "ac_entropy.ans.frequencies"
-			})
-		let mutationOnlyDifferences = SemanticFixtureComparison.differences(
-			actual: entropyMutation, reference: actual, category: "ac_entropy")
-		#expect(
-			mutationOnlyDifferences.map(\.field) == [
-				"ac_entropy.ans.frequencies"
-			])
-	}
 }
 
 /// A changed decision is caught by the comparison, even though the file it
@@ -507,7 +446,9 @@ struct SemanticMutationTests {
 				code = EntropyCode(
 					contextMap: changed, prefixCodes: code.prefixCodes,
 					originalContextMap: code.originalContextMap,
-					ansInfoTables: code.ansInfoTables)
+					ansInfoTables: code.ansInfoTables,
+					uintConfigurations: code.uintConfigurations,
+					logAlphabetSize: code.logAlphabetSize)
 			}
 		} else {
 			let order = baseline.decisions.coeffOrder

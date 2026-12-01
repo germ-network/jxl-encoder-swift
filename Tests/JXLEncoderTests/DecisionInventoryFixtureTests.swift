@@ -221,19 +221,6 @@ struct DecisionInventoryFixtureTests {
 				unknownCategory, row: row(path: unknownCategory.path),
 				pinnedCommit: pinnedCommit) == .notCompared)
 
-		guard
-			let knownIssue = DecisionInventory.FixtureReference(
-				"Tests/JXLEncoderTests/Fixtures/semantic/edge.sem#ac_entropy_alphabet"
-			)
-		else {
-			Issue.record("invalid known-issue reference")
-			return
-		}
-		#expect(
-			Self.status(
-				knownIssue, row: row(path: knownIssue.path),
-				pinnedCommit: pinnedCommit)
-				== .knownIssue)
 		#expect(
 			Self.status(
 				reference,

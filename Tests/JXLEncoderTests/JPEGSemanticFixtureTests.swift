@@ -32,11 +32,6 @@ struct JPEGSemanticCorpusEntry: Sendable, CustomTestStringConvertible {
 		("jpeg_flower_513x267_440", "jpeg_flower_513x267_440"),
 	].map { name, fixture in
 		var issues: [String: Set<String>] = [:]
-		if name == "ac_entropy_jpeg_2x1" {
-			issues["ac_entropy_alphabet"] = ["GER-3388"]
-		} else if name != "jpeg_flat_444" {
-			issues["ac_entropy_alphabet"] = ["GER-3388"]
-		}
 		if name == "jpeg_flower_513x267_420"
 			|| name == "jpeg_flower_513x267_440"
 		{
@@ -113,35 +108,8 @@ struct JPEGSemanticCase: Sendable, CustomTestStringConvertible {
 		}
 	}
 	static let knownDivergentFields: [String: Set<String>] = [
-		"jpeg_small_444#ac_entropy_alphabet": ["ac_entropy_alphabet.ans_log_alpha_size"],
-		"jpeg_small_422#ac_entropy_alphabet": ["ac_entropy_alphabet.ans_log_alpha_size"],
-		"jpeg_small_440#ac_entropy_alphabet": ["ac_entropy_alphabet.ans_log_alpha_size"],
-		"jpeg_hopper_420_odd#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_hopper_420_restart#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_hopper_420_sof1#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_hopper_gray_odd#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"ac_entropy_jpeg_2x1#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
 		"jpeg_flower_513x267_420#context_map": ["context_map.ac"],
-		"jpeg_flower_513x267_420#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_flower_513x267_422#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
 		"jpeg_flower_513x267_440#context_map": ["context_map.ac"],
-		"jpeg_flower_513x267_440#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
 	]
 
 	static var knownIssueReferences: Set<String> {
@@ -404,7 +372,7 @@ struct JPEGSemanticFixtureTests {
 		#expect(
 			JPEGSemanticCase.knownIssueReferences.isSubset(
 				of: JPEGSemanticCase.references))
-		#expect(JPEGSemanticCase.knownIssueReferences.count == 13)
+		#expect(JPEGSemanticCase.knownIssueReferences.count == 2)
 		#expect(
 			JPEGSemanticCorpusEntry.all.allSatisfy { entry in
 				entry.knownIssues.values.allSatisfy {
