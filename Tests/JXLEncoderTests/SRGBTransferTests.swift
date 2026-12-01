@@ -13,7 +13,6 @@ struct SRGBTransferTests {
 		let comparison = SemanticPrimitiveCase.srgbTransfer
 		let reference = try SemanticDump(fixture: comparison.fixture)
 		#expect(reference.fields["srgb_transfer.neon_target"] == .integers([1]))
-		#expect(comparison.knownIssues.isEmpty)
 		let expected = reference.restricted(to: [comparison.category])
 		let scale = 1 / Float(255)
 		let actual = (0...255).map { Int64(SRGBTransfer.linearize(UInt8($0)).bitPattern) }

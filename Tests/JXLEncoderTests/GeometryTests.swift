@@ -62,7 +62,6 @@ struct StripePipelineTests {
 	@Test("padded stripes match full-libjxl whole-frame XYB and DCT")
 	func matchesReference() throws {
 		let comparison = StageFixtureCase.stripeDCT
-		#expect(comparison.knownIssues.isEmpty)
 		let input = try StageDump(fixture: comparison.inputFixture)
 		let expected = try StageDump(fixture: comparison.fixture)
 

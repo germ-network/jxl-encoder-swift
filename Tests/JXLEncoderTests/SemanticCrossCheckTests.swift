@@ -43,7 +43,7 @@ struct SemanticCrossCheckTests {
 				to: directory.appendingPathComponent(entry.name + ".swift.sem"),
 				atomically: true, encoding: .utf8)
 		}
-		for entry in JPEGSemanticCorpusEntry.all where entry.knownIssues.isEmpty {
+		for entry in JPEGSemanticCorpusEntry.all {
 			let result = try entry.encoded()
 			try Data(result.codestream).write(
 				to: directory.appendingPathComponent(entry.name + ".jxl"))
@@ -101,19 +101,18 @@ struct SemanticCrossCheckTests {
 		let directory = try #require(Self.directory)
 		let pixelEntries = SemanticCorpusEntry.all.map {
 			(
-				name: $0.name, issues: $0.knownIssues,
+				name: $0.name,
 				emitted: SemanticDump.swiftEmittedCategories,
-				compared: SemanticDump.decoderObservableCategories, isJPEG: false
+				compared: SemanticDump.decoderObservableCategories
 			)
 		}
-		let jpegEntries = JPEGSemanticCorpusEntry.all
-			.filter { $0.knownIssues.isEmpty }.map {
-				(
-					name: $0.name, issues: $0.knownIssues,
-					emitted: SemanticDump.decoderObservableCategories,
-					compared: Set($0.applicableCategories), isJPEG: true
-				)
-			}
+		let jpegEntries = JPEGSemanticCorpusEntry.all.map {
+			(
+				name: $0.name,
+				emitted: SemanticDump.decoderObservableCategories,
+				compared: Set($0.applicableCategories)
+			)
+		}
 		#expect(pixelEntries.count == 5)
 		#expect(jpegEntries.count == 12)
 		for entry in pixelEntries + jpegEntries {
@@ -128,7 +127,6 @@ struct SemanticCrossCheckTests {
 			#expect(
 				Set(actual.fields.keys.map { String($0.split(separator: ".")[0]) })
 					== entry.emitted)
-			if entry.isJPEG { #expect(entry.issues.isEmpty) }
 			#expect(
 				reference.restricted(to: entry.compared)
 					.differences(

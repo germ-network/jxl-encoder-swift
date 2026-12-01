@@ -105,7 +105,7 @@ struct DecisionInventory {
 		case coveredAndExempt
 		/// `fixture` is neither `-` nor a comma list of well-formed references
 		/// that each `.verifies`: a `full-libjxl` fixture (and, for a `.sem`,
-		/// category) that a test compares, not under a known issue.
+		/// category) that a test compares strictly.
 		case fixtureReference
 	}
 
@@ -310,10 +310,8 @@ struct DecisionInventory {
 
 	/// What a fixture reference can establish.
 	enum FixtureStatus: Equatable {
-		/// A `full-libjxl` fixture whose comparison runs without a known issue.
+		/// A `full-libjxl` fixture that a test compares strictly.
 		case verifies
-		/// A `full-libjxl` fixture compared under `withKnownIssue`.
-		case knownIssue
 		/// A `full-libjxl` fixture (or `.sem` category) that no test compares,
 		/// e.g. a category the Swift side doesn't emit.
 		case notCompared

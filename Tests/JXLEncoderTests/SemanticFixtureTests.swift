@@ -18,32 +18,21 @@ struct SemanticCorpusEntry: CustomTestStringConvertible, Sendable {
 	let name: String
 	let input: Input
 	let distance: Float
-	/// Category to the issues that must all land before Swift matches upstream
-	/// there, for each category where Swift is known to decide differently on
-	/// this entry. That category's comparison runs under `withKnownIssue`, so it
-	/// stays green and fails the moment Swift starts matching (the cue to drop
-	/// the entry here). Other categories of the same entry are compared normally.
-	let knownIssues: [String: Set<String>]
 
 	var testDescription: String { name }
 
 	/// The committed corpus. Each entry has a `.sem` fixture and provenance row.
 	static let all: [SemanticCorpusEntry] = [
 		SemanticCorpusEntry(
-			name: "edge", input: .linear(file: "edge_linear"), distance: 1,
-			knownIssues: [:]),
+			name: "edge", input: .linear(file: "edge_linear"), distance: 1),
 		SemanticCorpusEntry(
-			name: "multigroup", input: .linear(file: "multigroup_linear"), distance: 1,
-			knownIssues: [:]),
+			name: "multigroup", input: .linear(file: "multigroup_linear"), distance: 1),
 		SemanticCorpusEntry(
-			name: "flower_512_d1", input: .srgb8(file: "flower_512"), distance: 1,
-			knownIssues: [:]),
+			name: "flower_512_d1", input: .srgb8(file: "flower_512"), distance: 1),
 		SemanticCorpusEntry(
-			name: "flower_512_d3", input: .srgb8(file: "flower_512"), distance: 3,
-			knownIssues: [:]),
+			name: "flower_512_d3", input: .srgb8(file: "flower_512"), distance: 3),
 		SemanticCorpusEntry(
-			name: "flower_1024", input: .srgb8(file: "flower_1024"), distance: 1,
-			knownIssues: [:]),
+			name: "flower_1024", input: .srgb8(file: "flower_1024"), distance: 1),
 	]
 }
 
@@ -63,7 +52,6 @@ extension SemanticCorpusEntry {
 struct SemanticPrimitiveCase: CustomTestStringConvertible, Sendable {
 	let fixture: String
 	let category: String
-	let knownIssues: Set<String>
 	let inputs: [Int32]
 	let channels: [Int]
 
@@ -73,21 +61,21 @@ struct SemanticPrimitiveCase: CustomTestStringConvertible, Sendable {
 	var testDescription: String { "\(fixture)#\(category)" }
 
 	static let quantBias = SemanticPrimitiveCase(
-		fixture: "quant_bias", category: "quant_bias", knownIssues: [],
+		fixture: "quant_bias", category: "quant_bias",
 		inputs: [0, 1, -1, 2, -2, 3, -3, 20, -20, 255, -255, 1024, -1024],
 		channels: [0, 1, 2])
 	static let srgbTransfer = SemanticPrimitiveCase(
-		fixture: "srgb_transfer", category: "srgb_transfer", knownIssues: [],
+		fixture: "srgb_transfer", category: "srgb_transfer",
 		inputs: [], channels: [])
 	static let e4BoundedQuantization = SemanticPrimitiveCase(
 		fixture: "e4_bounded_quantized", category: "quantized_ac",
-		knownIssues: [], inputs: [], channels: [])
+		inputs: [], channels: [])
 	static let e4Boundary = SemanticPrimitiveCase(
 		fixture: "e4_bounded_quantized", category: "e4_boundary",
-		knownIssues: [], inputs: [], channels: [])
+		inputs: [], channels: [])
 	static let e4CallerPolicy = SemanticPrimitiveCase(
 		fixture: "e4_caller_witness", category: "e4_caller",
-		knownIssues: [], inputs: [], channels: [])
+		inputs: [], channels: [])
 	static let all = [
 		quantBias, srgbTransfer, e4BoundedQuantization, e4Boundary, e4CallerPolicy,
 	]
@@ -96,24 +84,21 @@ struct SemanticPrimitiveCase: CustomTestStringConvertible, Sendable {
 struct StageFixtureCase: Sendable {
 	let inputFixture: String
 	let fixture: String
-	let knownIssues: Set<String>
 
 	var referencePath: String {
 		"Tests/JXLEncoderTests/Fixtures/\(fixture).dump"
 	}
 
 	static let stripeDCT = StageFixtureCase(
-		inputFixture: "stripe_linear", fixture: "stripe_dct", knownIssues: [])
+		inputFixture: "stripe_linear", fixture: "stripe_dct")
 	static let all = [stripeDCT]
 }
 
-/// One corpus entry compared in one category: the unit of expected divergence.
+/// One corpus entry compared in one category.
 struct SemanticCase: CustomTestStringConvertible, Sendable {
 	let entry: SemanticCorpusEntry
 	let category: String
 
-	/// Empty when this pair is expected to match.
-	var knownIssues: Set<String> { entry.knownIssues[category] ?? [] }
 	var testDescription: String { "\(entry.name)#\(category)" }
 
 	/// Every corpus entry crossed with every Swift-emitted category.
@@ -138,20 +123,6 @@ struct SemanticCase: CustomTestStringConvertible, Sendable {
 
 	static var references: Set<String> {
 		frameReferences.union(SemanticPrimitiveCase.all.map(\.reference))
-	}
-
-	/// The subset of `references` whose case runs under a known issue; such a
-	/// fixture verifies nothing.
-	static var knownIssueReferences: Set<String> {
-		Set(
-			all.filter { !$0.knownIssues.isEmpty }.map {
-				"Tests/JXLEncoderTests/Fixtures/semantic/" + $0.entry.name + ".sem#"
-					+ $0.category
-			}
-		)
-		.union(
-			SemanticPrimitiveCase.all.filter { !$0.knownIssues.isEmpty }.map(
-				\.reference))
 	}
 }
 
@@ -199,7 +170,7 @@ func loadPPM(data: [UInt8], name: String) throws -> ImageBuffer {
 
 /// The Swift encoder's decisions, dumped from its own internals, agree with the
 /// pinned libjxl's for every corpus entry in each category the Swift side
-/// emits, except where a named issue records that Swift still differs.
+/// emits.
 @Suite("Semantic fixtures")
 struct SemanticFixtureTests {
 	@Test("the recomposed encode is byte-identical to Encoder.encode")
@@ -295,8 +266,8 @@ struct SemanticFixtureTests {
 		#expect(ImageDim(width: image.width, height: image.height).groupCount == 16)
 	}
 
-	@Test("every known issue names an emitted category and an accepted issue")
-	func knownIssuesWellFormed() throws {
+	@Test("semantic corpus and primitive references are well-formed")
+	func corpusReferencesWellFormed() throws {
 		#expect(Set(SemanticCorpusEntry.all.map(\.name)).count == 5)
 		#expect(
 			SemanticCase.all.count == SemanticCorpusEntry.all.count
@@ -305,34 +276,10 @@ struct SemanticFixtureTests {
 		#expect(
 			SemanticCase.references.count
 				== SemanticCase.all.count + SemanticPrimitiveCase.all.count)
-		for entry in SemanticCorpusEntry.all {
-			for (category, issues) in entry.knownIssues {
-				#expect(SemanticDump.swiftEmittedCategories.contains(category))
-				#expect(
-					!issues.isEmpty
-						&& issues.isSubset(of: [
-							"GER-3386", "GER-3388",
-						]))
-			}
-		}
 		for comparison in SemanticPrimitiveCase.all {
 			let reference = try SemanticDump(fixture: comparison.fixture)
 			#expect(!reference.restricted(to: [comparison.category]).fields.isEmpty)
-			#expect(
-				comparison.knownIssues.isSubset(of: [
-					"GER-3386", "GER-3388",
-				]))
 		}
-		#expect(
-			SemanticCase.knownIssueReferences
-				== Set(
-					SemanticCase.all.filter { !$0.knownIssues.isEmpty }.map {
-						"Tests/JXLEncoderTests/Fixtures/semantic/"
-							+ $0.entry.name + ".sem#" + $0.category
-					}
-				).union(
-					SemanticPrimitiveCase.all.filter { !$0.knownIssues.isEmpty }
-						.map(\.reference)))
 	}
 
 	@Test(
@@ -360,21 +307,9 @@ struct SemanticFixtureTests {
 		])
 		#expect(!actual.fields.isEmpty && !reference.fields.isEmpty)
 		let differences = actual.differences(from: reference)
-		if semanticCase.knownIssues.isEmpty {
-			#expect(
-				differences.isEmpty,
-				"\(semanticCase.testDescription): \(differences)")
-		} else {
-			withKnownIssue(
-				Comment(
-					rawValue: semanticCase.knownIssues.sorted().joined(
-						separator: ", "))
-			) {
-				#expect(
-					differences.isEmpty,
-					"\(semanticCase.testDescription): \(differences)")
-			}
-		}
+		#expect(
+			differences.isEmpty,
+			"\(semanticCase.testDescription): \(differences)")
 	}
 }
 
