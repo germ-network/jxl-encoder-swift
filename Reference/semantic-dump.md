@@ -81,9 +81,7 @@ retains two clusters with map `[0,1,0]`, the farthest case retains two separated
 pairs, and ten distinct contexts with limit nine produce nine clusters. The
 48- and 64-symbol histogram inputs are alphabet-size coverage, not clustering
 distance witnesses. The Swift
-tests compare all fields normally except the exact named fields listed as
-GER-3386 differences for individual fixtures; a changed difference set or any
-other field still fails.
+tests compare all fields normally; any unexpected field difference still fails.
 
 Predefined-tree inputs record `TreeKind`, `total_pixels`, `bitdepth`,
 `prevprop`, the DC-group count used by the Swift stream, and the root index
@@ -152,8 +150,7 @@ The `hybrid_uint_4_2_0`, `pack_signed_full_reference`, and
 oracles with outputs from the pinned full-libjxl `HybridUintConfig::Encode`,
 `PackSigned`, and `CreateHuffmanTree` APIs. Their inputs record values,
 configuration, tree limit, and histogram lengths; the portable consumers read
-the recorded inputs and compare each output. Static prefix-code serialization
-remains an inherited-tiny regression.
+the recorded inputs and compare each output.
 
 ## Strict comparison
 

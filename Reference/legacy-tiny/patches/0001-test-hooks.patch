@@ -1,40 +1,3 @@
-diff --git a/encoder/enc_entropy_code.cc b/encoder/enc_entropy_code.cc
-index 3b83c1a..8d6de42 100644
---- a/encoder/enc_entropy_code.cc
-+++ b/encoder/enc_entropy_code.cc
-@@ -486,6 +486,16 @@ void BuildHuffmanCodes(const std::vector<Histogram>& histograms,
- 
- }  // namespace
- 
-+// TEST HOOK (jxl-encoder-swift): exposes the prefix-code serializers for
-+// differential testing. Not used by the encoder itself.
-+void WritePrefixCodeForTest(const PrefixCode& code, BitWriter* writer) {
-+  WritePrefixCode(code, writer);
-+}
-+void WritePrefixCodesForTest(const PrefixCode* codes, size_t num,
-+                             BitWriter* writer) {
-+  WritePrefixCodes(codes, num, writer);
-+}
-+
- void OptimizePrefixCodes(const std::vector<Token>& tokens, EntropyCode* code) {
-   std::vector<Histogram> histograms(code->num_prefix_codes);
-   BuildHistograms(tokens, code->context_map, code->num_contexts, &histograms);
-diff --git a/encoder/enc_entropy_code.h b/encoder/enc_entropy_code.h
-index fa83f32..2d84322 100644
---- a/encoder/enc_entropy_code.h
-+++ b/encoder/enc_entropy_code.h
-@@ -27,6 +27,11 @@ void WriteContextMap(const EntropyCode& code, BitWriter* writer);
- 
- void WriteEntropyCode(const EntropyCode& code, BitWriter* writer);
- 
-+// TEST HOOK (jxl-encoder-swift): see enc_entropy_code.cc.
-+void WritePrefixCodeForTest(const PrefixCode& code, BitWriter* writer);
-+void WritePrefixCodesForTest(const PrefixCode* codes, size_t num,
-+                             BitWriter* writer);
-+
- // This is an upper bound on the average bits per token on an array of
- // at most 256x256 entropy coded tokens.
- static constexpr size_t kMaxBitsPerToken = 24;
 diff --git a/encoder/enc_frame.cc b/encoder/enc_frame.cc
 index 9da510a..6a6f327 100644
 --- a/encoder/enc_frame.cc
@@ -47,7 +10,7 @@ index 9da510a..6a6f327 100644
  void CopyAndPadImage(const Image3F& from, const Rect& r, Image3F* to) {
    size_t xsize_padded = DivCeil(r.xsize(), kBlockDim) * kBlockDim;
    size_t ysize_padded = DivCeil(r.ysize(), kBlockDim) * kBlockDim;
-@@ -859,4 +860,89 @@ Status EncodeFrame(const float distance, const Image3F& linear,
+@@ -859,4 +860,85 @@ Status EncodeFrame(const float distance, const Image3F& linear,
    return true;
  }
  
@@ -60,10 +23,6 @@ index 9da510a..6a6f327 100644
 +void WriteDCGroupForTest(const DCGroupData& data, const EntropyCode& dc_code,
 +                         BitWriter* writer) {
 +  WriteDCGroup(data, dc_code, writer);
-+}
-+
-+void WriteContextTreeForTest(size_t num_dc_groups, BitWriter* writer) {
-+  WriteContextTree(num_dc_groups, writer);
 +}
 +
 +// Runs one DC group and hands back its per-block state, so the port can be
@@ -153,7 +112,7 @@ index ee96e62..25b4093 100644
  #include "encoder/image.h"
  
  namespace jxl {
-@@ -19,6 +23,18 @@ namespace jxl {
+@@ -19,6 +23,17 @@ namespace jxl {
  Status EncodeFrame(const float distance, const Image3F& linear,
                     ThreadPool* pool, BitWriter* writer);
  
@@ -163,7 +122,6 @@ index ee96e62..25b4093 100644
 +// TEST HOOK (jxl-encoder-swift): see enc_frame.cc.
 +void WriteDCGroupForTest(const DCGroupData& data, const EntropyCode& dc_code,
 +                         BitWriter* writer);
-+void WriteContextTreeForTest(size_t num_dc_groups, BitWriter* writer);
 +bool ProcessDCGroupForTest(const Image3F& linear, float distance, size_t dc_gx,
 +                           size_t dc_gy, std::vector<int16_t>* dc_out,
 +                           std::vector<uint8_t>* qf_out, size_t* xsize_blocks,

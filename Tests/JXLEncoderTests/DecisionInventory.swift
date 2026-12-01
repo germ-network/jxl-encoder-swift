@@ -187,7 +187,6 @@ struct DecisionInventory {
 		"QW": "Sources/JXLEncoder/QuantMatrixWriter.swift",
 		"QZ": "Sources/JXLEncoder/Quantizer.swift",
 		"RE": "Sources/JXLEncoder/ReciprocalEstimate.swift",
-		"SE": "Sources/JXLEncoder/StaticEntropyCodes.swift",
 		"SP": "Sources/JXLEncoder/StreamingPlan.swift",
 		"SR": "Sources/JXLEncoder/SRGBTransfer.swift",
 		"SW": "Sources/JXLEncoder/SectionWriter.swift",
@@ -653,7 +652,7 @@ enum SourceGroup: String, CaseIterable {
 				"EntropyCode", "EntropyCodeWriter", "EntropyDiagnostics",
 				"HistogramCluster",
 				"HuffmanTree", "LZ77", "PrefixCodeWriter", "SectionWriter",
-				"StaticEntropyCodes", "Token",
+				"Token",
 			].map { "Sources/JXLEncoder/\($0).swift" }
 		case .pixel:
 			return [

@@ -354,14 +354,16 @@ struct StreamingEntropyTests {
 		let treeCode = SectionOptimizer.modularCode(
 			tokenStreams: [tree.tokens],
 			contextCount: ContextTree.treeContextCount, extraDCPrecision: 1)
+		let dcCode = EntropyCode(
+			contextMap: [0], prefixCodes: [PrefixCode(depths: [1], bits: [0])])
 		var global = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: params, code: .staticDC,
+			params: params, code: dcCode,
 			modularTree: (tree: tree, code: treeCode),
 			blockContextMap: map, writer: &global)
 		var tail = BitWriter()
 		ContextTree.write(tree, code: treeCode, writer: &tail)
-		EntropyCodeWriter.write(.staticDC, writer: &tail)
+		EntropyCodeWriter.write(dcCode, writer: &tail)
 		let sharedBits = streaming.bitsWritten - 1
 		#expect(global.bitsWritten == sharedBits + tail.bitsWritten)
 		func bit(_ writer: BitWriter, _ index: Int) -> UInt8 {

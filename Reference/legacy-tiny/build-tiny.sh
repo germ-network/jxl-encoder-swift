@@ -48,7 +48,7 @@ cmake -S "$TINY" -B "$TINY/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build "$TINY/build" --target cjxl_tiny -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" >/dev/null
 
 mkdir -p "$OUT"
-for tool in dump_stages gencodes genctx genprefix gentokens gentree; do
+for tool in dump_stages genctx gentokens; do
 	clang++ -std=c++17 -O2 \
 		-I"$TINY" \
 		-I"$TINY/third_party/highway" \

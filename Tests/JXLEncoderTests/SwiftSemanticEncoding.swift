@@ -89,7 +89,8 @@ enum SwiftSemanticEncoding {
 		try ImageHeader.write(
 			width: width, height: height, transferFunction: transfer,
 			sampleFormat: sampleFormat, to: &writer)
-		var dcCode = EntropyCode.staticDC
+		var dcCode = EntropyCode(
+			contextMap: [0], prefixCodes: [PrefixCode(depths: [1], bits: [0])])
 		var sections = Array(
 			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)

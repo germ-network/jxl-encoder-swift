@@ -55,7 +55,7 @@ public enum ACContext {
 	}
 
 	/// `numCategories` is the frame's block category count, which defaults to
-	/// `numBlockCategories`, the count `totalCount` and `.staticAC` are sized for.
+	/// `numBlockCategories`, the count `totalCount` is sized for.
 	public static func zeroDensityContextsOffset(
 		blockContext: Int, numCategories: Int = numBlockCategories
 	) -> Int {

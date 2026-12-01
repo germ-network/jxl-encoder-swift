@@ -20,10 +20,7 @@ struct GeneratedTableHeaderTests {
 			Set(tablePaths).count == tablePaths.count,
 			"Table rows must have unique paths")
 
-		let expectedTables = [
-			"Sources/JXLEncoder/StaticEntropyCodes.swift",
-			"Sources/JXLEncoder/ContextTree.swift",
-		]
+		let expectedTables = ["Sources/JXLEncoder/ContextTree.swift"]
 		for expected in expectedTables {
 			#expect(
 				tablePaths.contains(expected),

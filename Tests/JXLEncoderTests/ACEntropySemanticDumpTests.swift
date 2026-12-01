@@ -82,11 +82,6 @@ struct ACEntropySemanticDumpTests {
 		let depths = try #require(
 			integerValues("ac_entropy.prefix.depths", in: prefix))
 		#expect(depths.contains { $0 > 8 })
-		var staticCode = SemanticDump()
-		try staticCode.recordACEntropyCode(.staticAC)
-		#expect(
-			prefix.restricted(to: ["ac_entropy", "ac_entropy_alphabet"])
-				.differences(from: staticCode).isEmpty)
 
 		let singleton = try SemanticDump(fixture: "ac_entropy_flat_singleton")
 		#expect(integerValues("ac_entropy.kind", in: singleton) == [0])

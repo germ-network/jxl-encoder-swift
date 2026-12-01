@@ -2,11 +2,8 @@
 //  EntropyCode.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/entropy_code.h and the token writer from
-//  encoder/enc_entropy_code.h.
-//
-//  JPEG XL permits either ANS or prefix codes; libjxl-tiny uses prefix
-//  (Huffman) codes exclusively, so no ANS coder appears in this port.
+//  Entropy code tables (context map, prefix codes or ANS histograms,
+//  hybrid-uint configurations, and token writer) for JPEG XL bitstreams.
 //
 
 /// A context map plus the prefix codes it selects between.
@@ -80,14 +77,6 @@ public struct EntropyCode: Sendable {
 	public var transmittedContextCount: Int {
 		originalContextMap?.count ?? contextMap.count
 	}
-
-	public static let staticDC = EntropyCode(
-		contextMap: StaticEntropyCodes.dcContextMap,
-		prefixCodes: StaticEntropyCodes.dcPrefixCodes)
-
-	public static let staticAC = EntropyCode(
-		contextMap: StaticEntropyCodes.acContextMap,
-		prefixCodes: StaticEntropyCodes.acPrefixCodes)
 
 	/// The stream's LZ77 header; nil writes `enabled = 0` (dec_ans.cc:304-315).
 	var lz77: LZ77.Parameters? = nil

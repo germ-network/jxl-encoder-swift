@@ -111,10 +111,13 @@ struct StreamingPlanTests {
 
 	@Test("AC global signals the set count less one")
 	func acGlobalSignalsSetCountMinusOne() throws {
+		let code = EntropyCode(
+			contextMap: [0],
+			prefixCodes: [PrefixCode(depths: [1], bits: [0])])
 		func firstByte(sets: Int) throws -> UInt8 {
 			var writer = BitWriter()
 			try FrameAssembly.writeACGlobal(
-				groupCount: 18, code: .staticAC, histogramSetCount: sets,
+				groupCount: 18, code: code, histogramSetCount: sets,
 				writer: &writer)
 			return writer.bytes[0]
 		}
