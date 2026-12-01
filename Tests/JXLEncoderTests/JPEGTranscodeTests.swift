@@ -88,6 +88,12 @@ struct JPEGTranscodeTests {
 		}
 	}
 
+	/// The component count no longer gates admission; the profile alone does.
+	@Test("a grayscale source admits a profile")
+	func grayscaleSourceAdmitsProfile() throws {
+		Issue.record("pending")
+	}
+
 	static func transcode(_ name: String) throws -> JPEGTranscode {
 		try JPEGTranscode(try JPEGParser.parse(try JPEGParserTests.fixture(name)))
 	}

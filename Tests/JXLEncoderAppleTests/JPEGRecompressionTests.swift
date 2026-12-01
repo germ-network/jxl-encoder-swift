@@ -30,6 +30,13 @@
 			}
 		}
 
+		/// ImageIO, which shares no code with the encoder, decodes each family
+		/// fixture's recompression to the source's colours and colour model.
+		@Test("family profiles keep their colour meaning under ImageIO")
+		func familyProfilesPreserveDecodedColors() throws {
+			Issue.record("pending")
+		}
+
 		@Test(
 			"concurrent RGB and profiled coefficient paths preserve decoded colors"
 		)

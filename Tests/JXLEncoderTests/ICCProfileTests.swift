@@ -2,9 +2,9 @@ import Testing
 
 @testable import JXLEncoder
 
-/// The admitted family is v4 'mntr' RGB with an XYZ connection space, matrix
-/// colorants and 'para' TRCs that skcms and libjxl's CMS both accept;
-/// everything else declines with a named reason.
+/// The admitted family is every matrix/TRC or Gray kTRC profile, or SDR cicp
+/// profile, that skcms and libjxl's CMS both accept without evaluating a
+/// lookup table; everything else declines with a named reason.
 @Suite("ICCProfile")
 struct ICCProfileTests {
 	/// Lays out an ICC profile from a header and tag list. The default is the
@@ -202,40 +202,189 @@ struct ICCProfileTests {
 		}
 	}
 
-	@Test("a sampled 'curv' TRC is rejected as an unsupported curve type")
-	func sampledCurveRejected() {
-		var profile = Builder()
-		profile.setTag(
-			"gTRC", Builder.ascii("curv") + [0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0xFF, 0xFF])
-		Self.expectRejected(profile.bytes, .unsupportedCurveType)
+	/// skcms rejects only a major version above 4 (skcms.cc:1391-1395).
+	@Test("version 2 and other majors up to 4 are admitted")
+	func majorVersionsUpToFourAccepted() {
+		for major: UInt8 in [0, 2, 3, 4] {
+			var profile = Builder()
+			profile.setHeader(8, [major, 0x10, 0, 0])
+			Self.expectAccepted(profile.bytes)
+		}
 	}
 
-	@Test("a version 2 profile is rejected")
-	func version2Rejected() {
-		var profile = Builder()
-		profile.setHeader(8, [2, 0x10, 0, 0])
-		Self.expectRejected(profile.bytes, .unsupportedVersion)
+	/// A version-5 header declines with `unsupportedVersion`.
+	@Test("a major version above 4 is rejected")
+	func majorVersionFiveRejected() {
+		for major: UInt8 in [5, 255] {
+			var profile = Builder()
+			profile.setHeader(8, [major, 0, 0, 0])
+			Self.expectRejected(profile.bytes, .unsupportedVersion)
+		}
 	}
 
-	@Test("a device class other than 'mntr' is rejected")
-	func nonDisplayClassRejected() {
-		var profile = Builder()
-		profile.setHeader(12, Builder.ascii("scnr"))
-		Self.expectRejected(profile.bytes, .unsupportedDeviceClass)
+	/// skcms and libjxl never read the device class.
+	@Test("any device class is admitted")
+	func anyDeviceClassAccepted() {
+		for deviceClass in ["scnr", "prtr", "spac", "abst", "link", "nmcl", "zzzz"] {
+			var profile = Builder()
+			profile.setHeader(12, Builder.ascii(deviceClass))
+			Self.expectAccepted(profile.bytes)
+		}
 	}
 
-	@Test("a gray data colour space is rejected")
-	func grayColorSpaceRejected() {
-		var profile = Builder()
-		profile.setHeader(16, Builder.ascii("GRAY"))
-		Self.expectRejected(profile.bytes, .unsupportedColorSpace)
-	}
-
-	@Test("a Lab connection space is rejected")
-	func labPCSRejected() {
+	/// A matrix/TRC source ignores the PCS (skcms.cc:1414-1495); only XYZ and Lab pass.
+	@Test("a Lab connection space with matrix/TRC tags is admitted")
+	func labPCSMatrixAccepted() {
 		var profile = Builder()
 		profile.setHeader(20, Builder.ascii("Lab "))
-		Self.expectRejected(profile.bytes, .unsupportedConnectionSpace)
+		Self.expectAccepted(profile.bytes)
+	}
+
+	/// skcms.cc:1414-1416.
+	@Test("a connection space other than XYZ or Lab is rejected")
+	func otherPCSRejected() {
+		for space in ["RGB ", "    ", "GRAY"] {
+			var profile = Builder()
+			profile.setHeader(20, Builder.ascii(space))
+			Self.expectRejected(profile.bytes, .unsupportedConnectionSpace)
+		}
+	}
+
+	/// ColorSpaceFromProfile maps 'RGB ' and 'CMYK' to kRGB (jxl_cms.cc:422-434).
+	@Test("RGB and CMYK data spaces derive the RGB colour space")
+	func rgbAndCMYKDataSpacesDeriveRGB() throws {
+		for space in ["RGB ", "CMYK"] {
+			var profile = Builder()
+			profile.setHeader(16, Builder.ascii(space))
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+		}
+	}
+
+	/// ColorSpaceFromProfile's default case gives kUnknown, which still has primaries.
+	@Test("other non-gray data spaces derive the unknown colour space")
+	func otherDataSpacesDeriveUnknown() throws {
+		for space in ["Lab ", "XYZ ", "YCbr", "HSV ", "3CLR", "    "] {
+			var profile = Builder()
+			profile.setHeader(16, Builder.ascii(space))
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == .unknown)
+		}
+		// HasPrimaries holds for kUnknown, so its primaries are still checked.
+		var degenerate = Self.identityAdapted()
+		degenerate.setHeader(16, Builder.ascii("Lab "))
+		degenerate.setTag("gXYZ", Builder.xyz(0, 0.5, 0.1))
+		Self.expectRejected(degenerate.bytes, .degeneratePrimaries)
+	}
+
+	/// skcms_Transform inverts CMYK source channels before the curves (skcms.cc:2819-2825), so primary i evaluates 1 − e_i.
+	@Test("a CMYK matrix profile's primaries use inverted input")
+	func cmykMatrixPrimariesUseInvertedInput() {
+		// gXYZ + bXYZ cancels, so the primary that excludes red is degenerate exactly
+		// when the inputs are inverted.
+		var profile = Self.identityAdapted()
+		profile.setTRCs(Builder.para(0, [1]))
+		profile.setTag("gXYZ", Builder.xyz(0.3, 0.6, 0.1))
+		profile.setTag("bXYZ", Builder.xyz(-0.3, -0.6, -0.1))
+		Self.expectAccepted(profile.bytes)
+		profile.setHeader(16, Builder.ascii("CMYK"))
+		Self.expectRejected(profile.bytes, .degeneratePrimaries)
+	}
+
+	/// Without all of r/g/bXYZ skcms has no toXYZD50 (skcms.cc:1452-1461, 1354-1357).
+	@Test("missing colorants leave the profile unusable as a source")
+	func missingColorantNotUsable() {
+		for names in [["gXYZ"], ["rXYZ", "gXYZ", "bXYZ"]] {
+			var profile = Builder()
+			for name in names { profile.removeTag(name) }
+			Self.expectRejected(profile.bytes, .notUsableAsSource)
+		}
+	}
+
+	/// Without all of r/g/bTRC skcms has no TRC (skcms.cc:1439-1449, 1354-1357).
+	@Test("missing TRCs leave the profile unusable as a source")
+	func missingTRCNotUsable() {
+		for names in [["bTRC"], ["rTRC", "gTRC", "bTRC"]] {
+			var profile = Builder()
+			for name in names { profile.removeTag(name) }
+			Self.expectRejected(profile.bytes, .notUsableAsSource)
+		}
+	}
+
+	/// value_count 0 is gamma 1 (skcms.cc:666-676).
+	@Test("an empty 'curv' is the identity and is admitted")
+	func identityCurveAccepted() {
+		Issue.record("pending")
+	}
+
+	/// value_count 1 is g = entry/256 (skcms.cc:677-680).
+	@Test("a one-entry 'curv' is a u8.8 gamma and is admitted")
+	func gammaCurveAccepted() {
+		Issue.record("pending")
+	}
+
+	/// A table of two or more 16-bit entries (skcms.cc:681-685).
+	@Test("a sampled 'curv' TRC is admitted")
+	func sampledCurveAccepted() {
+		Issue.record("pending")
+	}
+
+	/// skcms.cc:653-664 needs 12 + 2·count bytes.
+	@Test("a 'curv' shorter than its entries is rejected")
+	func truncatedSampledCurveRejected() {
+		Issue.record("pending")
+	}
+
+	/// skcms_Transform reads a table at 0 and 1 as its first and last entries, so a table ending at 0 gives degenerate primaries.
+	@Test("a sampled curve's primaries use its table ends")
+	func sampledCurvePrimariesUseTableEnds() {
+		Issue.record("pending")
+	}
+
+	/// read_curve dispatches per tag (skcms.cc:696-710).
+	@Test("'para' and 'curv' TRCs may be mixed")
+	func mixedCurveTypesAccepted() {
+		Issue.record("pending")
+	}
+
+	/// Gray kTRC with XYZ PCS is usable; primaries are skipped for kGray (jxl_cms.cc:475).
+	@Test("a Gray kTRC profile is admitted with the gray colour space")
+	func grayKTRCAccepted() {
+		Issue.record("pending")
+	}
+
+	/// kTRC goes through read_curve (skcms.cc:1422-1436).
+	@Test("a sampled Gray kTRC is admitted")
+	func graySampledKTRCAccepted() {
+		Issue.record("pending")
+	}
+
+	/// The kTRC branch skips r/g/bTRC and r/g/bXYZ (skcms.cc:1422-1436), so malformed ones there are accepted.
+	@Test("a Gray kTRC profile never reads its r/g/b tags")
+	func grayKTRCIgnoresMatrixTags() {
+		Issue.record("pending")
+	}
+
+	/// Gray sets toXYZD50 only for an XYZ PCS (skcms.cc:1430-1435).
+	@Test("a Gray kTRC with a Lab connection space is not usable")
+	func grayLabPCSNotUsable() {
+		Issue.record("pending")
+	}
+
+	/// skcms.cc:1422 falls to r/g/b tags; the colour space is still gray.
+	@Test("a Gray profile without kTRC takes the RGB tag path")
+	func grayWithoutKTRCUsesMatrixTags() {
+		Issue.record("pending")
+	}
+
+	/// skcms.cc:1424-1427.
+	@Test("a malformed kTRC is rejected")
+	func malformedKTRCRejected() {
+		Issue.record("pending")
+	}
+
+	/// UnadaptedWhitePoint needs 'wtpt' (jxl_cms.cc:448-471).
+	@Test("a Gray profile without 'wtpt' is rejected")
+	func grayMissingWhitePointRejected() {
+		Issue.record("pending")
 	}
 
 	@Test("an illuminant more than 0.01 from D50 is rejected")
@@ -245,13 +394,6 @@ struct ICCProfileTests {
 			profile.setHeader(offset, Builder.fixed([value]))
 			Self.expectRejected(profile.bytes, .nonD50Illuminant)
 		}
-	}
-
-	@Test("a missing r/g/bXYZ colorant is rejected naming the tag")
-	func missingColorantRejected() {
-		var profile = Builder()
-		profile.removeTag("gXYZ")
-		Self.expectRejected(profile.bytes, .missingTag(signature: Self.signature("gXYZ")))
 	}
 
 	@Test("a colorant that is not an 'XYZ ' of at least 20 bytes is rejected")
@@ -267,13 +409,6 @@ struct ICCProfileTests {
 			Self.expectRejected(
 				profile.bytes, .malformedTag(signature: Self.signature("rXYZ")))
 		}
-	}
-
-	@Test("a missing r/g/bTRC is rejected naming the tag")
-	func missingTRCRejected() {
-		var profile = Builder()
-		profile.removeTag("bTRC")
-		Self.expectRejected(profile.bytes, .missingTag(signature: Self.signature("bTRC")))
 	}
 
 	@Test("a missing 'wtpt' tag is rejected")
@@ -363,7 +498,7 @@ struct ICCProfileTests {
 
 	@Test("a repeated signature resolves to its first tag-table entry")
 	func duplicateTagFirstEntryWins() {
-		let curve = Builder.ascii("curv") + [0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0xFF, 0xFF]
+		let curve = Builder.ascii("sf32") + [0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0xFF, 0xFF]
 		var profile = Builder()
 		profile.tags.append(("rTRC", curve))
 		Self.expectAccepted(profile.bytes)
@@ -389,11 +524,52 @@ struct ICCProfileTests {
 		Self.expectRejected(profile.bytes, .degeneratePrimaries)
 	}
 
-	@Test("a cicp tag is rejected")
-	func cicpTagRejected() {
-		var profile = Builder()
-		profile.setTag("cicp", Builder.ascii("cicp") + [0, 0, 0, 0, 1, 13, 0, 1])
-		Self.expectRejected(profile.bytes, .cicpTagPresent)
+	/// ApplyCICP sets kRGB and returns before the white point and primaries (jxl_cms.cc:957-981, 1035-1041).
+	@Test("an SDR cicp that ApplyCICP applies admits as RGB")
+	func sdrCICPAdmittedAsRGB() {
+		Issue.record("pending")
+	}
+
+	/// A profile with no 'wtpt' or degenerate colorants is admitted under an applied cicp.
+	@Test("an applied cicp skips the white point and primaries checks")
+	func appliedCICPSkipsWhitePointAndPrimaries() {
+		Issue.record("pending")
+	}
+
+	/// cicp is parsed before usable_as_src (skcms.cc:1497-1507), so a missing TRC is notUsableAsSource. Uses an SDR cicp so the HDR rule cannot fire.
+	@Test("an applied cicp still needs a usable matrix/TRC source")
+	func appliedCICPStillNeedsUsableSource() {
+		Issue.record("pending")
+	}
+
+	/// ApplyCICP always sets kRGB.
+	@Test("a Gray profile with an applied cicp derives RGB")
+	func grayProfileWithAppliedCICPDerivesRGB() {
+		Issue.record("pending")
+	}
+
+	/// Transfer 16 and 18 get an HDR intensity target upstream (luminance.cc:13-25); HDR is out of scope. Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
+	@Test("an applied PQ or HLG cicp is rejected as HDR")
+	func hdrCICPRejected() {
+		Issue.record("pending")
+	}
+
+	/// skcms_Transform still evaluates a cicp PQ/HLG curve in place of the TRCs (skcms.cc:2608-2616, 2852-2858), for primaries and, through DetectTransferFunction (jxl_cms.cc:1043; skcms.cc:1741-1781), for Gray too. So every transfer 16 or 18 is HDR. Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
+	@Test("a PQ or HLG cicp that ApplyCICP declines is rejected as HDR")
+	func declinedHDRCICPRejected() {
+		Issue.record("pending")
+	}
+
+	/// With an SDR transfer, matrix_coefficients ≠ 0, full_range ≠ 1, or unknown transfer or primaries fall through (jxl_cms.cc:961-968).
+	@Test("an SDR cicp ApplyCICP declines takes the matrix/TRC path")
+	func unappliedCICPUsesMatrixPath() {
+		Issue.record("pending")
+	}
+
+	/// read_cicp needs type 'cicp' and 12 bytes (skcms.cc:1315-1327).
+	@Test("a malformed cicp tag is rejected")
+	func malformedCICPRejected() {
+		Issue.record("pending")
 	}
 
 	@Test("big-endian intents 0 through 3 are admitted")

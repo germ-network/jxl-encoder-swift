@@ -221,6 +221,12 @@ extension ImageHeaderTests {
 		#expect(plain.read(1) == 1)  // all default transform data
 	}
 
+	/// color_space comes from the profile (RGB 0, Gray 1, Unknown 3), not from isGrayscale (color_encoding_internal.cc:151-159).
+	@Test("a profile's derived colour space is written under want_icc")
+	func iccHeaderWritesProfileColorSpace() throws {
+		Issue.record("pending")
+	}
+
 	@Test("the coded ICC follows the transform data and precedes byte padding")
 	func codedICCFollowsTransformDataBeforePadding() throws {
 		let profile = try Self.displayP3()

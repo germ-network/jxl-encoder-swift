@@ -425,42 +425,24 @@ extension PortableJPEGRecompressionTests {
 		}
 	}
 
-	@Test("a grayscale JPEG with a profile falls back to nil")
-	func grayscaleProfileFallsBack() throws {
-		let jpeg = JPEGParserTests.withMarkers(
-			Self.iccChunks(try ICCCodecTests.displayP3()),
-			in: try JPEGParserTests.fixture("hopper_gray_odd"))
-		#expect(throws: JPEGTranscode.TranscodeError.unsupportedColorInterpretation) {
-			try JPEGTranscode(JPEGParser.parse(jpeg))
-		}
-		#expect(Encoder.recompressJPEG(jpeg) == nil)
+	/// A grey JPEG carries the profile verbatim and signals its derived colour space (enc_jpeg_data.cc:197-213).
+	@Test("a grayscale JPEG with an admitted profile recompresses")
+	func grayscaleProfileRecompresses() throws {
+		Issue.record("pending")
 	}
 
-	@Test("v2, sampled-curve, LUT, cicp and gray profiles fall back to nil")
-	func unsupportedFamiliesFallBack() throws {
-		typealias Builder = ICCProfileTests.Builder
-		var v2 = Builder()
-		v2.setHeader(8, [2, 0x10, 0, 0])
-		var sampled = Builder()
-		sampled.setTRCs(
-			Builder.ascii("curv") + [0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0xFF, 0xFF])
-		var lut = Builder()
-		lut.setTag("A2B0", Builder.ascii("mAB ") + [UInt8](repeating: 0, count: 28))
-		var cicp = Builder()
-		cicp.setTag("cicp", Builder.ascii("cicp") + [0, 0, 0, 0, 1, 13, 0, 1])
-		var gray = Builder()
-		gray.setHeader(16, Builder.ascii("GRAY"))
-		for name in ["small_444", "rgb_color"] {
-			let source = try JPEGParserTests.fixture(name)
-			let admitted = JPEGParserTests.withMarkers(
-				Self.iccChunks(Builder().bytes), in: source)
-			#expect(Encoder.recompressJPEG(admitted) != nil)
-			for profile in [v2, sampled, lut, cicp, gray] {
-				let jpeg = JPEGParserTests.withMarkers(
-					Self.iccChunks(profile.bytes), in: source)
-				#expect(try JPEGParser.parse(jpeg).iccProfile == profile.bytes)
-				#expect(Encoder.recompressJPEG(jpeg) == nil)
-			}
-		}
+	/// libjxl's JPEG path has no channel-count check (encode.cc:2199-2219), so a
+	/// grey JPEG with an RGB or CMYK-space profile and a colour JPEG with a Gray
+	/// profile recompress. The header takes the profile's colour space, and the
+	/// frame keeps the JPEG's own channel meaning.
+	@Test("a component count that mismatches the profile follows upstream")
+	func mismatchedComponentCountFollowsUpstream() throws {
+		Issue.record("pending")
+	}
+
+	/// Profiles outside the no-LUT SDR tier decline, while v2, sampled-curve, SDR cicp and Gray profiles recompress.
+	@Test("LUT-bearing and HDR cicp profiles fall back to nil")
+	func lutAndHDRProfilesFallBack() throws {
+		Issue.record("pending")
 	}
 }

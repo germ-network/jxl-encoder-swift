@@ -3,19 +3,29 @@
 //  JXLEncoder
 //
 //  Admission of an embedded ICC profile into the coded-ICC header path. Ports
-//  the checks of skcms `skcms_ParseWithA2BPriority` and `read_curve_para`
-//  (third_party/skcms/skcms.cc) and of libjxl `JxlCmsSetFieldsFromICC`
-//  (lib/jxl/cms/jxl_cms.cc) that a matrix/TRC profile can fail, restricted to
-//  the display matrix/TRC family a coefficient transcode can carry without
-//  inferring anything from it.
+//  skcms `skcms_ParseWithA2BPriority` with `read_curve`
+//  (third_party/skcms/skcms.cc) and libjxl `JxlCmsSetFieldsFromICC`
+//  (lib/jxl/cms/jxl_cms.cc) for every profile whose primaries need no lookup
+//  table evaluated.
 //
 
-/// An embedded ICC profile that libjxl's encoder would accept and that lies in
-/// the admitted display matrix/TRC family. Its bytes are nonempty and are
-/// carried verbatim into the codestream.
+/// An embedded ICC profile that libjxl's encoder would accept and whose
+/// colour encoding libjxl derives without evaluating a lookup table. Its
+/// bytes are nonempty and are carried verbatim into the codestream.
 public struct ICCProfile: Equatable, Sendable {
 	/// The profile exactly as embedded in the source.
 	public let bytes: [UInt8]
+
+	/// The header `color_space` libjxl derives from the profile, whatever the
+	/// source's component count.
+	let colorSpace: ColorSpace
+
+	/// libjxl's `ColorSpace` values that a profile can produce (XYB never).
+	enum ColorSpace: UInt8, Equatable, Sendable {
+		case rgb = 0
+		case gray = 1
+		case unknown = 3
+	}
 
 	/// Why a profile falls outside the admitted family. Every case declines
 	/// coefficient recompression, so the caller decodes pixels instead.
@@ -29,14 +39,13 @@ public struct ICCProfile: Equatable, Sendable {
 		case invalidDeclaredSize
 		/// No 'acsp' file signature at byte 36.
 		case badSignature
-		/// Major version other than 4.
+		/// Major version above 4 (skcms.cc:1391-1395).
 		case unsupportedVersion
-		/// Device class other than 'mntr'.
-		case unsupportedDeviceClass
-		/// Data colour space other than 'RGB '.
-		case unsupportedColorSpace
-		/// Profile connection space other than 'XYZ '.
+		/// Profile connection space other than 'XYZ ' or 'Lab ' (skcms.cc:1414-1416).
 		case unsupportedConnectionSpace
+		/// Neither a complete matrix/TRC nor a Gray kTRC with an XYZ connection
+		/// space, so skcms cannot use it as a source (skcms.cc:1354-1357).
+		case notUsableAsSource
 		/// Header illuminant more than 0.01 from D50 in any component.
 		case nonD50Illuminant
 		/// Rendering intent outside 0...3 when read big-endian.
@@ -44,7 +53,7 @@ public struct ICCProfile: Equatable, Sendable {
 		/// A tag smaller than 4 bytes or running past the profile
 		/// (skcms.cc:1405-1412).
 		case invalidTagExtent
-		/// A required colorant, TRC or 'wtpt' tag is absent.
+		/// The 'wtpt' tag is absent.
 		case missingTag(signature: UInt32)
 		/// A colorant or 'wtpt' tag that is not an 'XYZ ' of at least 20 bytes.
 		/// A malformed 'chad' is not this case: like `skcms_GetCHAD`
@@ -53,10 +62,14 @@ public struct ICCProfile: Equatable, Sendable {
 		/// An A2B0, A2B1, B2A0 or B2A1 lookup table, which skcms would prefer
 		/// over the matrix (skcms_public.h:278-285).
 		case lutTagPresent
-		/// A 'cicp' tag, which names an encoding this path does not signal.
-		case cicpTagPresent
-		/// A TRC that is not a 'para' curve.
+		/// A 'cicp' tag naming PQ or HLG. skcms evaluates its curve in place of
+		/// the TRCs (skcms.cc:2852-2858), so upstream sets an HDR intensity target
+		/// when `ApplyCICP` applies it and can when it does not (jxl_cms.cc:1043).
+		case highDynamicRangeTransfer
+		/// A TRC that is neither a 'para' nor a 'curv' curve.
 		case unsupportedCurveType
+		/// A 'curv' tag shorter than its entry count (skcms.cc:653-664).
+		case truncatedSampledCurve
 		/// A 'para' function type above 4.
 		case unsupportedParametricType
 		/// A 'para' tag too short for its function type (skcms.cc:592-595).
@@ -81,16 +94,19 @@ public struct ICCProfile: Equatable, Sendable {
 		case degeneratePrimaries
 	}
 
-	/// Admits exactly ICC v4 'mntr' RGB profiles with an XYZ connection space,
-	/// 'XYZ ' r/g/bXYZ and 'wtpt' tags, 'para' r/g/bTRC of types 0–4 that
-	/// skcms accepts, an invertible 'chad' when a well-formed one is present,
-	/// a D50 illuminant, a big-endian intent 0–3, in-bounds tags of at least 4
-	/// bytes, white-point and primary chromaticities libjxl can store, and no
-	/// A2B0/A2B1/B2A0/B2A1/cicp tag. A signature that appears twice resolves
-	/// to its first tag-table entry (skcms.cc:1339-1352). The intent rule is
-	/// stricter than jxl_cms.cc:1007-1032, which also tolerates little-endian;
-	/// the family restriction declines v2, non-'mntr', Lab-PCS, LUT and cicp
-	/// profiles that libjxl accepts.
+	/// Admits exactly the profiles skcms parses as usable sources and libjxl's
+	/// CMS accepts: major version at most 4, any device class and data colour
+	/// space, an XYZ or Lab connection space, a D50 illuminant, in-bounds tags
+	/// of at least 4 bytes, a big-endian intent 0–3, 'para' or 'curv' TRCs
+	/// (Gray kTRC with an XYZ connection space, or r/g/bTRC with 'XYZ '
+	/// colorants), no PQ or HLG 'cicp', and then either a 'cicp' tag
+	/// `ApplyCICP` applies, or a 'wtpt', an invertible well-formed 'chad' if
+	/// any, and storable white-point and primary chromaticities. A signature
+	/// that appears twice resolves to its first
+	/// tag-table entry (skcms.cc:1339-1352). It declines every profile with an
+	/// A2B0/A2B1/B2A0/B2A1 tag, whose primaries libjxl finds by evaluating the
+	/// lookup table (jxl_cms.cc:473-519). The intent rule is stricter than
+	/// jxl_cms.cc:1007-1032, which also tolerates little-endian.
 	init(validating bytes: [UInt8]) throws(Rejection) {
 		let profile = bytes[...]
 		guard bytes.count >= 132 else { throw .truncatedHeader }
@@ -100,14 +116,12 @@ public struct ICCProfile: Equatable, Sendable {
 		guard size <= bytes.count, size >= 132 + 12 * tagCount else {
 			throw .invalidDeclaredSize
 		}
-		guard bytes[8] == 4 else { throw .unsupportedVersion }
-		guard Self.be32(profile, 12) == Self.signature("mntr") else {
-			throw .unsupportedDeviceClass
-		}
-		guard Self.be32(profile, 16) == Self.signature("RGB ") else {
-			throw .unsupportedColorSpace
-		}
-		guard Self.be32(profile, 20) == Self.signature("XYZ ") else {
+		guard bytes[8] <= 4 else { throw .unsupportedVersion }
+		let dataSpace = Self.be32(profile, 16)
+		guard
+			Self.be32(profile, 20) == Self.signature("XYZ ")
+				|| Self.be32(profile, 20) == Self.signature("Lab ")
+		else {
 			throw .unsupportedConnectionSpace
 		}
 		let d50: [Float] = [0.9642, 1, 0.8249]
@@ -132,25 +146,34 @@ public struct ICCProfile: Equatable, Sendable {
 			}
 			return tag
 		}
-		func xyz(_ name: String) throws(Rejection) -> [Float] {
-			let tag = try tag(name)
+		func colorant(_ tag: ArraySlice<UInt8>, _ name: String) throws(Rejection) -> [Float]
+		{
 			guard tag.count >= 20, Self.be32(tag, 0) == Self.signature("XYZ ") else {
 				throw .malformedTag(signature: Self.signature(name))
 			}
 			return (0..<3).map { Self.fixed(tag, 8 + 4 * $0) }
 		}
+		func xyz(_ name: String) throws(Rejection) -> [Float] {
+			try colorant(try tag(name), name)
+		}
 
-		var colorants: [[Float]] = []
+		let channels = ["r", "g", "b"]
 		var curves: [TransferFunction] = []
-		for channel in ["r", "g", "b"] {
-			colorants.append(try xyz(channel + "XYZ"))
-			curves.append(try TransferFunction(try tag(channel + "TRC")))
+		if channels.allSatisfy({ tags[Self.signature($0 + "TRC")] != nil }) {
+			for channel in channels {
+				curves.append(try TransferFunction(try tag(channel + "TRC")))
+			}
+		}
+		var colorants: [[Float]] = []
+		if channels.allSatisfy({ tags[Self.signature($0 + "XYZ")] != nil }) {
+			for channel in channels { colorants.append(try xyz(channel + "XYZ")) }
 		}
 		for name in ["A2B0", "A2B1", "B2A0", "B2A1"] where tags[Self.signature(name)] != nil
 		{
 			throw .lutTagPresent
 		}
-		guard tags[Self.signature("cicp")] == nil else { throw .cicpTagPresent }
+		guard tags[Self.signature("cicp")] == nil else { throw .highDynamicRangeTransfer }
+		guard curves.count == 3, colorants.count == 3 else { throw .notUsableAsSource }
 
 		let white = try xyz("wtpt")
 		var inverseCHAD: [[Float]]?
@@ -169,18 +192,36 @@ public struct ICCProfile: Equatable, Sendable {
 			inverseCHAD.map { Self.product($0, white) } ?? white)
 		guard Self.isStorable(whitePoint) else { throw .degenerateWhitePoint }
 
-		guard let toUnadapted = inverseCHAD ?? Self.bradford(toWhite: whitePoint) else {
-			throw .degenerateWhitePoint
-		}
-		let toXYZ = (0..<3).map { r in colorants.map { $0[r] } }
-		for primary in 0..<3 {
-			let rgb = (0..<3).map { curves[$0]($0 == primary ? 1 : 0) }
-			let xyz = Self.product(toUnadapted, Self.product(toXYZ, rgb))
-			guard Self.isStorable(Self.chromaticity(xyz)) else {
-				throw .degeneratePrimaries
+		let colorSpace = Self.colorSpace(dataSpace: dataSpace)
+		if colorSpace != .gray {
+			guard let toUnadapted = inverseCHAD ?? Self.bradford(toWhite: whitePoint)
+			else {
+				throw .degenerateWhitePoint
+			}
+			let toXYZ = (0..<3).map { r in colorants.map { $0[r] } }
+			let inverted = dataSpace == Self.signature("CMYK")
+			for primary in 0..<3 {
+				let rgb = (0..<3).map { channel in
+					let input: Float = (channel == primary) != inverted ? 1 : 0
+					return curves[channel](input)
+				}
+				let xyz = Self.product(toUnadapted, Self.product(toXYZ, rgb))
+				guard Self.isStorable(Self.chromaticity(xyz)) else {
+					throw .degeneratePrimaries
+				}
 			}
 		}
 		self.bytes = bytes
+		self.colorSpace = colorSpace
+	}
+
+	/// `ColorSpaceFromProfile` (jxl_cms.cc:422-434).
+	private static func colorSpace(dataSpace: UInt32) -> ColorSpace {
+		switch dataSpace {
+		case signature("RGB "), signature("CMYK"): .rgb
+		case signature("GRAY"): .gray
+		default: .unknown
+		}
 	}
 
 	/// skcms_TransferFunction as `read_curve_para` fills it (skcms.cc:577-650).
