@@ -90,7 +90,6 @@ enum SwiftSemanticEncoding {
 			width: width, height: height, transferFunction: transfer,
 			sampleFormat: sampleFormat, to: &writer)
 		var dcCode = EntropyCode.staticDC
-		var acCode = EntropyCode.staticAC
 		var sections = Array(
 			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
@@ -106,16 +105,8 @@ enum SwiftSemanticEncoding {
 		altering.coeffOrder(&order)
 		let blockContextMap = Encoder.computeBlockContextMap(
 			computes, params: params, plan: plan)
-		acCode = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: plan.histogramSetCount
-					* Encoder.PixelFrameAnalysis.contextsPerSet(blockContextMap)
-			),
-			prefixCodes: [])
 		let analysis = Encoder.PixelFrameAnalysis(
-			coeffOrder: order, blockContextMap: blockContextMap, acCode: acCode,
-			plan: plan)
+			coeffOrder: order, blockContextMap: blockContextMap, plan: plan)
 		let outputs = computes.reversed().map {
 			Encoder.tokenizeACGroup($0, analysis: analysis)
 		}
@@ -161,6 +152,7 @@ enum SwiftSemanticEncoding {
 				modularTree: (tree: tree, code: treeCode),
 				blockContextMap: blockContextMap, writer: &dcGlobal)
 		}
+		var acCode: EntropyCode
 		if isStreaming {
 			acCode = SectionOptimizer.optimizeStreaming(
 				sections: &sections, range: acRange,
@@ -168,7 +160,8 @@ enum SwiftSemanticEncoding {
 				contextsPerSet: analysis.acContextsPerSet)
 		} else {
 			acCode = SectionOptimizer.optimize(
-				sections: &sections, range: acRange, baseCode: acCode)
+				sections: &sections, range: acRange,
+				contextCount: plan.histogramSetCount * analysis.acContextsPerSet)
 		}
 		altering.acCode(&acCode)
 		sections[0] = SectionWriter(prewritten: dcGlobal)

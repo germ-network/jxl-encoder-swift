@@ -293,15 +293,9 @@ enum SectionOptimizer {
 	/// single largest recovered gap — see docs/gap-closure-plan.md Phase A/B.
 	static let clustersLimit = 128
 
-	/// Builds a code from every staged token across a set of sections, then
-	/// replays them through it.
-	///
-	/// Clusters the *full* raw context space the tokens were staged with, not
-	/// the base code's static buckets — the base code only supplied that
-	/// space's size and is otherwise unused here. Contexts the image never
-	/// used collapse away, which is most of them on a thumbnail, and contexts
-	/// tiny's static tables would have pre-merged stay separable until the
-	/// image's own statistics say otherwise.
+	/// Clusters directly over the full raw context space of `contextCount`
+	/// contexts, so unused contexts collapse away and used contexts stay
+	/// separable until the image's own statistics merge them.
 	/// libjxl keeps prefix coding for short sections and when every original
 	/// context has entropy below 1e-5.
 	static let ansMinimumTokens = 100
@@ -338,10 +332,10 @@ enum SectionOptimizer {
 	static func optimize(
 		sections: inout [SectionWriter],
 		range: Range<Int>,
-		baseCode: EntropyCode
+		contextCount: Int
 	) -> EntropyCode {
 		var histograms = [Histogram](
-			repeating: Histogram(), count: baseCode.contextCount)
+			repeating: Histogram(), count: contextCount)
 		var totalTokens = 0
 
 		for index in range {
@@ -372,8 +366,7 @@ enum SectionOptimizer {
 			ansHistograms == nil || EntropyDiagnostics.sink != nil
 			? HistogramCluster.buildPrefixCodes(clusters) : []
 
-		// `contextMap` already spans the full raw context space — no base-code
-		// composition needed, unlike the pre-bucketed approach this replaced.
+		// `contextMap` spans all `contextCount` raw contexts.
 		let optimized: EntropyCode
 		if let ansHistograms {
 			// Non-streaming VarDCT AC with LZ77 disabled uses log_alpha_size 7
@@ -390,7 +383,7 @@ enum SectionOptimizer {
 			sink(
 				EntropyDiagnostics.report(
 					clusters: clusters, codes: prefixCodes,
-					baseContexts: baseCode.contextCount))
+					baseContexts: contextCount))
 		}
 
 		for index in range {

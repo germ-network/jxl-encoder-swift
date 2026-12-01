@@ -181,7 +181,7 @@ struct StreamingPlanTests {
 		}
 		var sections = [section(selector: true), section(selector: false)]
 		let code = SectionOptimizer.optimize(
-			sections: &sections, range: 0..<2, baseCode: .staticAC)
+			sections: &sections, range: 0..<2, contextCount: 5)
 		#expect(code.ansInfoTables != nil)
 		let selected = sections[0].finished()
 		let bare = sections[1].finished()
@@ -215,9 +215,16 @@ struct StreamingPlanTests {
 		}
 		let analysis = Encoder.analyzePixelFrame(
 			computes: computes, dim: dim, params: params)
+		var sections = computes.map {
+			Encoder.tokenizeACGroup($0, analysis: analysis).section
+		}
+		let code = SectionOptimizer.optimizeStreaming(
+			sections: &sections, range: 0..<sections.count,
+			histogramSetCount: analysis.plan.histogramSetCount,
+			contextsPerSet: analysis.acContextsPerSet)
 		#expect(analysis.plan.histogramSetCount == 2)
-		#expect(analysis.acCode.contextCount == 2 * analysis.acContextsPerSet)
-		#expect(analysis.acCode.contextCount > analysis.acContextsPerSet)
+		#expect(code.contextCount == 2 * analysis.acContextsPerSet)
+		#expect(code.contextCount > analysis.acContextsPerSet)
 	}
 
 	@Test("a streaming frame's optimized sections keep ANS")
@@ -235,7 +242,8 @@ struct StreamingPlanTests {
 			Encoder.tokenizeACGroup($0, analysis: analysis).section
 		}
 		let code = SectionOptimizer.optimize(
-			sections: &sections, range: 0..<sections.count, baseCode: analysis.acCode)
+			sections: &sections, range: 0..<sections.count,
+			contextCount: analysis.plan.histogramSetCount * analysis.acContextsPerSet)
 		#expect(code.ansInfoTables != nil)
 	}
 

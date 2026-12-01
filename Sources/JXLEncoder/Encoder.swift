@@ -90,7 +90,6 @@ public enum Encoder {
 	struct PixelFrameAnalysis {
 		let coeffOrder: CoeffOrder.Result
 		let blockContextMap: JPEGBlockContextMap.Result
-		let acCode: EntropyCode
 		let plan: FramePlan
 
 		/// Contexts in one histogram set: every set has the block model's AC
@@ -352,15 +351,8 @@ public enum Encoder {
 		let coeffOrder = computeCoeffOrder(computes, dim: dim, plan: plan)
 		let blockContextMap = computeBlockContextMap(
 			computes, params: params, plan: plan)
-		let acCode = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: plan.histogramSetCount
-					* PixelFrameAnalysis.contextsPerSet(blockContextMap)),
-			prefixCodes: [])
 		return PixelFrameAnalysis(
-			coeffOrder: coeffOrder, blockContextMap: blockContextMap,
-			acCode: acCode, plan: plan)
+			coeffOrder: coeffOrder, blockContextMap: blockContextMap, plan: plan)
 	}
 
 	static func finishPixelFrame(
@@ -370,10 +362,9 @@ public enum Encoder {
 	) throws {
 		let dcData = try assemble(
 			outputs: outputs, dim: dim, params: params, sections: &sections)
-		var dcCode = EntropyCode.staticDC
-		var acCode = analysis.acCode
 		let acRange = (2 + dim.dcGroupCount)..<(2 + dim.dcGroupCount + dim.groupCount)
 		var dcGlobal = BitWriter()
+		let acCode: EntropyCode
 
 		if case .streaming = analysis.plan {
 			for index in dcData.indices {
@@ -399,7 +390,7 @@ public enum Encoder {
 					data: $0.element, groupIndex: $0.offset, tree: tree)
 			}
 			let payloadTokens = streams.flatMap { $0.dc + $0.metadata }
-			dcCode = SectionOptimizer.modularCode(
+			let dcCode = SectionOptimizer.modularCode(
 				tokenStreams: [payloadTokens], contextCount: tree.contextCount,
 				extraDCPrecision: 1)
 			let treeCode = SectionOptimizer.modularCode(
@@ -414,7 +405,9 @@ public enum Encoder {
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
 			acCode = SectionOptimizer.optimize(
-				sections: &sections, range: acRange, baseCode: acCode)
+				sections: &sections, range: acRange,
+				contextCount: analysis.plan.histogramSetCount
+					* analysis.acContextsPerSet)
 			try FrameAssembly.writeDCGlobal(
 				params: params, code: dcCode,
 				modularTree: (tree: tree, code: treeCode),
@@ -640,16 +633,6 @@ extension Encoder {
 
 		let blockContextMap = JPEGBlockContextMap.compute(transcode)
 
-		var dcCode = EntropyCode.staticDC
-		// Sized to this image's block context map: `SectionOptimizer.optimize`
-		// reads only `contextCount`, so the map/prefix-code values are never read.
-		var acCode = EntropyCode(
-			contextMap: [UInt8](
-				repeating: 0,
-				count: blockContextMap.numContexts
-					* (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
-			prefixCodes: [])
-
 		var sections = [SectionWriter](
 			repeating: SectionWriter(),
 			count: 2 + dim.dcGroupCount + dim.groupCount)
@@ -806,7 +789,7 @@ extension Encoder {
 				data: $0.element, groupIndex: $0.offset, tree: tree)
 		}
 		let payloadTokens = streams.flatMap { $0.dc + $0.metadata }
-		dcCode = SectionOptimizer.modularCode(
+		let dcCode = SectionOptimizer.modularCode(
 			tokenStreams: [payloadTokens], contextCount: tree.contextCount,
 			extraDCPrecision: 0)
 		let treeCode = SectionOptimizer.modularCode(
@@ -820,8 +803,9 @@ extension Encoder {
 				code: dcCode, writer: &section)
 			sections[1 + index] = SectionWriter(prewritten: section)
 		}
-		acCode = SectionOptimizer.optimize(
-			sections: &sections, range: acRange, baseCode: acCode)
+		let acCode = SectionOptimizer.optimize(
+			sections: &sections, range: acRange,
+			contextCount: PixelFrameAnalysis.contextsPerSet(blockContextMap))
 
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(

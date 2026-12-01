@@ -261,9 +261,6 @@ struct HistogramClusteringTranslationTests {
 			guard pairs.count.isMultiple(of: 2) else {
 				throw SemanticDumpError.unimplemented
 			}
-			let baseCode = EntropyCode(
-				contextMap: Array(repeating: 0, count: Int(contextCount)),
-				prefixCodes: [])
 			var section = SectionWriter()
 			for index in stride(from: 0, to: pairs.count, by: 2) {
 				section.write(
@@ -274,7 +271,7 @@ struct HistogramClusteringTranslationTests {
 			var sections = [section]
 			let actual = SectionOptimizer.optimize(
 				sections: &sections, range: 0..<sections.count,
-				baseCode: baseCode)
+				contextCount: Int(contextCount))
 			let expectedUsePrefixCode = try fixture.integers(
 				fixture.expected, "entropy.coder_choice.use_prefix_code")
 			let expectedContextMap = try fixture.integers(
@@ -307,7 +304,7 @@ struct HistogramClusteringTranslationTests {
 		var sections = [section]
 		let optimized = SectionOptimizer.optimize(
 			sections: &sections, range: 0..<sections.count,
-			baseCode: .staticAC)
+			contextCount: 1)
 		#expect(optimized.ansHistograms?.count == 1)
 		#expect(optimized.ansHistograms?.first?.method == selected.method)
 		#expect(
