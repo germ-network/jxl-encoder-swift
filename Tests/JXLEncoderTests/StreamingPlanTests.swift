@@ -131,11 +131,11 @@ struct StreamingPlanTests {
 		writer.write(token: Token(context: 3, value: 0))
 		#expect(writer.bitsWritten == 1)
 		#expect(writer.staged.count == 1)
-		guard case .token(let context, _) = writer.staged.first else {
+		guard let token = writer.staged.first else {
 			Issue.record("expected a staged token")
 			return
 		}
-		#expect(context == 1983)
+		#expect(token.context == 1983)
 	}
 
 	@Test("a direct-mode selector precedes the tokens")
@@ -176,7 +176,7 @@ struct StreamingPlanTests {
 		}
 		var sections = [section(selector: true), section(selector: false)]
 		let code = SectionOptimizer.optimize(
-			sections: &sections, range: 0..<2, baseCode: .staticAC, allowANS: true)
+			sections: &sections, range: 0..<2, baseCode: .staticAC)
 		#expect(code.ansInfoTables != nil)
 		let selected = sections[0].finished()
 		let bare = sections[1].finished()
@@ -233,8 +233,7 @@ struct StreamingPlanTests {
 			.section
 		}
 		let code = SectionOptimizer.optimize(
-			sections: &sections, range: 0..<sections.count, baseCode: analysis.acCode,
-			allowANS: true)
+			sections: &sections, range: 0..<sections.count, baseCode: analysis.acCode)
 		#expect(code.ansInfoTables != nil)
 	}
 
@@ -258,10 +257,7 @@ struct StreamingPlanTests {
 				compute, analysis: analysis, mode: .staging(analysis.acCode))
 			#expect(output.section.writer.bitsWritten == 1)
 			#expect(Int(output.section.writer.bytes[0] & 1) == set)
-			let contexts = output.section.staged.compactMap { record -> Int? in
-				if case .token(let context, _) = record { return Int(context) }
-				return nil
-			}
+			let contexts = output.section.staged.map { Int($0.context) }
 			#expect(!contexts.isEmpty)
 			#expect(contexts.allSatisfy { $0 / perSet == set })
 		}

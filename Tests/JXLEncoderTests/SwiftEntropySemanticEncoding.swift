@@ -433,10 +433,7 @@ enum SwiftEntropySemanticEncoding {
 			blockContextMap: blockContextMap,
 			rawQuantField: group.quantField,
 			writer: &writer)
-		let tokens = writer.staged.compactMap { record -> Token? in
-			guard case .token(let context, let value) = record else { return nil }
-			return Token(context: context, value: value)
-		}
+		let tokens = writer.staged
 		var dump = SemanticDump()
 		dump.record(
 			"entropy.ac_tokens.context_count",

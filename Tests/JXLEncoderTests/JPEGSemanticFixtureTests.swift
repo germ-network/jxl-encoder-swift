@@ -131,15 +131,9 @@ struct JPEGSemanticFixtureTests {
 		var groups = decisions.acGroups
 		var changedToken = false
 		for group in groups.indices where !changedToken {
-			for index in groups[group].indices {
-				guard case .token(let context, let value) = groups[group][index]
-				else {
-					continue
-				}
-				groups[group][index] = .token(context: context, value: value + 1)
-				changedToken = true
-				break
-			}
+			guard let token = groups[group].first else { continue }
+			groups[group][0] = Token(context: token.context, value: token.value + 1)
+			changedToken = true
 		}
 		#expect(changedToken)
 		let changed = SwiftJPEGFrameDecisions(

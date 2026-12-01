@@ -262,7 +262,7 @@ struct HistogramClusteringTranslationTests {
 			var sections = [section]
 			let actual = SectionOptimizer.optimize(
 				sections: &sections, range: 0..<sections.count,
-				baseCode: baseCode, allowANS: true)
+				baseCode: baseCode)
 			let expectedUsePrefixCode = try fixture.integers(
 				fixture.expected, "entropy.coder_choice.use_prefix_code")
 			let expectedContextMap = try fixture.integers(
@@ -295,7 +295,7 @@ struct HistogramClusteringTranslationTests {
 		var sections = [section]
 		let optimized = SectionOptimizer.optimize(
 			sections: &sections, range: 0..<sections.count,
-			baseCode: .staticAC, allowANS: true)
+			baseCode: .staticAC)
 		#expect(optimized.ansHistograms?.count == 1)
 		#expect(optimized.ansHistograms?.first?.method == selected.method)
 		#expect(
@@ -311,29 +311,6 @@ struct HistogramClusteringTranslationTests {
 				})
 		#expect(selected.method == 7)
 		#expect(sections[0].staged.isEmpty)
-
-		var rawSection = section
-		rawSection.writeRaw(1, 1)
-		var rawSections = [rawSection]
-		let prefixFallback = SectionOptimizer.optimize(
-			sections: &rawSections, range: 0..<rawSections.count,
-			baseCode: .staticAC, allowANS: true)
-		#expect(prefixFallback.ansInfoTables == nil)
-		#expect(prefixFallback.ansHistograms == nil)
-
-		var eligibleSections = [section]
-		let eligible = SectionOptimizer.optimize(
-			sections: &eligibleSections, range: 0..<eligibleSections.count,
-			baseCode: .staticAC, allowANS: true)
-		#expect(eligible.ansHistograms?.count == 1)
-
-		var forcedPrefixSections = [section]
-		let forcedPrefix = SectionOptimizer.optimize(
-			sections: &forcedPrefixSections,
-			range: 0..<forcedPrefixSections.count,
-			baseCode: .staticAC, allowANS: false)
-		#expect(forcedPrefix.ansInfoTables == nil)
-		#expect(forcedPrefix.ansHistograms == nil)
 	}
 }
 

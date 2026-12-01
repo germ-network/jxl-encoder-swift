@@ -420,12 +420,7 @@ struct SemanticMutationTests {
 								.blockContextMap,
 							acCode: code, plan: .oneShot),
 						mode: .staging(code)
-					).section.staged.compactMap { record -> Int? in
-						if case .token(let context, _) = record {
-							return Int(context)
-						}
-						return nil
-					}
+					).section.staged.map { Int($0.context) }
 				})
 			let map = code.contextMap
 			let index = try #require(
