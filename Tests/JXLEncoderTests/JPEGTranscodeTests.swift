@@ -82,10 +82,22 @@ struct JPEGTranscodeTests {
 		let profile = try JPEGParserTests.fixture("display_p3_profile")
 		var image = try JPEGParser.parse(profile)
 		#expect(try JPEGTranscode(image).iccProfile?.bytes == image.iccProfile)
-		image.iccProfile?[8] = 2
+		image.iccProfile?[8] = 5
 		#expect(throws: JPEGTranscode.TranscodeError.unsupportedColorInterpretation) {
 			try JPEGTranscode(image)
 		}
+	}
+
+	/// Admission depends on the profile alone, whatever the source's component count.
+	@Test("a grayscale source admits a profile")
+	func grayscaleSourceAdmitsProfile() throws {
+		let profile = try ImageHeaderTests.displayP3().bytes
+		let source = JPEGParserTests.withMarkers(
+			PortableJPEGRecompressionTests.iccChunks(profile),
+			in: try JPEGParserTests.fixture("hopper_gray_odd"))
+		let transcode = try JPEGTranscode(JPEGParser.parse(source))
+		#expect(transcode.isGrayscale)
+		#expect(transcode.iccProfile?.bytes == profile)
 	}
 
 	static func transcode(_ name: String) throws -> JPEGTranscode {
