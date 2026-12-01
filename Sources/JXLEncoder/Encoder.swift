@@ -415,8 +415,7 @@ public enum Encoder {
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
 			acCode = SectionOptimizer.optimize(
-				sections: &sections, range: acRange, baseCode: acCode,
-				allowANS: true)
+				sections: &sections, range: acRange, baseCode: acCode)
 			try FrameAssembly.writeDCGlobal(
 				params: params, code: dcCode,
 				modularTree: (tree: tree, code: treeCode),
@@ -833,8 +832,7 @@ extension Encoder {
 			sections[1 + index] = SectionWriter(prewritten: section)
 		}
 		acCode = SectionOptimizer.optimize(
-			sections: &sections, range: acRange, baseCode: acCode,
-			allowANS: true)
+			sections: &sections, range: acRange, baseCode: acCode)
 
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(

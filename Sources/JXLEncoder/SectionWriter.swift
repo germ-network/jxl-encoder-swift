@@ -10,20 +10,6 @@
 //  contexts the image never used.
 //
 
-/// One entry in a staged section: either a token to be entropy coded once the
-/// code is known, or bits that bypass entropy coding.
-enum StagedRecord: Sendable {
-	/// The token's original context, unmapped — mapping through the base
-	/// code's context map happens when the optimized code is built, so the
-	/// full context space stays measurable until then.
-	case token(context: UInt32, value: UInt32)
-	/// `value` is declared before `count` on purpose: the 8-byte-aligned
-	/// `UInt64` must come first for the case to pack into a 16-byte stride
-	/// (`count` first leaves it at 24, the same as an `Int` count — a no-op).
-	/// `count` is a bit width, always ≤ 64 here, so `UInt8` is ample.
-	case rawBits(value: UInt64, count: UInt8)
-}
-
 public struct SectionWriter: Sendable {
 	public enum Mode: Sendable {
 		/// Emit immediately with a code fixed in advance.
@@ -35,7 +21,7 @@ public struct SectionWriter: Sendable {
 
 	var mode: Mode
 	var writer = BitWriter()
-	var staged: [StagedRecord] = []
+	var staged: [Token] = []
 	/// Added to every token's context, so an AC group's tokens land in its
 	/// histogram set's slice of the context space (libjxl `context_offset`,
 	/// enc_group.cc:543-561).
@@ -66,24 +52,12 @@ public struct SectionWriter: Sendable {
 		case .direct(let code):
 			writer.write(token: token, code: code)
 		case .staging:
-			staged.append(.token(context: token.context, value: token.value))
-		}
-	}
-
-	/// Bits that are part of the section but not entropy coded — section
-	/// headers and the like.
-	mutating func writeRaw(_ count: Int, _ value: UInt64) {
-		switch mode {
-		case .direct:
-			writer.write(count, value)
-		case .staging:
-			staged.append(.rawBits(value: value, count: UInt8(count)))
+			staged.append(token)
 		}
 	}
 
 	/// Bits that open an empty section, ahead of its entropy-coded stream in
-	/// either mode — unlike `writeRaw`, which stages them and so rules out
-	/// ANS for the whole frame. Only valid before anything else is written.
+	/// either mode. Only valid before anything else is written.
 	mutating func writeUnstaged(_ count: Int, _ value: UInt64) {
 		precondition(
 			staged.isEmpty && writer.bitsWritten == 0,
@@ -91,47 +65,25 @@ public struct SectionWriter: Sendable {
 		writer.write(count, value)
 	}
 
-	/// Replays staged records through a finished code, whose context map must
+	/// Replays staged tokens through a finished code, whose context map must
 	/// span the full context space the tokens were staged with.
 	mutating func flush(code: EntropyCode) {
 		guard case .staging = mode else { return }
 		if let infoTables = code.ansInfoTables {
 			flushANS(contextMap: code.contextMap, infoTables: infoTables)
 		} else {
-			for record in staged {
-				switch record {
-				case .token(let context, let value):
-					writer.write(
-						token: Token(context: context, value: value),
-						code: code)
-				case .rawBits(let value, let count):
-					writer.write(Int(count), value)
-				}
+			for token in staged {
+				writer.write(token: token, code: code)
 			}
 		}
 		staged = []
 		mode = .direct(code)
 	}
 
-	/// ANS requires the whole token stream up front (it encodes in reverse),
-	/// unlike the prefix path's one-token-at-a-time replay above — so this
-	/// only holds for a section whose `staged` records are all tokens.
-	/// `SectionOptimizer` only calls it for AC sections, which are: DC
-	/// sections interleave raw header bits with tokens
-	/// (`DCGroupEncoder.write`), which ANS cannot split mid-stream.
+	/// ANS encodes the whole staged token stream in reverse.
 	private mutating func flushANS(contextMap: [UInt8], infoTables: [[ANSEncSymbolInfo]]) {
-		var tokens: [Token] = []
-		tokens.reserveCapacity(staged.count)
-		for record in staged {
-			switch record {
-			case .token(let context, let value):
-				tokens.append(Token(context: context, value: value))
-			case .rawBits:
-				preconditionFailure("ANS sections must not interleave raw bits")
-			}
-		}
 		ANSTokenWriter.write(
-			tokens: tokens, contextMap: contextMap, infoTables: infoTables,
+			tokens: staged, contextMap: contextMap, infoTables: infoTables,
 			writer: &writer)
 	}
 
@@ -176,7 +128,6 @@ enum SectionOptimizer {
 			HybridUintConfiguration(splitExponent: 2, msbInToken: 0, lsbInToken: 1),
 		]
 		let candidates = extraDCPrecision == 0 ? [defaultConfiguration] : defaultCandidates
-		let alphaForSignaling = ANSConstants.logAlphaSize
 		var configurations = [HybridUintConfiguration](
 			repeating: defaultConfiguration, count: initial.clusters.count)
 		for histogramIndex in initial.clusters.indices
@@ -184,7 +135,7 @@ enum SectionOptimizer {
 			var bestCost = Float.greatestFiniteMagnitude
 			for candidate in candidates {
 				var counts = Histogram()
-				var extraBitCost: Float = 0
+				var extraBits = 0
 				var valid = true
 				for token in tokens
 				where Int(initial.contextMap[Int(token.context)]) == histogramIndex
@@ -195,18 +146,12 @@ enum SectionOptimizer {
 						break
 					}
 					counts.add(encoded.symbol)
-					extraBitCost += Float(encoded.bitCount)
+					extraBits += Int(encoded.bitCount)
 				}
 				guard valid else { continue }
-				var configWriter = BitWriter()
-				PrefixCodeWriter.writeUintConfigs(
-					[candidate], logAlphaSize: alphaForSignaling,
-					writer: &configWriter)
-				let cost =
-					ANSEncodingHistogram.computeBest(
-						counts: counts.counts, strategy: .fast
-					).cost
-					+ extraBitCost + Float(configWriter.bitsWritten)
+				let cost = uintConfigCost(
+					counts: counts, extraBits: extraBits,
+					configuration: candidate)
 				if cost < bestCost {
 					bestCost = cost
 					configurations[histogramIndex] = candidate
@@ -276,12 +221,9 @@ enum SectionOptimizer {
 		var histograms = [Histogram](
 			repeating: Histogram(), count: histogramSetCount * contextsPerSet)
 		for index in range {
-			for record in sections[index].staged {
-				guard case .token(let context, let value) = record else {
-					preconditionFailure(
-						"streaming AC sections stage only tokens")
-				}
-				histograms[Int(context)].add(UintCoder.encode(value).token)
+			for token in sections[index].staged {
+				histograms[Int(token.context)].add(
+					UintCoder.encode(token.value).token)
 			}
 		}
 
@@ -376,6 +318,24 @@ enum SectionOptimizer {
 	/// context has entropy below 1e-5.
 	static let ansMinimumTokens = 100
 
+	/// Cost of coding one cluster's tokens with `configuration`, as libjxl's
+	/// kFast uint-config search scores it (enc_ans.cc:854-864): ANS population
+	/// cost, then extra bits, then the config's own signaling widths, each
+	/// added to a Float in that order.
+	static func uintConfigCost(
+		counts: Histogram, extraBits: Int, configuration: HybridUintConfiguration
+	) -> Float {
+		var cost = ANSEncodingHistogram.computeBest(
+			counts: counts.counts, strategy: .fast
+		).cost
+		cost += Float(extraBits)
+		cost += Float(ceilLog2Nonzero(configuration.splitExponent + 1))
+		cost += Float(
+			ceilLog2Nonzero(
+				configuration.splitExponent - configuration.msbInToken + 1))
+		return cost
+	}
+
 	static func usesPrefixCode(
 		originalHistograms: [Histogram], totalTokens: Int
 	) -> Bool {
@@ -390,27 +350,17 @@ enum SectionOptimizer {
 	static func optimize(
 		sections: inout [SectionWriter],
 		range: Range<Int>,
-		baseCode: EntropyCode,
-		/// Only ever true for the AC groups' entropy code — DC sections
-		/// interleave raw header bits with tokens (`DCGroupEncoder.write`),
-		/// which ANS cannot split mid-stream; see `SectionWriter.flushANS`.
-		allowANS: Bool = false
+		baseCode: EntropyCode
 	) -> EntropyCode {
 		var histograms = [Histogram](
 			repeating: Histogram(), count: baseCode.contextCount)
 		var totalTokens = 0
-		var hasRawBits = false
 
 		for index in range {
-			for record in sections[index].staged {
-				switch record {
-				case .token(let context, let value):
-					totalTokens += 1
-					let (symbol, _, _) = UintCoder.encode(value)
-					histograms[Int(context)].add(symbol)
-				case .rawBits:
-					hasRawBits = true
-				}
+			for token in sections[index].staged {
+				totalTokens += 1
+				let (symbol, _, _) = UintCoder.encode(token.value)
+				histograms[Int(token.context)].add(symbol)
 			}
 		}
 
@@ -419,15 +369,13 @@ enum SectionOptimizer {
 		let usePrefixCode = usesPrefixCode(
 			originalHistograms: histograms, totalTokens: totalTokens)
 
-		// `allowANS` alone isn't the real invariant — `flushANS` can only
-		// replay a section that staged nothing but tokens, so that's derived
-		// from what was actually staged rather than trusted from the caller.
 		let ansHistograms: [ANSEncodingHistogram]? =
-			allowANS && !hasRawBits && !usePrefixCode
-			? clusters.map { histogram in
+			usePrefixCode
+			? nil
+			: clusters.map { histogram in
 				ANSEncodingHistogram.computeBest(
 					counts: histogram.counts, strategy: .approximate)
-			} : nil
+			}
 		// Building the real Huffman trees is wasted work whenever ANS is
 		// selected — `EntropyCode`'s own prefixCodes go unused for encoding
 		// in that case — except diagnostics still need them to measure
@@ -440,9 +388,11 @@ enum SectionOptimizer {
 		// composition needed, unlike the pre-bucketed approach this replaced.
 		let optimized: EntropyCode
 		if let ansHistograms {
+			// Non-streaming VarDCT AC with LZ77 disabled uses log_alpha_size 7
+			// (enc_ans.cc:725; LZ77 forced off at e4 by enc_frame.cc:1289-1293).
 			optimized = EntropyCode(
 				contextMap: contextMap, prefixCodes: prefixCodes,
-				ansHistograms: ansHistograms)
+				ansHistograms: ansHistograms, logAlphabetSize: 7)
 		} else {
 			optimized = EntropyCode(
 				contextMap: contextMap, prefixCodes: prefixCodes)

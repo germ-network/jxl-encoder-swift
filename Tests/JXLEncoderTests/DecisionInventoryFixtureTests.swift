@@ -91,19 +91,15 @@ struct DecisionInventoryFixtureTests {
 				.union(JPEGSemanticCase.contextWitnessReferences)
 				.union(Set(ContextMapProofCase.all.map(\.reference)))
 			guard references.contains(key) else { return .notCompared }
-			let knownIssues = SemanticCase.knownIssueReferences
-				.union(JPEGSemanticCase.knownIssueReferences)
-			if knownIssues.contains(key) { return .knownIssue }
 		} else {
 			if JPEGHuffmanTests.fixtureReferences.contains(reference.path) {
 				return .verifies
 			}
 			guard
-				let comparison = StageFixtureCase.all.first(where: {
+				StageFixtureCase.all.contains(where: {
 					$0.referencePath == reference.path
 				})
 			else { return .notCompared }
-			if !comparison.knownIssues.isEmpty { return .knownIssue }
 		}
 		return .verifies
 	}
@@ -174,11 +170,11 @@ struct DecisionInventoryFixtureTests {
 	}
 
 	@Test(
-		"a fixture that is missing, not full-libjxl, not compared, or under a known issue is a violation"
+		"a fixture that is missing, not full-libjxl, or not compared is a violation"
 	)
 	func fixtureMustVerify() {
 		for status: DecisionInventory.FixtureStatus in [
-			.missing, .notFullLibjxl, .knownIssue, .notCompared,
+			.missing, .notFullLibjxl, .notCompared,
 		] {
 			let violations = Self.check(
 				["verification": "cited", "fixture": Self.path], status: status)
@@ -221,19 +217,6 @@ struct DecisionInventoryFixtureTests {
 				unknownCategory, row: row(path: unknownCategory.path),
 				pinnedCommit: pinnedCommit) == .notCompared)
 
-		guard
-			let knownIssue = DecisionInventory.FixtureReference(
-				"Tests/JXLEncoderTests/Fixtures/semantic/edge.sem#ac_entropy_alphabet"
-			)
-		else {
-			Issue.record("invalid known-issue reference")
-			return
-		}
-		#expect(
-			Self.status(
-				knownIssue, row: row(path: knownIssue.path),
-				pinnedCommit: pinnedCommit)
-				== .knownIssue)
 		#expect(
 			Self.status(
 				reference,

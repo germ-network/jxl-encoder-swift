@@ -67,7 +67,7 @@ enum SwiftJPEGSemanticEncoding {
 				count: blockContextMap.numContexts
 					* (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
 			prefixCodes: [])
-		var acGroups = [[StagedRecord]]()
+		var acGroups = [[Token]]()
 		for gy in 0..<dim.heightInGroups {
 			for gx in 0..<dim.widthInGroups {
 				let rect = dim.pixelRect(ix: gx, iy: gy, dim: Geometry.groupDim)
@@ -104,12 +104,6 @@ enum SwiftJPEGSemanticEncoding {
 					heightInBlocks: groupDim.heightInBlocks,
 					quantDC: &quantDC, blockContextMap: blockContextMap,
 					order: coeffOrder.orders, writer: &section)
-				for record in section.staged {
-					if case .rawBits = record {
-						throw JPEGSemanticCaptureError.nonTokenACRecord(
-							group: acGroups.count)
-					}
-				}
 				acGroups.append(section.staged)
 			}
 		}
@@ -372,13 +366,9 @@ enum SwiftJPEGSemanticEncoding {
 					quantDC: &quantDC, blockContextMap: map,
 					order: order, writer: &section)
 				var tokens = [Int64]()
-				for record in section.staged {
-					guard case .token(let context, let value) = record else {
-						throw JPEGSemanticCaptureError.nonTokenACRecord(
-							group: group)
-					}
-					tokens.append(Int64(context))
-					tokens.append(Int64(value))
+				for token in section.staged {
+					tokens.append(Int64(token.context))
+					tokens.append(Int64(token.value))
 				}
 				let prefix = "jpeg_context.g\(group)"
 				dump.record(
@@ -425,14 +415,13 @@ struct SwiftJPEGFrameDecisions {
 	let dcCode: EntropyCode
 	let acCode: EntropyCode
 	let loopFilter: FrameAssembly.LoopFilter
-	let acGroups: [[StagedRecord]]
+	let acGroups: [[Token]]
 }
 
 enum JPEGSemanticCaptureError: Error {
 	case invalidReference(String)
 	case invalidGeometry
 	case unsupportedWitnessConfiguration
-	case nonTokenACRecord(group: Int)
 }
 
 extension SemanticDump {

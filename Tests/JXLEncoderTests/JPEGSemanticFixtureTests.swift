@@ -6,7 +6,6 @@ import Testing
 struct JPEGSemanticCorpusEntry: Sendable, CustomTestStringConvertible {
 	let name: String
 	let jpegFixture: String
-	let knownIssues: [String: Set<String>]
 
 	var testDescription: String { name }
 	static let categories = [
@@ -31,19 +30,7 @@ struct JPEGSemanticCorpusEntry: Sendable, CustomTestStringConvertible {
 		("jpeg_flower_513x267_422", "ac_entropy_jpeg_2x1"),
 		("jpeg_flower_513x267_440", "jpeg_flower_513x267_440"),
 	].map { name, fixture in
-		var issues: [String: Set<String>] = [:]
-		if name == "ac_entropy_jpeg_2x1" {
-			issues["ac_entropy_alphabet"] = ["GER-3388"]
-		} else if name != "jpeg_flat_444" {
-			issues["ac_entropy_alphabet"] = ["GER-3388"]
-		}
-		if name == "jpeg_flower_513x267_420"
-			|| name == "jpeg_flower_513x267_440"
-		{
-			issues["context_map"] = ["GER-3386"]
-		}
-		return JPEGSemanticCorpusEntry(
-			name: name, jpegFixture: fixture, knownIssues: issues)
+		JPEGSemanticCorpusEntry(name: name, jpegFixture: fixture)
 	}
 	static let rejectedJPEGFixtures = ["small_411"]
 
@@ -73,7 +60,6 @@ struct JPEGSemanticCase: Sendable, CustomTestStringConvertible {
 	let entry: JPEGSemanticCorpusEntry
 	let category: String
 
-	var knownIssues: Set<String> { entry.knownIssues[category] ?? [] }
 	var testDescription: String { "\(entry.name)#\(category)" }
 	static var all: [Self] {
 		JPEGSemanticCorpusEntry.all.flatMap { entry in
@@ -112,44 +98,6 @@ struct JPEGSemanticCase: Sendable, CustomTestStringConvertible {
 			$0.split(separator: ".").first == Substring(category)
 		}
 	}
-	static let knownDivergentFields: [String: Set<String>] = [
-		"jpeg_small_444#ac_entropy_alphabet": ["ac_entropy_alphabet.ans_log_alpha_size"],
-		"jpeg_small_422#ac_entropy_alphabet": ["ac_entropy_alphabet.ans_log_alpha_size"],
-		"jpeg_small_440#ac_entropy_alphabet": ["ac_entropy_alphabet.ans_log_alpha_size"],
-		"jpeg_hopper_420_odd#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_hopper_420_restart#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_hopper_420_sof1#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_hopper_gray_odd#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"ac_entropy_jpeg_2x1#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_flower_513x267_420#context_map": ["context_map.ac"],
-		"jpeg_flower_513x267_420#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_flower_513x267_422#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-		"jpeg_flower_513x267_440#context_map": ["context_map.ac"],
-		"jpeg_flower_513x267_440#ac_entropy_alphabet": [
-			"ac_entropy_alphabet.ans_log_alpha_size"
-		],
-	]
-
-	static var knownIssueReferences: Set<String> {
-		Set(
-			all.filter { !$0.knownIssues.isEmpty }.map {
-				"Tests/JXLEncoderTests/Fixtures/semantic/\($0.entry.name).sem#\($0.category)"
-			})
-	}
 }
 
 @Suite("JPEG semantic fixtures")
@@ -173,15 +121,9 @@ struct JPEGSemanticFixtureTests {
 		var groups = decisions.acGroups
 		var changedToken = false
 		for group in groups.indices where !changedToken {
-			for index in groups[group].indices {
-				guard case .token(let context, let value) = groups[group][index]
-				else {
-					continue
-				}
-				groups[group][index] = .token(context: context, value: value + 1)
-				changedToken = true
-				break
-			}
+			guard let token = groups[group].first else { continue }
+			groups[group][0] = Token(context: token.context, value: token.value + 1)
+			changedToken = true
 		}
 		#expect(changedToken)
 		let changed = SwiftJPEGFrameDecisions(
@@ -221,76 +163,13 @@ struct JPEGSemanticFixtureTests {
 			let reference = try SemanticDump(fixture: semanticCase.entry.name)
 			let actualCategory = actual.restricted(to: [semanticCase.category])
 			let referenceCategory = reference.restricted(to: [semanticCase.category])
-			let actualFields = Set(actualCategory.fields.keys)
-			let referenceFields = Set(referenceCategory.fields.keys)
 			#expect(
-				actualFields == referenceFields,
-				"\(semanticCase.testDescription): schema")
-			let sameKinds = actualFields.allSatisfy { field in
-				switch (
-					actualCategory.fields[field],
-					referenceCategory.fields[field]
-				) {
-				case (.some(.integers(_)), .some(.integers(_))),
-					(.some(.floats(_)), .some(.floats(_))):
-					true
-				default: false
-				}
-			}
-			#expect(sameKinds, "\(semanticCase.testDescription): field kind")
+				!actualCategory.fields.isEmpty && !referenceCategory.fields.isEmpty,
+				"\(semanticCase.testDescription): empty category")
 			let differences = actualCategory.differences(from: referenceCategory)
-			let divergentFields = Set(differences.map(\.field))
-			let expectedDivergentFields =
-				JPEGSemanticCase.knownDivergentFields[
-					semanticCase.testDescription] ?? []
 			#expect(
-				divergentFields == expectedDivergentFields,
-				"\(semanticCase.testDescription): observed divergence fields \(divergentFields)"
-			)
-			for field in actualFields {
-				let actualCount: Int
-				switch actualCategory.fields[field]! {
-				case .integers(let values): actualCount = values.count
-				case .floats(let values): actualCount = values.count
-				}
-				let referenceCount: Int
-				switch referenceCategory.fields[field]! {
-				case .integers(let values): referenceCount = values.count
-				case .floats(let values): referenceCount = values.count
-				}
-				#expect(
-					actualCount == referenceCount,
-					"\(semanticCase.testDescription): \(field) count")
-			}
-			for difference in differences {
-				if case .valueMismatch = difference.kind {
-				} else {
-					Issue.record(
-						"\(semanticCase.testDescription): unexpected divergence kind \(difference)"
-					)
-				}
-			}
-			let unaffectedDifferences = actualCategory.differences(
-				from: referenceCategory, excludingFields: expectedDivergentFields)
-			#expect(
-				semanticCase.knownIssues.isEmpty == expectedDivergentFields.isEmpty,
-				"\(semanticCase.testDescription): known issue field map")
-			#expect(
-				unaffectedDifferences.isEmpty,
-				"\(semanticCase.testDescription): \(unaffectedDifferences)")
-			if semanticCase.knownIssues.isEmpty {
-				#expect(differences.isEmpty)
-			} else {
-				withKnownIssue(
-					Comment(
-						rawValue: semanticCase.knownIssues.sorted().joined(
-							separator: ", "))
-				) {
-					#expect(
-						differences.isEmpty,
-						"\(semanticCase.testDescription): \(differences)")
-				}
-			}
+				differences.isEmpty,
+				"\(semanticCase.testDescription): \(differences)")
 		}
 
 	}
@@ -389,31 +268,13 @@ struct JPEGSemanticFixtureTests {
 	}
 
 	@Test(
-		"known JPEG issues name applicable categories and cannot verify inventory rows",
+		"JPEG corpus references cover applicable categories and exclude rejected inputs",
 	)
-	func jpegKnownIssuesWellFormed() throws {
+	func jpegReferencesWellFormed() throws {
 		#expect(JPEGSemanticCase.references.count == 158)
 		#expect(
 			Set(JPEGSemanticCorpusEntry.categories)
 				== SemanticDump.decoderObservableCategories)
-		#expect(
-			JPEGSemanticCorpusEntry.all.allSatisfy {
-				Set($0.knownIssues.keys).isSubset(
-					of: Set(JPEGSemanticCorpusEntry.categories))
-			})
-		#expect(
-			JPEGSemanticCase.knownIssueReferences.isSubset(
-				of: JPEGSemanticCase.references))
-		#expect(JPEGSemanticCase.knownIssueReferences.count == 13)
-		#expect(
-			JPEGSemanticCorpusEntry.all.allSatisfy { entry in
-				entry.knownIssues.values.allSatisfy {
-					!$0.isEmpty && $0.isSubset(of: ["GER-3386", "GER-3388"])
-				}
-			})
-		#expect(
-			!JPEGSemanticCase.knownIssueReferences.contains(
-				"Tests/JXLEncoderTests/Fixtures/semantic/small_411.sem#frame"))
 		#expect(
 			JPEGSemanticCorpusEntry.rejectedJPEGFixtures.allSatisfy { rejected in
 				!JPEGSemanticCase.references.contains(

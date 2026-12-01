@@ -75,9 +75,9 @@ struct SharpnessProofCase: Sendable {
 	]
 
 	func verifies(
-		_ candidate: String, consumer: Consumer, knownIssues: Set<String> = []
+		_ candidate: String, consumer: Consumer
 	) -> Bool {
-		guard candidate == reference, consumers.contains(consumer), knownIssues.isEmpty,
+		guard candidate == reference, consumers.contains(consumer),
 			let dump = try? SemanticDump(fixture: fixture),
 			case .integers(let dimensions)? = dump.fields["epf_sharpness.dimensions"],
 			case .integers(let values)? = dump.fields["epf_sharpness.values"],
@@ -316,10 +316,6 @@ struct DCGroupSharpnessTests {
 				? .selectedSharpnessTokens : .jpegSharpnessMatchesReference
 			#expect(proof.verifies(proof.reference, consumer: consumer))
 			#expect(!proof.verifies(proof.reference + "-other", consumer: consumer))
-			#expect(
-				!proof.verifies(
-					proof.reference, consumer: consumer,
-					knownIssues: ["GER-3386"]))
 			let wrongConsumer: SharpnessProofCase.Consumer =
 				proof.jpegInput == nil
 				? .actualJPEGSharpnessCrossCheck : .selectedSharpnessTokens

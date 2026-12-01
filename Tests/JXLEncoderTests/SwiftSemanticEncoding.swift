@@ -169,8 +169,7 @@ enum SwiftSemanticEncoding {
 				contextsPerSet: analysis.acContextsPerSet)
 		} else {
 			acCode = SectionOptimizer.optimize(
-				sections: &sections, range: acRange, baseCode: acCode,
-				allowANS: true)
+				sections: &sections, range: acRange, baseCode: acCode)
 		}
 		altering.acCode(&acCode)
 		sections[0] = SectionWriter(prewritten: dcGlobal)

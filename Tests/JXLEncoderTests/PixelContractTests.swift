@@ -16,16 +16,9 @@ struct PixelSemanticFixtureTests {
 			#expect(
 				!emitted.fields.isEmpty,
 				"missing \(category) emitter for \(entry.name)")
-			if !entry.knownIssues[category, default: []].isEmpty {
-				let issues = entry.knownIssues[category, default: []].sorted()
-				withKnownIssue(Comment(rawValue: issues.joined(separator: ", "))) {
-					#expect(emitted.differences(from: reference).isEmpty)
-				}
-			} else {
-				#expect(
-					emitted.differences(from: reference).isEmpty,
-					"\(entry.name)#\(category)")
-			}
+			#expect(
+				emitted.differences(from: reference).isEmpty,
+				"\(entry.name)#\(category)")
 		}
 	}
 
@@ -531,7 +524,6 @@ extension QuantizerTests {
 	)
 	func quantizedConversionMatchesReferenceOnBoundedValues() throws {
 		let comparison = SemanticPrimitiveCase.e4BoundedQuantization
-		#expect(comparison.knownIssues.isEmpty)
 		let reference = try SemanticDump(fixture: comparison.fixture)
 		let expected = reference.restricted(to: [comparison.category])
 		#expect(reference.fields["quantized_ac.neon_target"] == .integers([1]))
@@ -562,7 +554,6 @@ extension ReciprocalEstimateTests {
 		let reference = try SemanticDump(fixture: comparison.fixture)
 		let expected = reference.restricted(to: [comparison.category])
 		#expect(reference.fields["quant_bias.neon_target"] == .integers([1]))
-		#expect(comparison.knownIssues.isEmpty)
 		var emitted = SemanticDump()
 		emitted.record("quant_bias.neon_target", .integers([1]))
 		for channel in comparison.channels {

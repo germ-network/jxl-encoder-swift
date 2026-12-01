@@ -42,15 +42,16 @@ struct OneShotByteStabilityTests {
 	// again for the size header's ratio form (IH-07, headers.cc:67-94: 600x400 is
 	// 3/2), and for the colour encoding's all_default form (IH-02,
 	// color_encoding_internal.cc:145-149), and for the 8-bit sample format that makes
-	// pixel ImageMetadata all_default (IH-01, image_metadata.cc:283-287). Only the
-	// codestream header changed.
+	// pixel ImageMetadata all_default (IH-01, image_metadata.cc:283-287); all four
+	// digests were re-pinned when non-streaming ANS AC codes moved to
+	// log_alpha_size 7 (SW-10, enc_ans.cc:725).
 	static let eightGroup =
-		"0a11c613d493a9b25fed77f78d74e48f1a7de17180fa665435309383f7bb096e"
+		"6618e8b2a343b38157f3cb66f50331f4f81b1fb23da697a46c15332f49621a5d"
 	static let resampled =
-		"46fe45a380f80b6526c1be8c1d493582d9acc3d239f5866ac59c0b95187bfdaf"
+		"4f9e7e9f43c9802073386cec0fdc6af4b5e2caf441092eae172aa535a1509eb7"
 	static let jpeg = [
-		"f9e2d3a578b0d7e7d9bd5a527aeb874adbd83cb7666691bff7af919baa153924",
-		"0cd0a6e9df7d3d5341a8bb312f0c06571109c31582fb2dba69f66e26aa2b4b86",
+		"4de66b2a52daf6f666d83012e2c021f238e55670d7f3c849570a2c8e65cadfeb",
+		"7b4b28db8098b70c2c5ec33f8f931d739ff0d2a16553f41c989a678208a7fbeb",
 	]
 
 	static func sha256Hex(_ bytes: [UInt8]) -> String {

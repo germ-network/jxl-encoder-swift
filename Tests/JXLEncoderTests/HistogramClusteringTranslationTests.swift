@@ -10,7 +10,6 @@ struct HistogramCostProofCase: Sendable {
 		case termAccumulation
 		case combinedMinusFirstMinusSecond
 		case emptyInputZero
-		case unresolved
 	}
 
 	let fixture: String
@@ -65,28 +64,11 @@ struct HistogramCostProofCase: Sendable {
 	}
 }
 
-private struct FloatCostDiagnostic: Sendable {
-	let fixture: String
-	let nativeField: String
-	let swiftValue: Float
-	let nativeValue: Float
-	let signedDelta: Float
-	let signedULPDelta: Int64
-	let firstDivergingOperation: HistogramCostProofCase.Operation?
-
-	var description: String {
-		"\(fixture) \(nativeField): Swift=\(swiftValue) native=\(nativeValue) "
-			+ "delta=\(signedDelta) ulpDelta=\(signedULPDelta) "
-			+ "firstDivergingOperation=\(firstDivergingOperation?.rawValue ?? "none")"
-	}
-}
-
 @Suite("Upstream e4 histogram clustering")
 struct HistogramClusteringTranslationTests {
 	@Test
 	func shannonCostUsesAnalyticTermsAndSwiftReduction() throws {
 		let analyticCounts: [[UInt32]] = [[], [8], [4, 4], [2, 2, 2, 2]]
-		let perTermCounts: [UInt32] = [3, 0, 5, 7, 9]
 		let proof = HistogramCostProofCase.roundedCost
 		let roundedTotal = try EntropyReferenceFixture.load(
 			proof.fixture)
@@ -122,74 +104,19 @@ struct HistogramClusteringTranslationTests {
 			histogram.computeBitCost()
 			analyticCosts.append(histogram.bitCost)
 		}
-		var perTerm = Histogram()
-		for (symbol, count) in perTermCounts.enumerated() {
-			perTerm.counts[symbol] = count
-			perTerm.totalCount += Int(count)
-		}
-		perTerm.computeBitCost()
-		let inverseTotal = 1.0 / Float(perTerm.totalCount)
-		var perBinTerms: [Float] = []
-		for count in perTermCounts {
-			let value = Float(count)
-			if count == 0 || value == Float(perTerm.totalCount) {
-				perBinTerms.append(0)
-				continue
-			}
-			perBinTerms.append(-(value * FastMath.log2(inverseTotal * value)))
-		}
-		var leftToRight: Float = 0
-		for term in perBinTerms { leftToRight += term }
-		let reductionCounts: [UInt32] = [
-			511_835, 609_709, 128_043, 579_356, 793_822, 787_856, 59_456, 194_498,
-			128_268, 702_709, 329_019, 477_493, 50_554, 964_476, 996_148, 945_260,
-			905_508, 395_548, 729_126, 527_050, 315_437, 574_725, 845_840, 828_396,
-			394_900, 217_088, 851_621, 202_291, 346_378, 657_774, 160_264, 614_604,
-		]
-		var reductionHistogram = Histogram()
-		for (symbol, count) in reductionCounts.enumerated() {
-			reductionHistogram.counts[symbol] = count
-			reductionHistogram.totalCount += Int(count)
-		}
-		reductionHistogram.computeBitCost()
-		let reductionInverseTotal = 1.0 / Float(reductionHistogram.totalCount)
-		var swiftReduction: Float = 0
-		for count in reductionCounts {
-			let value = Float(count)
-			swiftReduction += -(value * FastMath.log2(reductionInverseTotal * value))
-		}
 		let nativeValues = try floats(
 			roundedTotal.expected, "entropy.clusters.input_shannon_entropy")
-		let diagnostics = zip(sourceHistograms.indices, nativeValues).map {
-			index, nativeValue -> FloatCostDiagnostic in
-			let swiftValue = sourceHistograms[index].bitCost
-			return FloatCostDiagnostic(
-				fixture: proof.fixture,
-				nativeField: "entropy.clusters.input_shannon_entropy[\(index)]",
-				swiftValue: swiftValue, nativeValue: nativeValue,
-				signedDelta: swiftValue - nativeValue,
-				signedULPDelta: Int64(swiftValue.bitPattern)
-					- Int64(nativeValue.bitPattern),
-				firstDivergingOperation: swiftValue.bitPattern
-					== nativeValue.bitPattern
-					? nil : .unresolved)
-		}
 		#expect(
 			analyticCosts == [
 				0, 0, -8 * FastMath.log2(0.5), -8 * FastMath.log2(0.25),
 			])
-		#expect(perTerm.bitCost.bitPattern == leftToRight.bitPattern)
-		#expect(reductionHistogram.bitCost.bitPattern == swiftReduction.bitPattern)
-		#expect(diagnostics.count == nativeValues.count)
-		#expect(
-			diagnostics.allSatisfy { diagnostic in
-				diagnostic.fixture == proof.fixture
-					&& proof.nativeFields.contains {
-						diagnostic.nativeField.hasPrefix($0)
-					}
-			})
-		for diagnostic in diagnostics where diagnostic.signedULPDelta != 0 {
-			print(diagnostic.description)
+		#expect(sourceHistograms.count == nativeValues.count)
+		for (index, nativeValue) in nativeValues.enumerated() {
+			let swiftValue = sourceHistograms[index].bitCost
+			#expect(
+				swiftValue.bitPattern == nativeValue.bitPattern,
+				"\(proof.fixture) input_shannon_entropy[\(index)]: Swift=\(swiftValue) native=\(nativeValue)"
+			)
 		}
 	}
 
@@ -207,7 +134,6 @@ struct HistogramClusteringTranslationTests {
 		let distanceProofs = HistogramCostProofCase.all.filter {
 			$0.decisions.contains("HC-02")
 		}
-		var diagnostics: [FloatCostDiagnostic] = []
 		for proof in distanceProofs {
 			let fixture = try EntropyReferenceFixture.load(proof.fixture)
 			var sourceHistograms = try histograms(from: fixture)
@@ -222,18 +148,10 @@ struct HistogramClusteringTranslationTests {
 			for index in sourceHistograms.indices {
 				let swiftValue = sourceHistograms[index].bitCost
 				let nativeValue = nativeValues[index]
-				diagnostics.append(
-					FloatCostDiagnostic(
-						fixture: proof.fixture,
-						nativeField:
-							"entropy.clusters.input_shannon_entropy[\(index)]",
-						swiftValue: swiftValue, nativeValue: nativeValue,
-						signedDelta: swiftValue - nativeValue,
-						signedULPDelta: Int64(swiftValue.bitPattern)
-							- Int64(nativeValue.bitPattern),
-						firstDivergingOperation: swiftValue.bitPattern
-							== nativeValue.bitPattern
-							? nil : .unresolved))
+				#expect(
+					swiftValue.bitPattern == nativeValue.bitPattern,
+					"\(proof.fixture) input_shannon_entropy[\(index)]: Swift=\(swiftValue) native=\(nativeValue)"
+				)
 			}
 			var combined = sourceHistograms[0]
 			combined.add(sourceHistograms[1])
@@ -244,18 +162,6 @@ struct HistogramClusteringTranslationTests {
 			let actualDistance = HistogramCluster.distance(
 				sourceHistograms[0], sourceHistograms[1])
 			#expect(actualDistance.bitPattern == expectedDistance.bitPattern)
-		}
-		#expect(diagnostics.count >= distanceProofs.count * 2)
-		#expect(
-			diagnostics.allSatisfy { diagnostic in
-				distanceProofs.contains {
-					$0.fixture == diagnostic.fixture
-						&& $0.nativeFields.contains(
-							where: diagnostic.nativeField.hasPrefix)
-				}
-			})
-		for diagnostic in diagnostics where diagnostic.signedULPDelta != 0 {
-			print(diagnostic.description)
 		}
 	}
 
@@ -328,6 +234,20 @@ struct HistogramClusteringTranslationTests {
 		#expect(clustered.contextMap == [0, 0, 0])
 	}
 
+	@Test("clusterBest caps initial clusters at clustersLimit (enc_cluster.cc:264-266)")
+	func clusterBestCapsAtClustersLimit() {
+		let count = HistogramCluster.clustersLimit + 1
+		let histograms: [Histogram] = (0..<count).map { symbol in
+			var histogram = Histogram()
+			for _ in 0..<200 { histogram.add(UInt32(symbol)) }
+			return histogram
+		}
+		let result = HistogramCluster.clusterBest(histograms)
+		#expect(result.clusters.count == HistogramCluster.clustersLimit)
+		#expect(result.contextMap.count == count)
+		#expect(result.contextMap.allSatisfy { Int($0) < HistogramCluster.clustersLimit })
+	}
+
 	@Test
 	func prefixSelectionMatchesOriginalHistogramSingletonFixtures() throws {
 		for (name, expectedPrefixCode) in [
@@ -356,7 +276,7 @@ struct HistogramClusteringTranslationTests {
 			var sections = [section]
 			let actual = SectionOptimizer.optimize(
 				sections: &sections, range: 0..<sections.count,
-				baseCode: baseCode, allowANS: true)
+				baseCode: baseCode)
 			let expectedUsePrefixCode = try fixture.integers(
 				fixture.expected, "entropy.coder_choice.use_prefix_code")
 			let expectedContextMap = try fixture.integers(
@@ -389,7 +309,7 @@ struct HistogramClusteringTranslationTests {
 		var sections = [section]
 		let optimized = SectionOptimizer.optimize(
 			sections: &sections, range: 0..<sections.count,
-			baseCode: .staticAC, allowANS: true)
+			baseCode: .staticAC)
 		#expect(optimized.ansHistograms?.count == 1)
 		#expect(optimized.ansHistograms?.first?.method == selected.method)
 		#expect(
@@ -405,29 +325,6 @@ struct HistogramClusteringTranslationTests {
 				})
 		#expect(selected.method == 7)
 		#expect(sections[0].staged.isEmpty)
-
-		var rawSection = section
-		rawSection.writeRaw(1, 1)
-		var rawSections = [rawSection]
-		let prefixFallback = SectionOptimizer.optimize(
-			sections: &rawSections, range: 0..<rawSections.count,
-			baseCode: .staticAC, allowANS: true)
-		#expect(prefixFallback.ansInfoTables == nil)
-		#expect(prefixFallback.ansHistograms == nil)
-
-		var eligibleSections = [section]
-		let eligible = SectionOptimizer.optimize(
-			sections: &eligibleSections, range: 0..<eligibleSections.count,
-			baseCode: .staticAC, allowANS: true)
-		#expect(eligible.ansHistograms?.count == 1)
-
-		var forcedPrefixSections = [section]
-		let forcedPrefix = SectionOptimizer.optimize(
-			sections: &forcedPrefixSections,
-			range: 0..<forcedPrefixSections.count,
-			baseCode: .staticAC, allowANS: false)
-		#expect(forcedPrefix.ansInfoTables == nil)
-		#expect(forcedPrefix.ansHistograms == nil)
 	}
 }
 
@@ -484,17 +381,10 @@ func assertFloatFields(
 		#expect(actualValues.count == expectedValues.count, Comment(rawValue: field))
 		for (index, pair) in zip(actualValues, expectedValues).enumerated() {
 			let (swiftValue, nativeValue) = pair
-			let diagnostic = FloatCostDiagnostic(
-				fixture: fixture,
-				nativeField: "\(field)[\(index)]",
-				swiftValue: swiftValue,
-				nativeValue: nativeValue,
-				signedDelta: swiftValue - nativeValue,
-				signedULPDelta: Int64(swiftValue.bitPattern)
-					- Int64(nativeValue.bitPattern),
-				firstDivergingOperation: swiftValue.bitPattern
-					== nativeValue.bitPattern ? nil : .unresolved)
-			if diagnostic.signedULPDelta != 0 { print(diagnostic.description) }
+			#expect(
+				swiftValue.bitPattern == nativeValue.bitPattern,
+				"\(fixture) \(field)[\(index)]: Swift=\(swiftValue) (0x\(String(swiftValue.bitPattern, radix: 16))) native=\(nativeValue) (0x\(String(nativeValue.bitPattern, radix: 16)))"
+			)
 		}
 	}
 }

@@ -145,7 +145,6 @@ struct QuantizerTests {
 	)
 	func e4DeadZonesMatchReferenceAtThresholdBounds() throws {
 		let comparison = SemanticPrimitiveCase.e4Boundary
-		#expect(comparison.knownIssues.isEmpty)
 		let reference = try SemanticDump(fixture: comparison.fixture)
 		let expected = reference.restricted(to: [comparison.category])
 		func integers(_ name: String) -> [Int64]? {
@@ -234,7 +233,6 @@ struct QuantizerTests {
 	)
 	func e4CallerQuantizedCoefficientsMatchReference() throws {
 		let comparison = SemanticPrimitiveCase.e4CallerPolicy
-		#expect(comparison.knownIssues.isEmpty)
 		let fixture = try SemanticDump(fixture: comparison.fixture)
 		let expectedCaller = fixture.restricted(to: [comparison.category])
 		let input = try StageDump(fixture: "e4_caller_witness")

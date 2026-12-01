@@ -35,25 +35,23 @@ struct Histogram {
 		totalCount += other.totalCount
 	}
 
-	/// Shannon entropy. `lanes` accumulates in the four lanes libjxl's vector
-	/// loop uses on arm64 (NEON), so near-tied distances break the same way as
-	/// the reference harness; otherwise the sum runs left to right.
-	mutating func computeBitCost(lanes useLanes: Bool = false) {
+	/// Shannon entropy accumulated in four lanes (symbol `i` into lane `i & 3`)
+	/// and reduced as `(l0 + l1) + (l2 + l3)`, matching libjxl `HistogramEntropy`
+	/// on NEON (enc_cluster.cc:64-81).
+	mutating func computeBitCost() {
 		bitCost = 0
 		guard totalCount != 0 else { return }
 		let total = Float(totalCount)
 		let inverseTotal = 1.0 / total
-		var cost: Float = 0
 		var lanes = SIMD4<Float>(repeating: 0)
 		for i in counts.indices {
 			let count = counts[i]
 			precondition(count <= UInt32(Int32.max))
 			let value = Float(count)
 			if count == 0 || value == total { continue }
-			let term = -(value * FastMath.log2(inverseTotal * value))
-			if useLanes { lanes[i & 3] += term } else { cost += term }
+			lanes[i & 3] += -(value * FastMath.log2(inverseTotal * value))
 		}
-		bitCost = useLanes ? (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]) : cost
+		bitCost = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3])
 	}
 }
 
@@ -91,13 +89,13 @@ extension Histogram {
 
 enum HistogramCluster {
 	/// Merging two contexts costs the difference between the combined code and
-	/// the two separate ones.
-	static func distance(_ a: Histogram, _ b: Histogram, lanes: Bool = false) -> Float {
+	/// the two separate ones (enc_cluster.cc:84-103).
+	static func distance(_ a: Histogram, _ b: Histogram) -> Float {
 		guard a.totalCount != 0, b.totalCount != 0 else { return 0 }
 		var combined = Histogram()
 		combined.add(a)
 		combined.add(b)
-		combined.computeBitCost(lanes: lanes)
+		combined.computeBitCost()
 		return Float(combined.bitCost - a.bitCost - b.bitCost)
 	}
 
@@ -169,7 +167,7 @@ enum HistogramCluster {
 		}
 		var input = input
 		var previous = previous
-		for i in previous.indices { previous[i].computeBitCost(lanes: true) }
+		for i in previous.indices { previous[i].computeBitCost() }
 		let unassigned = UInt32.max
 		var output: [Histogram] = []
 		var symbols = [UInt32](repeating: unassigned, count: input.count)
@@ -182,7 +180,7 @@ enum HistogramCluster {
 				dists[i] = 0
 				continue
 			}
-			input[i].computeBitCost(lanes: true)
+			input[i].computeBitCost()
 			if input[i].totalCount > input[largest].totalCount { largest = i }
 		}
 		for i in 0..<input.count where dists[i] != 0 {
@@ -202,7 +200,7 @@ enum HistogramCluster {
 			dists[largest] = 0
 			largest = 0
 			for i in 0..<input.count where dists[i] != 0 {
-				let d = distance(input[i], output[output.count - 1], lanes: true)
+				let d = distance(input[i], output[output.count - 1])
 				dists[i] = min(d, dists[i])
 				if dists[i] > dists[largest] { largest = i }
 			}
@@ -216,8 +214,7 @@ enum HistogramCluster {
 				let d =
 					j < previous.count
 					? klDivergence(input[i], coding: previous[j])
-					: distance(
-						input[i], output[j - previous.count], lanes: true)
+					: distance(input[i], output[j - previous.count])
 				if d < bestDistance {
 					best = j
 					bestDistance = d
@@ -225,7 +222,7 @@ enum HistogramCluster {
 			}
 			if best >= previous.count {
 				output[best - previous.count].add(input[i])
-				output[best - previous.count].computeBitCost(lanes: true)
+				output[best - previous.count].computeBitCost()
 			}
 			symbols[i] = UInt32(best)
 		}
@@ -238,7 +235,7 @@ enum HistogramCluster {
 		guard actual.totalCount != 0 else { return 0 }
 		guard coding.totalCount != 0 else { return .infinity }
 		var actual = actual
-		actual.computeBitCost(lanes: true)
+		actual.computeBitCost()
 		let inverseTotal = 1.0 / Float(coding.totalCount)
 		var lanes = SIMD4<Float>(repeating: 0)
 		for i in actual.counts.indices where actual.counts[i] != 0 {
@@ -266,8 +263,9 @@ enum HistogramCluster {
 		guard histograms.count > 1 else {
 			return (histograms, [UInt8](repeating: 0, count: histograms.count))
 		}
+		// Cap initial clusters at clustersLimit (enc_cluster.cc:265-266).
 		var (clusters, symbols) = fastCluster(
-			histograms, maxHistograms: histograms.count)
+			histograms, maxHistograms: min(clustersLimit, histograms.count))
 		var costs = clusters.map(populationCost)
 		var versions = [UInt32](repeating: 1, count: clusters.count)
 		var renumbering = Array(clusters.indices)

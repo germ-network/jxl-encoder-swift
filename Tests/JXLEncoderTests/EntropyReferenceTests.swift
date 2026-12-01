@@ -530,44 +530,33 @@ struct EntropyReferenceTests {
 		#expect(
 			actual.fields["entropy.tree_entropy.context_map"]
 				== fixture.expected.fields["entropy.tree_entropy.context_map"])
-		guard
-			case .integers(let tableLengths)? = fixture.expected.fields[
-				"entropy.tree_entropy.table_lengths"]
-		else { throw SemanticDumpError.unimplemented }
 		#expect(
-			actual.fields["entropy.tree_entropy.prefix_code_count"]
-				== .integers([Int64(tableLengths.count)]))
-		withKnownIssue(Comment(rawValue: "GER-3386: tree entropy coding")) {
-			#expect(
-				actual.fields["entropy.tree_entropy.use_prefix_code"]
-					== .integers([1]))
-			#expect(
-				actual.fields["entropy.tree_entropy.code_bit_count"]
-					== .integers([202]))
-			#expect(
-				actual.fields["entropy.tree_entropy.stream_bit_count"]
-					== .integers([908]))
-			#expect(
-				actual.fields["entropy.tree_entropy.full_bit_count"]
-					== .integers([910]))
-		}
+			actual.fields["entropy.tree_entropy.use_prefix_code"]
+				== .integers([0]))
+		#expect(
+			actual.fields["entropy.tree_entropy.log_alpha_size"]
+				== .integers([7]))
+		#expect(
+			actual.fields["entropy.tree_entropy.bit_count"]
+				== .integers([768]))
 		guard
-			case .integers(let prefixDepths)? = actual.fields[
-				"entropy.tree_entropy.prefix_depths"],
-			case .integers(let prefixBits)? = actual.fields[
-				"entropy.tree_entropy.prefix_bits"]
+			case .integers(let actualBytes)? = actual.fields[
+				"entropy.tree_entropy.bytes"]
 		else { throw SemanticDumpError.unimplemented }
-		#expect(prefixDepths.count == tableLengths.count * 64)
-		#expect(prefixBits.count == tableLengths.count * 64)
+		#expect(actualBytes.count == 96)
 		var comparableSwift = SemanticDump()
-		for field in ["context_map", "use_prefix_code", "bit_count", "bytes"] {
+		for field in [
+			"context_map", "use_prefix_code", "log_alpha_size", "bit_count", "bytes",
+		] {
 			guard let value = actual.fields["entropy.tree_entropy.\(field)"] else {
 				throw SemanticDumpError.unimplemented
 			}
 			comparableSwift.record("entropy.tree_entropy.\(field)", value)
 		}
 		var comparableReference = SemanticDump()
-		for field in ["context_map", "use_prefix_code", "bit_count", "bytes"] {
+		for field in [
+			"context_map", "use_prefix_code", "log_alpha_size", "bit_count", "bytes",
+		] {
 			guard let value = fixture.expected.fields["entropy.tree_entropy.\(field)"]
 			else {
 				throw SemanticDumpError.unimplemented
@@ -575,12 +564,7 @@ struct EntropyReferenceTests {
 			comparableReference.record("entropy.tree_entropy.\(field)", value)
 		}
 		let differences = comparableSwift.differences(from: comparableReference)
-		let knownDifferences: Set<String> = [
-			"entropy.tree_entropy.use_prefix_code",
-			"entropy.tree_entropy.bit_count",
-			"entropy.tree_entropy.bytes",
-		]
-		#expect(Set(differences.map(\.field)) == knownDifferences, "\(differences)")
+		#expect(differences.isEmpty, "\(differences)")
 		#expect(
 			fixture.expected.fields["entropy.tree_entropy.ans_strategy"]
 				== .integers([1]))
@@ -590,9 +574,6 @@ struct EntropyReferenceTests {
 		#expect(
 			fixture.expected.fields["entropy.tree_entropy.clustering"] == .integers([1])
 		)
-		#expect(
-			fixture.expected.fields["entropy.tree_entropy.ans_strategy"]
-				== .integers([1]))
 		#expect(
 			fixture.expected.fields["entropy.tree_entropy.lz77_method"]
 				== .integers([0]))

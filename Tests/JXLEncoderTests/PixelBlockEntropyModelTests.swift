@@ -314,10 +314,7 @@ struct PixelBlockEntropyModelTests {
 			subsampling: .none,
 			order: Array(repeating: ACTokenizer.coeffOrder, count: 3),
 			blockContextMap: model, rawQuantField: [10, 11], writer: &writer)
-		let tokens = writer.staged.compactMap { record -> (UInt32, UInt32)? in
-			if case .token(let context, let value) = record { return (context, value) }
-			return nil
-		}
+		let tokens = writer.staged.map { ($0.context, $0.value) }
 		#expect(tokens.count == 12)
 		for block in 0..<2 {
 			for channel in ACTokenizer.channelOrder {

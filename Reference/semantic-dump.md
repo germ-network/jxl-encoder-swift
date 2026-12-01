@@ -155,23 +155,9 @@ configuration, tree limit, and histogram lengths; the portable consumers read
 the recorded inputs and compare each output. Static prefix-code serialization
 remains an inherited-tiny regression.
 
-## Expected divergence
+## Strict comparison
 
-A fixture for a decision Swift hasn't translated yet still runs. Expected
-divergence is recorded per corpus entry **and category**
-(`SemanticCorpusEntry.knownIssues`, category → set of issues): each (entry,
-category) pair is its own test case, and only a listed pair runs under
-`withKnownIssue("GER-338x …")`, naming every issue that must land before it
-matches. Other categories of the same entry are compared normally. A known
-issue covers every field of its category for that entry, so it also hides any
-other difference within that category. When one field diverges and the rest
-should stay compared, the category owner splits the category or narrows the
-field set covered by the known issue. A listed pair turns red the moment Swift
-starts matching, which is the cue to remove it. Stage fixtures (`*.dump`) follow
-the same rule per fixture (`StageFixtureKnownIssues`).
-
-A fixture compared under a known issue verifies nothing: an inventory
-`fixture` reference (`<path>#<category>` for a `.sem`) to it is a violation.
+Every semantic and stage fixture is compared strictly with no known-issue mask.
 Never weaken a tolerance or drop a field to make a fixture pass.
 
 ## Adding a category (lanes B, C and D)
