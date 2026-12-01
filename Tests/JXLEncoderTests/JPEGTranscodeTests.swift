@@ -88,7 +88,7 @@ struct JPEGTranscodeTests {
 		}
 	}
 
-	/// The component count no longer gates admission; the profile alone does.
+	/// Admission depends on the profile alone, whatever the source's component count.
 	@Test("a grayscale source admits a profile")
 	func grayscaleSourceAdmitsProfile() throws {
 		let profile = try ImageHeaderTests.displayP3().bytes

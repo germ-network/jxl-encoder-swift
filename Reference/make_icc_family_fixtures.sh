@@ -28,6 +28,11 @@ if [[ "$CJPEG_OUTPUT" != *"version $JPEG_TURBO_VERSION"* ]]; then
 	echo "Error: cjpeg version mismatch. Pinned: $JPEG_TURBO_VERSION, found: $CJPEG_OUTPUT" >&2
 	exit 1
 fi
+DJXL_OUTPUT="$("$BUILD/tools/djxl" --version 2>&1 || true)"
+if [[ "$DJXL_OUTPUT" != *"v${LIBJXL_TAG#v}"* ]]; then
+	echo "Error: djxl is not the pinned $LIBJXL_TAG: $DJXL_OUTPUT" >&2
+	exit 1
+fi
 CJXL_OUTPUT="$("$BUILD/tools/cjxl" --version 2>&1 || true)"
 if [[ "$CJXL_OUTPUT" != *"v${LIBJXL_TAG#v}"* ]]; then
 	echo "Error: cjxl is not the pinned $LIBJXL_TAG: $CJXL_OUTPUT" >&2

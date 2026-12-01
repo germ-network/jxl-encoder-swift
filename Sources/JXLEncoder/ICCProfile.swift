@@ -39,7 +39,7 @@ public struct ICCProfile: Equatable, Sendable {
 		case invalidDeclaredSize
 		/// No 'acsp' file signature at byte 36.
 		case badSignature
-		/// Major version above 4 (skcms.cc:1391-1395).
+		/// Major version above 4 (skcms.cc:1389-1393).
 		case unsupportedVersion
 		/// Profile connection space other than 'XYZ ' or 'Lab ' (skcms.cc:1414-1416).
 		case unsupportedConnectionSpace
@@ -78,7 +78,7 @@ public struct ICCProfile: Equatable, Sendable {
 		case truncatedParametricCurve
 		/// A 'para' type 1 or 2 with zero slope, or a function skcms's
 		/// `skcms_TransferFunction_isSRGBish` rejects: non-finite, negative
-		/// a, c, d or g, or a·d + b < 0 (skcms.cc:135-190, 647).
+		/// a, c, d or g, or a·d + b < 0 (skcms.cc:135-190, 643).
 		case invalidParametricCurve
 		/// A well-formed 'chad' that `skcms_Matrix3x3_invert` rejects: zero
 		/// determinant or a non-finite float reciprocal (skcms.cc:1930-1941,
@@ -297,7 +297,7 @@ public struct ICCProfile: Equatable, Sendable {
 			}
 		}
 
-		/// `read_curve_para` (skcms.cc:577-650).
+		/// `read_curve_para` (skcms.cc:577-644).
 		private mutating func readParametric(_ tag: ArraySlice<UInt8>) throws(Rejection) {
 			guard tag.count >= 12 else { throw .truncatedParametricCurve }
 			let type = Int(tag[tag.startIndex + 8]) << 8 | Int(tag[tag.startIndex + 9])
@@ -326,10 +326,8 @@ public struct ICCProfile: Equatable, Sendable {
 		func callAsFunction(_ x: Float) -> Float {
 			if !table.isEmpty {
 				let index = max(0, min(x, 1)) * Float(table.count - 1)
-				let low = min(Int(index), table.count - 1)
-				let high = min(
-					Int(Float(bitPattern: (index + 1).bitPattern - 1)),
-					table.count - 1)
+				let low = Int(index)
+				let high = Int(Float(bitPattern: (index + 1).bitPattern - 1))
 				let (l, h) = (
 					Float(table[low]) * (1 / 65535),
 					Float(table[high]) * (1 / 65535)

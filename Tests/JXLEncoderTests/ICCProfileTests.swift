@@ -226,7 +226,7 @@ struct ICCProfileTests {
 		}
 	}
 
-	/// skcms rejects only a major version above 4 (skcms.cc:1391-1395).
+	/// skcms rejects only a major version above 4 (skcms.cc:1389-1393).
 	@Test("version 2 and other majors up to 4 are admitted")
 	func majorVersionsUpToFourAccepted() {
 		for major: UInt8 in [0, 2, 3, 4] {

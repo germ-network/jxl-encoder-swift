@@ -34,15 +34,11 @@
 		/// fixture's recompression to the source's colours and colour model.
 		@Test("family profiles keep their colour meaning under ImageIO")
 		func familyProfilesPreserveDecodedColors() throws {
-			// ColorSync rejects the compact Gray profiles ('kTRC' and 'desc' tags
-			// overlap), so their decoded values are not comparable; the colour model
-			// still must survive.
-			let cases: [(name: String, comparesValues: Bool)] = [
-				("icc_srgb_v2_curv", true), ("icc_rec2020_g24_v4", true),
-				("icc_cicp_srgb", true), ("icc_sgrey_v4_gray", false),
-				("icc_sgrey_v2_curv_gray", false),
+			let names = [
+				"icc_srgb_v2_curv", "icc_rec2020_g24_v4", "icc_cicp_srgb",
+				"icc_sgrey_v4_gray", "icc_sgrey_v2_curv_gray",
 			]
-			for (name, comparesValues) in cases {
+			for name in names {
 				let source = try Self.fixture(name)
 				let output = try JXLEncoderApple.encode(data: source)
 				#expect(
@@ -51,10 +47,9 @@
 				#expect(
 					Self.colorModel(output) == Self.colorModel(source),
 					"\(name) colour model")
-				if comparesValues {
-					let error = try Self.meanError(output, against: source)
-					#expect(error < 3, "\(name) \(error)")
-				}
+				let error = try Self.meanError(
+					output, against: source, ignoringLastRowAndColumn: true)
+				#expect(error < 3, "\(name) \(error)")
 			}
 		}
 
@@ -212,18 +207,27 @@
 			return (w, h, rgb)
 		}
 
+		/// `ignoringLastRowAndColumn` skips the bottom row and right column, which
+		/// ImageIO's JPEG XL decoder leaves zero for a grayscale image of any
+		/// provenance, including the pinned cjxl's own output for the same JPEG.
 		static func meanError(
 			_ encoded: Data, against source: Data,
-			in space: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+			in space: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!,
+			ignoringLastRowAndColumn: Bool = false
 		) throws -> Double {
 			let ours = try #require(Self.samples(encoded, in: space))
 			let reference = try #require(Self.samples(source, in: space))
 			try #require(ours.width == reference.width)
 			try #require(ours.height == reference.height)
-			let total = zip(ours.rgb, reference.rgb).reduce(0.0) {
-				$0 + abs(Double($1.0) - Double($1.1))
+			let kept = (0..<ours.rgb.count).filter {
+				!ignoringLastRowAndColumn
+					|| (($0 / 3) % ours.width != ours.width - 1
+						&& ($0 / 3) / ours.width != ours.height - 1)
 			}
-			return total / Double(ours.rgb.count)
+			let total = kept.reduce(0.0) {
+				$0 + abs(Double(ours.rgb[$1]) - Double(reference.rgb[$1]))
+			}
+			return total / Double(kept.count)
 		}
 
 		// MARK: - Which path each input takes
