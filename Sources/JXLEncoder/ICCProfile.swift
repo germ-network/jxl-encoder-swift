@@ -158,22 +158,34 @@ public struct ICCProfile: Equatable, Sendable {
 		}
 
 		let channels = ["r", "g", "b"]
+		let colorSpace = Self.colorSpace(dataSpace: dataSpace)
+		let connectsThroughXYZ = Self.be32(profile, 20) == Self.signature("XYZ ")
 		var curves: [TransferFunction] = []
-		if channels.allSatisfy({ tags[Self.signature($0 + "TRC")] != nil }) {
-			for channel in channels {
-				curves.append(try TransferFunction(try tag(channel + "TRC")))
-			}
-		}
 		var colorants: [[Float]] = []
-		if channels.allSatisfy({ tags[Self.signature($0 + "XYZ")] != nil }) {
-			for channel in channels { colorants.append(try xyz(channel + "XYZ")) }
+		var usable = false
+		if colorSpace == .gray, let kTRC = tags[Self.signature("kTRC")] {
+			curves = [try TransferFunction(kTRC)]
+			usable = connectsThroughXYZ
+		} else {
+			if channels.allSatisfy({ tags[Self.signature($0 + "TRC")] != nil }) {
+				for channel in channels {
+					curves.append(
+						try TransferFunction(try tag(channel + "TRC")))
+				}
+			}
+			if channels.allSatisfy({ tags[Self.signature($0 + "XYZ")] != nil }) {
+				for channel in channels {
+					colorants.append(try xyz(channel + "XYZ"))
+				}
+			}
+			usable = curves.count == 3 && colorants.count == 3
 		}
 		for name in ["A2B0", "A2B1", "B2A0", "B2A1"] where tags[Self.signature(name)] != nil
 		{
 			throw .lutTagPresent
 		}
 		guard tags[Self.signature("cicp")] == nil else { throw .highDynamicRangeTransfer }
-		guard curves.count == 3, colorants.count == 3 else { throw .notUsableAsSource }
+		guard usable else { throw .notUsableAsSource }
 
 		let white = try xyz("wtpt")
 		var inverseCHAD: [[Float]]?
@@ -192,7 +204,6 @@ public struct ICCProfile: Equatable, Sendable {
 			inverseCHAD.map { Self.product($0, white) } ?? white)
 		guard Self.isStorable(whitePoint) else { throw .degenerateWhitePoint }
 
-		let colorSpace = Self.colorSpace(dataSpace: dataSpace)
 		if colorSpace != .gray {
 			guard let toUnadapted = inverseCHAD ?? Self.bradford(toWhite: whitePoint)
 			else {

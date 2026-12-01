@@ -109,6 +109,17 @@ struct ICCProfileTests {
 				+ entries.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }
 		}
 
+		/// A 'GRAY' profile whose only tone tag is `kTRC`, keeping 'wtpt' and 'chad'.
+		static func gray(kTRC: [UInt8]) -> Builder {
+			var profile = Builder()
+			profile.setHeader(16, ascii("GRAY"))
+			for name in ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"] {
+				profile.removeTag(name)
+			}
+			profile.setTag("kTRC", kTRC)
+			return profile
+		}
+
 		static func sf32(_ values: [Int32]) -> [UInt8] {
 			ascii("sf32") + [0, 0, 0, 0] + rawFixed(values)
 		}
@@ -376,44 +387,75 @@ struct ICCProfileTests {
 
 	/// Gray kTRC with XYZ PCS is usable; primaries are skipped for kGray (jxl_cms.cc:475).
 	@Test("a Gray kTRC profile is admitted with the gray colour space")
-	func grayKTRCAccepted() {
-		Issue.record("pending")
+	func grayKTRCAccepted() throws {
+		let profile = Builder.gray(
+			kTRC: Builder.para(3, [2.4, 0.9479, 0.0521, 0.0774, 0.0405]))
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .gray)
 	}
 
 	/// kTRC goes through read_curve (skcms.cc:1422-1436).
 	@Test("a sampled Gray kTRC is admitted")
-	func graySampledKTRCAccepted() {
-		Issue.record("pending")
+	func graySampledKTRCAccepted() throws {
+		let profile = Builder.gray(kTRC: Builder.curv([0, 0x8000, 0xFFFF]))
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .gray)
 	}
 
 	/// The kTRC branch skips r/g/bTRC and r/g/bXYZ (skcms.cc:1422-1436), so malformed ones there are accepted.
 	@Test("a Gray kTRC profile never reads its r/g/b tags")
-	func grayKTRCIgnoresMatrixTags() {
-		Issue.record("pending")
+	func grayKTRCIgnoresMatrixTags() throws {
+		var profile = Builder.gray(kTRC: Builder.curv([0x0233]))
+		profile.setTRCs(Builder.ascii("sf32") + [0, 0, 0, 0])
+		for name in ["rXYZ", "gXYZ", "bXYZ"] {
+			profile.setTag(name, Builder.ascii("sf32") + [0, 0, 0, 0])
+		}
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .gray)
 	}
 
 	/// Gray sets toXYZD50 only for an XYZ PCS (skcms.cc:1430-1435).
 	@Test("a Gray kTRC with a Lab connection space is not usable")
 	func grayLabPCSNotUsable() {
-		Issue.record("pending")
+		var profile = Builder.gray(kTRC: Builder.curv([0x0233]))
+		profile.setHeader(20, Builder.ascii("Lab "))
+		Self.expectRejected(profile.bytes, .notUsableAsSource)
 	}
 
 	/// skcms.cc:1422 falls to r/g/b tags; the colour space is still gray.
 	@Test("a Gray profile without kTRC takes the RGB tag path")
-	func grayWithoutKTRCUsesMatrixTags() {
-		Issue.record("pending")
+	func grayWithoutKTRCUsesMatrixTags() throws {
+		var profile = Builder()
+		profile.setHeader(16, Builder.ascii("GRAY"))
+		// IdentifyPrimaries returns early for a gray colour space.
+		profile.setTag("rXYZ", Builder.xyz(0, 0, 0))
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .gray)
+		profile.removeTag("bTRC")
+		Self.expectRejected(profile.bytes, .notUsableAsSource)
 	}
 
 	/// skcms.cc:1424-1427.
 	@Test("a malformed kTRC is rejected")
 	func malformedKTRCRejected() {
-		Issue.record("pending")
+		// kTRC is read only for a 'GRAY' data space.
+		var rgb = Builder()
+		rgb.setTag("kTRC", Builder.ascii("sf32") + [0, 0, 0, 0])
+		Self.expectAccepted(rgb.bytes)
+		Self.expectRejected(
+			Builder.gray(kTRC: Builder.ascii("sf32") + [0, 0, 0, 0]).bytes,
+			.unsupportedCurveType)
+		Self.expectRejected(
+			Builder.gray(kTRC: Array(Builder.curv([0, 0xFFFF]).dropLast())).bytes,
+			.truncatedSampledCurve)
 	}
 
 	/// UnadaptedWhitePoint needs 'wtpt' (jxl_cms.cc:448-471).
 	@Test("a Gray profile without 'wtpt' is rejected")
 	func grayMissingWhitePointRejected() {
-		Issue.record("pending")
+		var profile = Builder.gray(kTRC: Builder.curv([0x0233]))
+		profile.removeTag("wtpt")
+		Self.expectRejected(profile.bytes, .missingTag(signature: Self.signature("wtpt")))
 	}
 
 	@Test("an illuminant more than 0.01 from D50 is rejected")
