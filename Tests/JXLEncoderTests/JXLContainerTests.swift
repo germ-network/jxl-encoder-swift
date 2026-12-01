@@ -253,6 +253,9 @@ struct JPEGCodestreamSplitTests {
 			"jbrd_empty_dht", "jbrd_fill", "jbrd_merged_tables", "jbrd_selectors",
 			"jbrd_tail", "jbrd_tail_300", "jbrd_tail_70000", "jbrd_xmp",
 			"jbrd_zero_pad_zrl", "jbrd_zrl_gaps", "jbrd_zrl_many",
+			"icc_srgb_v2_curv", "icc_rec2020_g24_v4", "icc_cicp_srgb",
+			"icc_sgrey_v4_gray", "icc_sgrey_v2_curv_gray", "icc_sgrey_v4_on_colour",
+			"icc_srgb_v2_on_gray",
 		]
 
 		/// Writes `jxl` to a file, runs `binary in.jxl out.jpg`, and returns

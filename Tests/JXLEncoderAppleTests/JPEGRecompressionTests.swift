@@ -34,7 +34,36 @@
 		/// fixture's recompression to the source's colours and colour model.
 		@Test("family profiles keep their colour meaning under ImageIO")
 		func familyProfilesPreserveDecodedColors() throws {
-			Issue.record("pending")
+			// ColorSync rejects the compact Gray profiles ('kTRC' and 'desc' tags
+			// overlap), so their decoded values are not comparable; the colour model
+			// still must survive.
+			let cases: [(name: String, comparesValues: Bool)] = [
+				("icc_srgb_v2_curv", true), ("icc_rec2020_g24_v4", true),
+				("icc_cicp_srgb", true), ("icc_sgrey_v4_gray", false),
+				("icc_sgrey_v2_curv_gray", false),
+			]
+			for (name, comparesValues) in cases {
+				let source = try Self.fixture(name)
+				let output = try JXLEncoderApple.encode(data: source)
+				#expect(
+					JXLEncoderApple.recompressedJPEG(source) == output,
+					"\(name)")
+				#expect(
+					Self.colorModel(output) == Self.colorModel(source),
+					"\(name) colour model")
+				if comparesValues {
+					let error = try Self.meanError(output, against: source)
+					#expect(error < 3, "\(name) \(error)")
+				}
+			}
+		}
+
+		static func colorModel(_ data: Data) -> CGColorSpaceModel? {
+			guard
+				let source = CGImageSourceCreateWithData(data as CFData, nil),
+				let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+			else { return nil }
+			return image.colorSpace?.model
 		}
 
 		@Test(
