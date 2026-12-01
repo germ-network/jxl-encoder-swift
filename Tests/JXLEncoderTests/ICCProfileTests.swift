@@ -103,6 +103,12 @@ struct ICCProfileTests {
 			rawPara(type, parameters.map { Int32(($0 * 65536).rounded()) })
 		}
 
+		/// A 'curv' tag: no entries, one u8.8 gamma, or a table of u16 samples.
+		static func curv(_ entries: [UInt16]) -> [UInt8] {
+			ascii("curv") + [0, 0, 0, 0] + be32(UInt32(entries.count))
+				+ entries.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }
+		}
+
 		static func sf32(_ values: [Int32]) -> [UInt8] {
 			ascii("sf32") + [0, 0, 0, 0] + rawFixed(values)
 		}
@@ -309,40 +315,63 @@ struct ICCProfileTests {
 		}
 	}
 
-	/// value_count 0 is gamma 1 (skcms.cc:666-676).
+	/// value_count 0 is gamma 1 (skcms.cc:678-680).
 	@Test("an empty 'curv' is the identity and is admitted")
 	func identityCurveAccepted() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.setTRCs(Builder.curv([]))
+		Self.expectAccepted(profile.bytes)
 	}
 
-	/// value_count 1 is g = entry/256 (skcms.cc:677-680).
+	/// value_count 1 is g = entry/256 (skcms.cc:681-684).
 	@Test("a one-entry 'curv' is a u8.8 gamma and is admitted")
 	func gammaCurveAccepted() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.setTRCs(Builder.curv([0x0233]))
+		Self.expectAccepted(profile.bytes)
+		// Gamma 0 still maps 0 to 0 and 1 to 1; a one-entry table would be constant.
+		profile.setTRCs(Builder.curv([0]))
+		Self.expectAccepted(profile.bytes)
 	}
 
-	/// A table of two or more 16-bit entries (skcms.cc:681-685).
+	/// A table of two or more 16-bit entries (skcms.cc:685-689).
 	@Test("a sampled 'curv' TRC is admitted")
 	func sampledCurveAccepted() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.setTRCs(Builder.curv([0, 0x8000, 0xFFFF]))
+		Self.expectAccepted(profile.bytes)
 	}
 
 	/// skcms.cc:653-664 needs 12 + 2·count bytes.
 	@Test("a 'curv' shorter than its entries is rejected")
 	func truncatedSampledCurveRejected() {
-		Issue.record("pending")
+		let tooShort = Builder.curv([0, 0xFFFF]).dropLast()
+		let hugeCount = Builder.ascii("curv") + [0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0]
+		let noCount = Builder.ascii("curv") + [0, 0, 0, 0]
+		for curve in [Array(tooShort), hugeCount, noCount] {
+			var profile = Builder()
+			profile.setTag("gTRC", curve)
+			Self.expectRejected(profile.bytes, .truncatedSampledCurve)
+		}
 	}
 
 	/// skcms_Transform reads a table at 0 and 1 as its first and last entries, so a table ending at 0 gives degenerate primaries.
 	@Test("a sampled curve's primaries use its table ends")
 	func sampledCurvePrimariesUseTableEnds() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.setTRCs(Builder.curv([0, 0, 0xFFFF]))
+		Self.expectAccepted(profile.bytes)
+		profile.setTRCs(Builder.curv([0, 0xFFFF, 0]))
+		Self.expectRejected(profile.bytes, .degeneratePrimaries)
 	}
 
 	/// read_curve dispatches per tag (skcms.cc:696-710).
 	@Test("'para' and 'curv' TRCs may be mixed")
 	func mixedCurveTypesAccepted() {
-		Issue.record("pending")
+		var profile = Builder()
+		profile.setTag("gTRC", Builder.curv([0x0233]))
+		profile.setTag("bTRC", Builder.curv([0, 0x4000, 0xFFFF]))
+		Self.expectAccepted(profile.bytes)
 	}
 
 	/// Gray kTRC with XYZ PCS is usable; primaries are skipped for kGray (jxl_cms.cc:475).

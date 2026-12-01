@@ -224,15 +224,43 @@ public struct ICCProfile: Equatable, Sendable {
 		}
 	}
 
-	/// skcms_TransferFunction as `read_curve_para` fills it (skcms.cc:577-650).
+	/// A TRC as skcms's `read_curve` fills it (skcms.cc:696-710): a parametric
+	/// function, or a table of two or more entries.
 	private struct TransferFunction {
-		var g: Float, a: Float = 1, b: Float = 0, c: Float = 0, d: Float = 0, e: Float = 0,
+		var g: Float = 1, a: Float = 1, b: Float = 0, c: Float = 0, d: Float = 0,
+			e: Float = 0,
 			f: Float = 0
+		var table: [UInt16] = []
 
 		init(_ tag: ArraySlice<UInt8>) throws(Rejection) {
-			guard ICCProfile.be32(tag, 0) == ICCProfile.signature("para") else {
-				throw .unsupportedCurveType
+			switch ICCProfile.be32(tag, 0) {
+			case ICCProfile.signature("para"): try readParametric(tag)
+			case ICCProfile.signature("curv"): try readSampled(tag)
+			default: throw .unsupportedCurveType
 			}
+		}
+
+		/// `read_curve_curv` (skcms.cc:653-692): zero entries are the identity, one
+		/// is a u8.8 gamma, more are a table.
+		private mutating func readSampled(_ tag: ArraySlice<UInt8>) throws(Rejection) {
+			guard tag.count >= 12 else { throw .truncatedSampledCurve }
+			let count = Int(ICCProfile.be32(tag, 8))
+			guard UInt64(tag.count) >= 12 + 2 * UInt64(count) else {
+				throw .truncatedSampledCurve
+			}
+			let entries = (0..<count).map { i -> UInt16 in
+				let at = tag.startIndex + 12 + 2 * i
+				return UInt16(tag[at]) << 8 | UInt16(tag[at + 1])
+			}
+			if count >= 2 {
+				table = entries
+			} else if count == 1 {
+				g = Float(entries[0]) * (1 / 256)
+			}
+		}
+
+		/// `read_curve_para` (skcms.cc:577-650).
+		private mutating func readParametric(_ tag: ArraySlice<UInt8>) throws(Rejection) {
 			guard tag.count >= 12 else { throw .truncatedParametricCurve }
 			let type = Int(tag[tag.startIndex + 8]) << 8 | Int(tag[tag.startIndex + 9])
 			guard type <= 4 else { throw .unsupportedParametricType }
@@ -255,9 +283,22 @@ public struct ICCProfile: Equatable, Sendable {
 			}
 		}
 
-		/// `apply_tf` (skcms Transform_inl.h:301-312) for x >= 0.
+		/// The `table` op of skcms_Transform (Transform_inl.h:617-639) for a
+		/// table, else `apply_tf` (Transform_inl.h:301-312) for x >= 0.
 		func callAsFunction(_ x: Float) -> Float {
-			x < d ? c * x + f : Self.approximatePower(a * x + b, g) + e
+			if !table.isEmpty {
+				let index = max(0, min(x, 1)) * Float(table.count - 1)
+				let low = min(Int(index), table.count - 1)
+				let high = min(
+					Int(Float(bitPattern: (index + 1).bitPattern - 1)),
+					table.count - 1)
+				let (l, h) = (
+					Float(table[low]) * (1 / 65535),
+					Float(table[high]) * (1 / 65535)
+				)
+				return l + (h - l) * (index - Float(low))
+			}
+			return x < d ? c * x + f : Self.approximatePower(a * x + b, g) + e
 		}
 
 		/// skcms's `approx_pow` (Transform_inl.h:250-283), which skcms_Transform
