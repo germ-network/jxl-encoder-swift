@@ -55,7 +55,7 @@ extension SemanticDump {
 			var singletons: [Int64] = []
 			var depths: [Int64] = []
 			for (index, table) in code.prefixCodes.enumerated() {
-				guard table.depths.count == 64, table.bits.count == 64,
+				guard table.depths.count == table.bits.count,
 					table.depths.allSatisfy({ $0 <= 15 })
 				else { throw ACEntropyCaptureError.invalidPrefixTable(index) }
 				let nonzero = table.depths.indices.filter { table.depths[$0] != 0 }

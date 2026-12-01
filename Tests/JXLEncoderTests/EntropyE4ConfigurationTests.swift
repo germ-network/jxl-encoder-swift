@@ -106,10 +106,8 @@ struct EntropyE4ConfigurationTests {
 
 	private static func histogram(from counts: [UInt32]) -> Histogram {
 		var histogram = Histogram()
-		for (symbol, count) in counts.enumerated() {
-			histogram.counts[symbol] = count
-			histogram.totalCount += Int(count)
-		}
+		histogram.counts = counts
+		histogram.totalCount = counts.reduce(0) { $0 + Int($1) }
 		return histogram
 	}
 

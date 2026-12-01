@@ -97,10 +97,8 @@ struct HistogramClusteringTranslationTests {
 		var analyticCosts: [Float] = []
 		for counts in analyticCounts {
 			var histogram = Histogram()
-			for (symbol, count) in counts.enumerated() {
-				histogram.counts[symbol] = count
-				histogram.totalCount += Int(count)
-			}
+			histogram.counts = counts
+			histogram.totalCount = counts.reduce(0) { $0 + Int($1) }
 			histogram.computeBitCost()
 			analyticCosts.append(histogram.bitCost)
 		}
@@ -340,11 +338,11 @@ private func histograms(from fixture: EntropyReferenceFixture) throws -> [Histog
 		let end = offset + Int(length)
 		guard end <= counts.count else { throw SemanticDumpError.unimplemented }
 		var histogram = Histogram()
-		for (symbol, count) in counts[offset..<end].enumerated() {
+		for count in counts[offset..<end] {
 			guard (0...Int64(Int32.max)).contains(count) else {
 				throw SemanticDumpError.unimplemented
 			}
-			histogram.counts[symbol] = UInt32(count)
+			histogram.counts.append(UInt32(count))
 			histogram.totalCount += Int(count)
 		}
 		offset = end

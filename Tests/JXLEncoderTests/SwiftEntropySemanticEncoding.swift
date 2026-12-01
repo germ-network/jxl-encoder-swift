@@ -320,8 +320,6 @@ enum SwiftEntropySemanticEncoding {
 	static func treeEntropy(
 		tokens: [Token], contextMapOverride: [UInt8]? = nil
 	) -> SemanticDump {
-		let histograms = HistogramCluster.buildHistograms(
-			tokens: tokens, contextMap: nil, contextCount: ContextTree.treeContextCount)
 		let optimizedCode = SectionOptimizer.modularCode(
 			tokenStreams: [tokens], contextCount: ContextTree.treeContextCount,
 			extraDCPrecision: 0)
@@ -352,9 +350,6 @@ enum SwiftEntropySemanticEncoding {
 		dump.record(
 			"entropy.tree_entropy.context_map",
 			.integers(code.contextMap.map(Int64.init)))
-		dump.record(
-			"entropy.tree_entropy.histogram_counts",
-			.integers(histograms.flatMap { $0.counts.map(Int64.init) }))
 		dump.record(
 			"entropy.tree_entropy.tokens",
 			.integers(tokens.flatMap { [Int64($0.context), Int64($0.value)] }))

@@ -45,7 +45,9 @@ struct ACEntropySemanticDumpTests {
 		EntropyCode(
 			contextMap: [0],
 			prefixCodes: [
-				PrefixCode(depths: depths, bits: [UInt16](repeating: 0, count: 64))
+				PrefixCode(
+					depths: depths,
+					bits: [UInt16](repeating: 0, count: depths.count))
 			])
 	}
 
@@ -194,7 +196,7 @@ struct ACEntropySemanticDumpTests {
 		#expect(dump == original)
 		dump = original
 		let malformedPrefix = EntropyCode(
-			contextMap: [0], prefixCodes: [PrefixCode(depths: [0], bits: [0])])
+			contextMap: [0], prefixCodes: [PrefixCode(depths: [0], bits: [])])
 		#expect(throws: ACEntropyCaptureError.invalidPrefixTable(0)) {
 			try dump.recordACEntropyCode(malformedPrefix)
 		}

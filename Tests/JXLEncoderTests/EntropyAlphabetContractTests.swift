@@ -9,9 +9,33 @@ import Testing
 @Suite("Entropy alphabet and staging contract")
 struct EntropyAlphabetContractTests {
 	@Test(
-		"a new histogram is empty and grows to the next multiple of 8 above its largest symbol (enc_ans_params.h:122-128)",
-		.disabled("not yet implemented"))
-	func newHistogramIsEmpty() {}
+		"a new histogram is empty and grows to the next multiple of 8 above its largest symbol (enc_ans_params.h:122-128)"
+	)
+	func newHistogramIsEmpty() {
+		var histogram = Histogram()
+		#expect(histogram.counts.isEmpty)
+		#expect(histogram.totalCount == 0)
+
+		histogram.add(0)
+		#expect(histogram.counts.count == 8)
+		#expect(histogram.counts[0] == 1)
+		#expect(histogram.totalCount == 1)
+
+		histogram.add(7)
+		#expect(histogram.counts.count == 8)
+		#expect(histogram.counts[7] == 1)
+		#expect(histogram.totalCount == 2)
+
+		histogram.add(8)
+		#expect(histogram.counts.count == 16)
+		#expect(histogram.counts[8] == 1)
+		#expect(histogram.totalCount == 3)
+
+		histogram.add(20)
+		#expect(histogram.counts.count == 24)
+		#expect(histogram.counts[20] == 1)
+		#expect(histogram.totalCount == 4)
+	}
 
 	@Test(
 		"a code from the public initializer is prefix-coded and records PREFIX_MAX_BITS (enc_ans.cc:717-718)",
