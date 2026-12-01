@@ -234,6 +234,20 @@ struct HistogramClusteringTranslationTests {
 		#expect(clustered.contextMap == [0, 0, 0])
 	}
 
+	@Test("clusterBest caps initial clusters at clustersLimit (enc_cluster.cc:264-266)")
+	func clusterBestCapsAtClustersLimit() {
+		let count = HistogramCluster.clustersLimit + 1
+		let histograms: [Histogram] = (0..<count).map { symbol in
+			var histogram = Histogram()
+			for _ in 0..<200 { histogram.add(UInt32(symbol)) }
+			return histogram
+		}
+		let result = HistogramCluster.clusterBest(histograms)
+		#expect(result.clusters.count == HistogramCluster.clustersLimit)
+		#expect(result.contextMap.count == count)
+		#expect(result.contextMap.allSatisfy { Int($0) < HistogramCluster.clustersLimit })
+	}
+
 	@Test
 	func prefixSelectionMatchesOriginalHistogramSingletonFixtures() throws {
 		for (name, expectedPrefixCode) in [

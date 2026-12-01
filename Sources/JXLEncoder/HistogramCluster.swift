@@ -264,7 +264,7 @@ enum HistogramCluster {
 			return (histograms, [UInt8](repeating: 0, count: histograms.count))
 		}
 		var (clusters, symbols) = fastCluster(
-			histograms, maxHistograms: histograms.count)
+			histograms, maxHistograms: min(clustersLimit, histograms.count))
 		var costs = clusters.map(populationCost)
 		var versions = [UInt32](repeating: 1, count: clusters.count)
 		var renumbering = Array(clusters.indices)
