@@ -176,7 +176,6 @@ enum SectionOptimizer {
 			HybridUintConfiguration(splitExponent: 2, msbInToken: 0, lsbInToken: 1),
 		]
 		let candidates = extraDCPrecision == 0 ? [defaultConfiguration] : defaultCandidates
-		let alphaForSignaling = ANSConstants.logAlphaSize
 		var configurations = [HybridUintConfiguration](
 			repeating: defaultConfiguration, count: initial.clusters.count)
 		for histogramIndex in initial.clusters.indices
@@ -184,7 +183,7 @@ enum SectionOptimizer {
 			var bestCost = Float.greatestFiniteMagnitude
 			for candidate in candidates {
 				var counts = Histogram()
-				var extraBitCost: Float = 0
+				var extraBits = 0
 				var valid = true
 				for token in tokens
 				where Int(initial.contextMap[Int(token.context)]) == histogramIndex
@@ -195,18 +194,12 @@ enum SectionOptimizer {
 						break
 					}
 					counts.add(encoded.symbol)
-					extraBitCost += Float(encoded.bitCount)
+					extraBits += Int(encoded.bitCount)
 				}
 				guard valid else { continue }
-				var configWriter = BitWriter()
-				PrefixCodeWriter.writeUintConfigs(
-					[candidate], logAlphaSize: alphaForSignaling,
-					writer: &configWriter)
-				let cost =
-					ANSEncodingHistogram.computeBest(
-						counts: counts.counts, strategy: .fast
-					).cost
-					+ extraBitCost + Float(configWriter.bitsWritten)
+				let cost = uintConfigCost(
+					counts: counts, extraBits: extraBits,
+					configuration: candidate)
 				if cost < bestCost {
 					bestCost = cost
 					configurations[histogramIndex] = candidate
@@ -383,7 +376,15 @@ enum SectionOptimizer {
 	static func uintConfigCost(
 		counts: Histogram, extraBits: Int, configuration: HybridUintConfiguration
 	) -> Float {
-		fatalError("unimplemented")
+		var cost = ANSEncodingHistogram.computeBest(
+			counts: counts.counts, strategy: .fast
+		).cost
+		cost += Float(extraBits)
+		cost += Float(ceilLog2Nonzero(configuration.splitExponent + 1))
+		cost += Float(
+			ceilLog2Nonzero(
+				configuration.splitExponent - configuration.msbInToken + 1))
+		return cost
 	}
 
 	static func usesPrefixCode(

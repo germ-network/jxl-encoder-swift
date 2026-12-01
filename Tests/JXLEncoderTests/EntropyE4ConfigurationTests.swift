@@ -182,17 +182,76 @@ struct EntropyE4ConfigurationTests {
 	}
 
 	@Test(
-		"uint-config cost adds CeilLog2(split+1) + CeilLog2(split-msb+1) for the config's signaling (enc_ans.cc:863-864)",
-		.disabled("pending implementation"))
-	func uintConfigCostAddsSignalingWidths() throws {}
+		"uint-config cost adds CeilLog2(split+1) + CeilLog2(split-msb+1) for the config's signaling (enc_ans.cc:863-864)"
+	)
+	func uintConfigCostAddsSignalingWidths() throws {
+		// Single-symbol histogram has zero data bits and a small integer header
+		// cost, so all Float sums below are exact.
+		let counts = Self.histogram(from: [16])
+		let zero = HybridUintConfiguration(splitExponent: 0, msbInToken: 0, lsbInToken: 0)
+		let config420 = HybridUintConfiguration(
+			splitExponent: 4, msbInToken: 2, lsbInToken: 0)
+		let config412 = HybridUintConfiguration(
+			splitExponent: 4, msbInToken: 1, lsbInToken: 2)
+		let config201 = HybridUintConfiguration(
+			splitExponent: 2, msbInToken: 0, lsbInToken: 1)
+		let config440 = HybridUintConfiguration(
+			splitExponent: 4, msbInToken: 4, lsbInToken: 0)
+
+		for extraBits in [0, 13] {
+			let base = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: extraBits, configuration: zero)
+			let cost420 = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: extraBits, configuration: config420)
+			let cost412 = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: extraBits, configuration: config412)
+			let cost201 = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: extraBits, configuration: config201)
+			let cost440 = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: extraBits, configuration: config440)
+			#expect((cost420 - base).bitPattern == Float(5).bitPattern)
+			#expect((cost412 - base).bitPattern == Float(5).bitPattern)
+			#expect((cost201 - base).bitPattern == Float(4).bitPattern)
+			#expect((cost440 - base).bitPattern == Float(3).bitPattern)
+		}
+	}
 
 	@Test(
-		"uint-config cost adds the token extra bits exactly (enc_ans.cc:861)",
-		.disabled("pending implementation"))
-	func uintConfigCostAddsExtraBitsExactly() throws {}
+		"uint-config cost adds the token extra bits exactly (enc_ans.cc:861)"
+	)
+	func uintConfigCostAddsExtraBitsExactly() throws {
+		let counts = Self.histogram(from: [16])
+		let configs = [
+			HybridUintConfiguration(splitExponent: 4, msbInToken: 2, lsbInToken: 0),
+			HybridUintConfiguration(splitExponent: 4, msbInToken: 1, lsbInToken: 2),
+			HybridUintConfiguration(splitExponent: 0, msbInToken: 0, lsbInToken: 0),
+			HybridUintConfiguration(splitExponent: 2, msbInToken: 0, lsbInToken: 1),
+		]
+		for configuration in configs {
+			let base = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: 5, configuration: configuration)
+			for delta in [1, 7, 1024, 100_000] {
+				let raised = SectionOptimizer.uintConfigCost(
+					counts: counts, extraBits: 5 + delta,
+					configuration: configuration)
+				#expect((raised - base).bitPattern == Float(delta).bitPattern)
+			}
+		}
+	}
 
 	@Test(
-		"uint-config cost carries no log_alpha_size split-field term",
-		.disabled("pending implementation"))
-	func uintConfigCostOmitsSplitField() throws {}
+		"uint-config cost carries no log_alpha_size split-field term"
+	)
+	func uintConfigCostOmitsSplitField() throws {
+		let zero = HybridUintConfiguration(splitExponent: 0, msbInToken: 0, lsbInToken: 0)
+		for rawCounts: [UInt32] in [[16], [10, 20, 5, 1]] {
+			let counts = Self.histogram(from: rawCounts)
+			let populationCost = ANSEncodingHistogram.computeBest(
+				counts: counts.counts, strategy: .fast
+			).cost
+			let cost = SectionOptimizer.uintConfigCost(
+				counts: counts, extraBits: 0, configuration: zero)
+			#expect(cost.bitPattern == populationCost.bitPattern)
+		}
+	}
 }
