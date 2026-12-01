@@ -24,14 +24,14 @@ public struct JPEGTranscode {
 	/// The source's admitted ICC profile, coded into the header so a decoder
 	/// colour-manages the reconstruction exactly as it would the JPEG. Mirrors
 	/// libjxl's JPEG path, which keeps the original profile
-	/// (encode.cc:2213 `uses_original_profile`). Always nil for a grayscale
-	/// source: a profile there throws `unsupportedColorInterpretation`.
+	/// (encode.cc:2213 `uses_original_profile`). The header takes its colour
+	/// space from the profile whatever the source's component count, as
+	/// libjxl's JPEG path does (encode.cc:2199-2219).
 	public let iccProfile: ICCProfile?
 	let quantizationRatios: [[Int32]]
 
 	public enum TranscodeError: Error, Equatable, Sendable {
-		/// A nonempty profile outside the admitted family, or any profile on a
-		/// grayscale source.
+		/// A nonempty profile outside the admitted family.
 		case unsupportedColorInterpretation
 		/// Sampling factors JXL cannot express: it carries a 2-bit mode per
 		/// channel, not arbitrary factors.
@@ -50,7 +50,7 @@ public struct JPEGTranscode {
 	public init(_ image: JPEGImage) throws {
 		let count = image.components.count
 		if let bytes = image.iccProfile, !bytes.isEmpty {
-			guard count != 1, let profile = try? ICCProfile(validating: bytes) else {
+			guard let profile = try? ICCProfile(validating: bytes) else {
 				throw TranscodeError.unsupportedColorInterpretation
 			}
 			iccProfile = profile

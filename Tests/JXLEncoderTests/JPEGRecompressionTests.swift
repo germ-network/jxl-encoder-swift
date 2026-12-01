@@ -274,7 +274,7 @@ extension PortableJPEGRecompressionTests {
 		_ = bits.sizeHeader()
 		_ = bits.read(1 + 1 + 1 + 2 + 1 + 2 + 1 + 1)
 		let wantICC = bits.read(1)
-		let colorSpace = bits.read(2)
+		let colorSpace = bits.enumValue()
 		guard wantICC == 1 else { return (wantICC, colorSpace, nil) }
 		_ = bits.u64()
 		_ = bits.read(1)
@@ -293,9 +293,19 @@ extension PortableJPEGRecompressionTests {
 	/// The profile is signalled and coded in the header, and the frame after it
 	/// is byte-identical to the ICC-stripped source's.
 	static func expectProfiled(
-		_ fixture: String, sourceLocation: SourceLocation = #_sourceLocation
+		_ fixture: String, colorSpace: Int = 0,
+		sourceLocation: SourceLocation = #_sourceLocation
 	) throws {
-		let jpeg = try JPEGParserTests.fixture(fixture)
+		try expectProfiled(
+			jpeg: try JPEGParserTests.fixture(fixture), colorSpace: colorSpace,
+			sourceLocation: sourceLocation)
+	}
+
+	/// `jpeg` carries its profile in APP2 chunks.
+	static func expectProfiled(
+		jpeg: [UInt8], colorSpace: Int = 0,
+		sourceLocation: SourceLocation = #_sourceLocation
+	) throws {
 		let image = try JPEGParser.parse(jpeg)
 		let bytes = try #require(image.iccProfile, sourceLocation: sourceLocation)
 		let transcode = try JPEGTranscode(image)
@@ -314,7 +324,7 @@ extension PortableJPEGRecompressionTests {
 		#expect(JXLSignature.matches(stream), sourceLocation: sourceLocation)
 		let signal = Self.colorSignal(stream)
 		#expect(signal.wantICC == 1, sourceLocation: sourceLocation)
-		#expect(signal.colorSpace == 0, sourceLocation: sourceLocation)
+		#expect(signal.colorSpace == colorSpace, sourceLocation: sourceLocation)
 		#expect(
 			signal.size == UInt64(ICCCodec.predict(bytes).count),
 			sourceLocation: sourceLocation)
@@ -428,7 +438,17 @@ extension PortableJPEGRecompressionTests {
 	/// A grey JPEG carries the profile verbatim and signals its derived colour space (enc_jpeg_data.cc:197-213).
 	@Test("a grayscale JPEG with an admitted profile recompresses")
 	func grayscaleProfileRecompresses() throws {
-		Issue.record("pending")
+		typealias Builder = ICCProfileTests.Builder
+		let gray = try JPEGParserTests.fixture("hopper_gray_odd")
+		let family: [([UInt8], Int)] = [
+			(try ICCCodecTests.displayP3(), 0),
+			(Builder.gray(kTRC: Builder.curv([0x0233])).bytes, 1),
+		]
+		for (profile, colorSpace) in family {
+			let jpeg = JPEGParserTests.withMarkers(Self.iccChunks(profile), in: gray)
+			#expect(try JPEGParser.parse(jpeg).iccProfile == profile)
+			try Self.expectProfiled(jpeg: jpeg, colorSpace: colorSpace)
+		}
 	}
 
 	/// libjxl's JPEG path has no channel-count check (encode.cc:2199-2219), so a
@@ -437,12 +457,61 @@ extension PortableJPEGRecompressionTests {
 	/// frame keeps the JPEG's own channel meaning.
 	@Test("a component count that mismatches the profile follows upstream")
 	func mismatchedComponentCountFollowsUpstream() throws {
-		Issue.record("pending")
+		typealias Builder = ICCProfileTests.Builder
+		var cmyk = Builder()
+		cmyk.setHeader(16, Builder.ascii("CMYK"))
+		var lab = Builder()
+		lab.setHeader(16, Builder.ascii("Lab "))
+		let gray = try JPEGParserTests.fixture("hopper_gray_odd")
+		let colour = try JPEGParserTests.fixture("rgb_color")
+		let cases: [(source: [UInt8], profile: [UInt8], colorSpace: Int)] = [
+			(gray, try ICCCodecTests.displayP3(), 0),
+			(gray, cmyk.bytes, 0),
+			(colour, Builder.gray(kTRC: Builder.curv([0x0233])).bytes, 1),
+			(colour, cmyk.bytes, 0),
+			(colour, lab.bytes, 3),
+		]
+		for testCase in cases {
+			let jpeg = JPEGParserTests.withMarkers(
+				Self.iccChunks(testCase.profile), in: testCase.source)
+			try Self.expectProfiled(jpeg: jpeg, colorSpace: testCase.colorSpace)
+		}
 	}
 
 	/// Profiles outside the no-LUT SDR tier decline, while v2, sampled-curve, SDR cicp and Gray profiles recompress.
 	@Test("LUT-bearing and HDR cicp profiles fall back to nil")
 	func lutAndHDRProfilesFallBack() throws {
-		Issue.record("pending")
+		typealias Builder = ICCProfileTests.Builder
+		var lut = Builder()
+		lut.setTag("A2B0", Builder.ascii("mAB ") + [UInt8](repeating: 0, count: 28))
+		var pq = Builder()
+		pq.setTag("cicp", Builder.cicp(9, 16))
+		var hlg = Builder.gray(kTRC: Builder.curv([0x0233]))
+		hlg.setTag("cicp", Builder.cicp(9, 18))
+		var declinedPQ = Builder()
+		declinedPQ.setTag("cicp", Builder.cicp(9, 16, matrix: 1))
+		var v2 = Builder()
+		v2.setHeader(8, [2, 0x10, 0, 0])
+		var sampled = Builder()
+		sampled.setTRCs(Builder.curv([0, 0x8000, 0xFFFF]))
+		var sdr = Builder()
+		sdr.setTag("cicp", Builder.cicp(1, 13))
+		let declined = [lut, pq, hlg, declinedPQ].map(\.bytes)
+		let admitted = [v2, sampled, sdr, Builder.gray(kTRC: Builder.curv([0x0233]))].map(
+			\.bytes)
+		for name in ["small_444", "rgb_color", "hopper_gray_odd"] {
+			let source = try JPEGParserTests.fixture(name)
+			for profile in declined {
+				let jpeg = JPEGParserTests.withMarkers(
+					Self.iccChunks(profile), in: source)
+				#expect(try JPEGParser.parse(jpeg).iccProfile == profile)
+				#expect(Encoder.recompressJPEG(jpeg) == nil)
+			}
+			for profile in admitted {
+				let jpeg = JPEGParserTests.withMarkers(
+					Self.iccChunks(profile), in: source)
+				#expect(Encoder.recompressJPEG(jpeg) != nil)
+			}
+		}
 	}
 }
