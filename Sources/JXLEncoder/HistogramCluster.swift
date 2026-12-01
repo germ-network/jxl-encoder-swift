@@ -263,6 +263,7 @@ enum HistogramCluster {
 		guard histograms.count > 1 else {
 			return (histograms, [UInt8](repeating: 0, count: histograms.count))
 		}
+		// Cap initial clusters at clustersLimit (enc_cluster.cc:265-266).
 		var (clusters, symbols) = fastCluster(
 			histograms, maxHistograms: min(clustersLimit, histograms.count))
 		var costs = clusters.map(populationCost)
