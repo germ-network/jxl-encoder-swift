@@ -2,9 +2,10 @@
 //  ContextTree.swift
 //  JXLEncoder
 //
-//  Builds the selected pinned libjxl modular tree for DC and AC metadata.
+//  Builds the selected pinned libjxl modular tree for DC, AC metadata, and
+//  (for JPEG transcodes) the merged learned quant-table subtree.
 //
-//  Generator: lib/jxl/modular/encoding/enc_encoding.cc
+//  Generator: lib/jxl/modular/encoding/enc_encoding.cc, lib/jxl/enc_modular.cc
 //  Upstream: libjxl@a7a9c787341cf703dede03c2009fa460cae5e5df
 //  Config: e4 Cheetah pixel; JPEG -j 1
 //
@@ -91,10 +92,38 @@ enum ContextTree {
 		let dcTree = fixedWeightedTree(totalPixels: dcPixels)
 		let metadataTree = metadataTree(
 			totalPixels: metadataPixels, jpegTranscode: jpegTranscode)
-		let merged = Draft.split(
-			property: 1, threshold: Int32(2 * groups.count),
-			greater: metadataTree, notGreater: dcTree)
-		return flatten(merged, dcGroupCount: groups.count)
+		let n = groups.count
+		if let quantTable {
+			let image = TreeLearner.Image(
+				width: 8, height: 8,
+				channels: quantTable.tables.map { $0.map(Int32.init) })
+			let qtTree = TreeLearner.learn(
+				image: image, streamID: 1 + 3 * n,
+				properties: TreeLearner.properties(
+					streamCount: quantTable.streamCount))
+			let merged = mergeTrees(
+				[dcTree, metadataTree, qtTree],
+				splits: [1, 1 + 2 * n, 1 + 3 * n, quantTable.streamCount])
+			return flatten(merged, dcGroupCount: n)
+		}
+		let merged = mergeTrees(
+			[dcTree, metadataTree], splits: [1, 1 + 2 * n, 1 + 2 * n + 1])
+		return flatten(merged, dcGroupCount: n)
+	}
+
+	/// Balanced stream-ID merge matching `MergeTrees` (enc_modular.cc:110-138).
+	/// `splits` has `trees.count + 1` entries (`splits.last` is `num_streams`),
+	/// and only interior `splits[mid]` boundaries are read.
+	private static func mergeTrees(_ trees: [Draft], splits: [Int]) -> Draft {
+		precondition(splits.count == trees.count + 1)
+		func build(_ begin: Int, _ end: Int) -> Draft {
+			if end - begin == 1 { return trees[begin] }
+			let mid = (begin + end) / 2
+			return .split(
+				property: 1, threshold: Int32(splits[mid] - 1),
+				greater: build(mid, end), notGreater: build(begin, mid))
+		}
+		return build(0, trees.count)
 	}
 
 	/// A streaming DC group's local trees (enc_encoding.cc:72-102, 495-549),
