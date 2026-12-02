@@ -671,7 +671,6 @@ extension ICCSource {
 	/// non-CMYK sources: the 252 bytes of `skcms_252_random_bytes` through
 	/// each, every output byte within 1 of the other's.
 	func isApproximatelyEqual(to other: ICCSource) -> Bool {
-		if self == other { return true }
 		let a = xyzD50(bytes: Self.randomBytes)
 		let b = other.xyzD50(bytes: Self.randomBytes)
 		return zip(a, b).allSatisfy { abs(Int($0) - Int($1)) <= 1 }

@@ -181,6 +181,7 @@ public struct ICCProfile: Equatable, Sendable {
 		self.colorSpace = colorSpace
 	}
 
+	/// The three s15Fixed16 values of the `XYZ ` tag `name`.
 	static func xyz(_ name: String, in tags: [UInt32: ArraySlice<UInt8>]) throws(Rejection)
 		-> [Float]
 	{
@@ -232,12 +233,14 @@ public struct ICCProfile: Equatable, Sendable {
 		return inverse.joined().allSatisfy(\.isFinite) ? inverse : nil
 	}
 
+	/// libjxl's `kBradford` (jxl_cms_internal.h:72).
 	static let bradfordMatrix: [[Float]] = [
 		[0.8951, 0.2664, -0.1614],
 		[-0.7502, 1.7135, 0.0367],
 		[0.0389, -0.0685, 1.0296],
 	]
 
+	/// libjxl's `kBradfordInv` (jxl_cms_internal.h:75).
 	static let bradfordInverseMatrix: [[Float]] = [
 		[0.9869929, -0.1470543, 0.1599627],
 		[0.4323053, 0.5183603, 0.0492912],
