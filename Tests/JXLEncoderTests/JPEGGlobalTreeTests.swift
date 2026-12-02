@@ -26,7 +26,7 @@ struct JPEGGlobalTreeTests {
 		let dim = ImageDim(
 			width: transcode.width, height: transcode.height,
 			blockAlignment: alignment)
-		var dcData: [DCGroupData] = (0..<dim.dcGroupCount).map { i in
+		let dcData: [DCGroupData] = (0..<dim.dcGroupCount).map { i in
 			let rect = dim.pixelRect(
 				ix: i % dim.widthInDCGroups, iy: i / dim.widthInDCGroups,
 				dim: Geometry.dcGroupDim)
@@ -42,43 +42,6 @@ struct JPEGGlobalTreeTests {
 				blockY0: rect.y0 / Geometry.blockDim)
 			return data
 		}
-		for by in 0..<dim.heightInBlocks {
-			for bx in 0..<dim.widthInBlocks {
-				for channel in 0..<3
-				where transcode.subsampling.codesBlock(
-					channel: channel, blockX: bx, blockY: by)
-				{
-					if transcode.isGrayscale && channel != 1 { continue }
-					let sx = transcode.subsampling.subsampledX(
-						channel: channel, blockX: bx)
-					let sy = transcode.subsampling.subsampledY(
-						channel: channel, blockY: by)
-					let component = transcode.component(channel)
-					guard sx < component.blocksPerLine,
-						sy < component.blocksPerColumn
-					else { continue }
-					let groupX = bx / (Geometry.dcGroupDim / Geometry.blockDim)
-					let groupY = by / (Geometry.dcGroupDim / Geometry.blockDim)
-					let index = groupY * dim.widthInDCGroups + groupX
-					let localX = transcode.subsampling.subsampledX(
-						channel: channel,
-						blockX: bx - groupX
-							* (Geometry.dcGroupDim / Geometry.blockDim))
-					let localY = transcode.subsampling.subsampledY(
-						channel: channel,
-						blockY: by - groupY
-							* (Geometry.dcGroupDim / Geometry.blockDim))
-					guard localX < dcData[index].planeWidths[channel],
-						localY < dcData[index].planeHeights[channel]
-					else { continue }
-					dcData[index].quantDC[channel][
-						localY * dcData[index].planeWidths[channel] + localX
-					] = Int32(
-						clamping: transcode.dc(
-							channel: channel, x: sx, y: sy))
-				}
-			}
-		}
 		let tables = (0..<3).map { transcode.quantTable(channel: $0) }
 		let quantTable = ContextTree.QuantTableChunk(tables: tables, dim: dim)
 		let prepared = ContextTree.prepare(groups: dcData, quantTable: quantTable)
@@ -88,7 +51,7 @@ struct JPEGGlobalTreeTests {
 	@Test("JPEG global tree and global histogram count match libjxl")
 	func globalTreeMatchesReference() throws {
 		for name in TreeLearnerTests.fixtureNames {
-			let (fixture, _, _, dcData, tables, prepared) = try Self.prepareFixture(
+			let (fixture, transcode, _, _, _, prepared) = try Self.prepareFixture(
 				name)
 			let nodes = try fixture.integers(
 				fixture.expected, "entropy.tree_jpeg.nodes")
@@ -123,15 +86,13 @@ struct JPEGGlobalTreeTests {
 			let expectedHistogramCount = Int(
 				try fixture.integers(
 					fixture.expected, "entropy.tree_jpeg.histogram_count")[0])
-			let streams = try dcData.enumerated().map {
-				try DCGroupEncoder.tokenStreams(
-					data: $0.element, groupIndex: $0.offset, tree: prepared)
-			}
-			let qtTokens = QuantMatrixWriter.tokens(tables: tables, tree: prepared)
-			let payloadTokens = streams.flatMap { $0.dc + $0.metadata } + qtTokens
-			let dcCode = SectionOptimizer.modularCode(
-				tokenStreams: [payloadTokens], contextCount: prepared.contextCount,
-				extraDCPrecision: 0)
+			var writer = BitWriter()
+			let dcCode = try Encoder.encodeJPEGFrame(
+				transcode,
+				loopFilter: FrameAssembly.LoopFilter(
+					gaborish: false, epfIterations: 0),
+				writer: &writer
+			).dc
 			#expect(
 				dcCode.prefixCodes.count == expectedHistogramCount,
 				Comment(rawValue: name))
