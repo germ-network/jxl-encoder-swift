@@ -20,12 +20,16 @@ int RunDump(const std::vector<std::string>& args) {
     if (!found) { std::fprintf(stderr, "dump: unknown category %s\n", name.c_str()); return 2; }
   }
   DecodedFrame frame;
-  if (!DecodeFirstFrame(bytes, &frame, wanted.count("entropy_layout") != 0)) return 1;
+  if (!DecodeFirstFrame(bytes, &frame,
+                        wanted.count("entropy_layout") != 0 ||
+                            wanted.count("modular_code") != 0))
+    return 1;
   SemanticDumpWriter out;
   for (const auto &category : categories) {
     if (wanted.empty() &&
         (std::string_view(category.name) == "entropy_layout" ||
-         std::string_view(category.name) == "epf_sharpness"))
+         std::string_view(category.name) == "epf_sharpness" ||
+         std::string_view(category.name) == "modular_code"))
       continue;
     if (!wanted.empty() && !wanted.count(category.name))
       continue;

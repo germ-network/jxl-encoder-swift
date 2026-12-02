@@ -231,9 +231,9 @@ generate_context_map() {
 	input_hash="$(shasum -a 256 "$input" | cut -d ' ' -f 1)"
 	expected_hash="$(shasum -a 256 "$out/$name.expected.sem" | cut -d ' ' -f 1)"
 	input_list="${*// /;}"
-	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tReference/make_entropy_fixtures.sh\tReference/make_entropy_fixtures.sh\tinline context-map parameters in generator\t-\tnum_histograms=%s entries=%s\tTests/JXLEncoderTests/ContextMapTranslationTests.swift\n' \
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tReference/make_entropy_fixtures.sh\tReference/make_entropy_fixtures.sh\tinline context-map parameters in generator\t-\tnum_histograms=%s entries=%s\tTests/JXLEncoderTests/ContextMapTranslationTests.swift,Tests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
 		"$name" "$input_hash" "$num_histograms" "$input_list" >> "$tmp"
-	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/cmd_entropy.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tEncodeContextMap num_histograms=%s hwy=NEON\tTests/JXLEncoderTests/ContextMapTranslationTests.swift\n' \
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/cmd_entropy.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tEncodeContextMap num_histograms=%s hwy=NEON\tTests/JXLEncoderTests/ContextMapTranslationTests.swift,Tests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
 		"$name" "$expected_hash" "$name" "$pin" "$num_histograms" >> "$tmp"
 }
 
@@ -260,9 +260,9 @@ generate_context_map_with_candidates() {
 	local input_hash expected_hash
 	input_hash="$(shasum -a 256 "$input" | cut -d ' ' -f 1)"
 	expected_hash="$(shasum -a 256 "$out/$name.expected.sem" | cut -d ' ' -f 1)"
-	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tReference/make_entropy_fixtures.sh\tReference/make_entropy_fixtures.sh\tinline context-map candidates in generator\t-\tnum_histograms=%s\tTests/JXLEncoderTests/ContextMapTranslationTests.swift\n' \
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tReference/make_entropy_fixtures.sh\tReference/make_entropy_fixtures.sh\tinline context-map candidates in generator\t-\tnum_histograms=%s\tTests/JXLEncoderTests/ContextMapTranslationTests.swift,Tests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
 		"$name" "$input_hash" "$num_histograms" >> "$tmp"
-	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/cmd_entropy.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tEncodeContextMap selected mode/bytes; BuildAndEncodeHistograms candidate costs and post-LZ77 token counts with default context-map params; hwy=NEON\tTests/JXLEncoderTests/ContextMapTranslationTests.swift\n' \
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/cmd_entropy.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tEncodeContextMap selected mode/bytes; BuildAndEncodeHistograms candidate costs and post-LZ77 token counts with default context-map params; hwy=NEON\tTests/JXLEncoderTests/ContextMapTranslationTests.swift,Tests/JXLEncoderTests/EntropyReferenceTests.swift\n' \
 		"$name" "$expected_hash" "$name" "$pin" >> "$tmp"
 }
 
@@ -840,6 +840,104 @@ printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-s
 	"$tree_name" "$tree_input_hash" >> "$tmp"
 printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/decoded_frame.cc,Reference/harness/src/capture_modular_tree.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tdecoded merged tree; groups=18 dc_groups=2 hwy=NEON\tSemanticCrossCheckTests.swift\n' \
 	"$tree_name" "$tree_expected_hash" "$tree_name" "$pin" >> "$tmp"
+
+cjxl="$root/Reference/build/harness/libjxl/tools/cjxl"
+cjpeg="${JPEG_PREFIX:-/opt/homebrew/opt/jpeg-turbo}/bin/cjpeg"
+test -x "$cjxl" && test -x "$cjpeg"
+test "$("$cjpeg" -version 2>&1 | sed -n 's/.*version \([0-9.]*\).*/\1/p')" = "$JPEG_TURBO_VERSION"
+
+emit_tree_jpeg() {
+	local name="$1" jpg_path="$2" width="$3" height="$4" groups="$5" dc_groups="$6" source_desc="$7"
+	local input="$out/$name.input.sem"
+	local expected="$out/$name.expected.sem"
+	local jxl_tmp="$tmp.$name.jxl"
+	local dump_tmp="$tmp.$name.dump.sem"
+	"$cjxl" "$jpg_path" "$jxl_tmp" -j 1 --num_threads=1 --effort=4 --quiet
+	"$harness" dump "$jxl_tmp" modular_code > "$dump_tmp"
+	python3 - "$jpg_path" "$dump_tmp" "$input" "$expected" "$width" "$height" "$groups" "$dc_groups" <<'PYCODE'
+import hashlib, sys
+from pathlib import Path
+jpg_path, dump_path, input_path, expected_path = map(Path, sys.argv[1:5])
+width, height, groups, dc_groups = map(int, sys.argv[5:9])
+stream_count = 1 + 3 * dc_groups + 17 + groups
+digest = hashlib.sha256(jpg_path.read_bytes()).digest()
+input_lines = [
+    'jxl-semantic-dump 1',
+    f'input.tree_jpeg.dimensions i 2 {width} {height}',
+    f'input.tree_jpeg.group_count i 1 {groups}',
+    f'input.tree_jpeg.dc_group_count i 1 {dc_groups}',
+    f'input.tree_jpeg.stream_count i 1 {stream_count}',
+    'input.tree_jpeg.jpeg_sha256 i 32 ' + ' '.join(map(str, digest)),
+]
+input_path.write_text('\n'.join(input_lines) + '\n')
+
+fields = {line.split()[0]: line for line in dump_path.read_text().splitlines()[1:]}
+assert int(fields['modular_code.group_count'].split()[3]) == groups
+assert int(fields['modular_code.dc_group_count'].split()[3]) == dc_groups
+mapping = {
+    'modular_code.histogram_count': 'entropy.tree_jpeg.histogram_count',
+    'modular_code.tree_node_count': 'entropy.tree_jpeg.node_count',
+    'modular_code.tree_nodes': 'entropy.tree_jpeg.nodes',
+    'quant_table.token_count': 'entropy.tree_jpeg.quant_table_token_count',
+    'quant_table.tokens': 'entropy.tree_jpeg.quant_table_tokens',
+}
+expected_lines = ['jxl-semantic-dump 1']
+for src, dst in mapping.items():
+    line = fields[src]
+    expected_lines.append(dst + line[len(src):])
+expected_path.write_text('\n'.join(expected_lines) + '\n')
+PYCODE
+	rm -f "$jxl_tmp" "$dump_tmp"
+	local input_hash expected_hash
+	input_hash="$(shasum -a 256 "$input" | cut -d ' ' -f 1)"
+	expected_hash="$(shasum -a 256 "$expected" | cut -d ' ' -f 1)"
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tReference/make_entropy_fixtures.sh\tReference/make_entropy_fixtures.sh\t%s\t-\twidth=%s height=%s groups=%s dc_groups=%s\tTreeLearnerTests.swift,JPEGGlobalTreeTests.swift\n' \
+		"$name" "$input_hash" "$source_desc" "$width" "$height" "$groups" "$dc_groups" >> "$tmp"
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/dump_modular_code.cc,Reference/harness/src/cmd_dump.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tdecoded JPEG global modular tree, histogram count and QT tokens; hwy=NEON\tTreeLearnerTests.swift,JPEGGlobalTreeTests.swift\n' \
+		"$name" "$expected_hash" "$name" "$pin" >> "$tmp"
+}
+
+emit_tree_jpeg tree_jpeg_distinct_quant \
+	"$root/Tests/JXLEncoderTests/Fixtures/semantic/distinct_quant_tables.jpg" \
+	512 512 4 1 \
+	"Tests/JXLEncoderTests/Fixtures/semantic/distinct_quant_tables.jpg"
+emit_tree_jpeg tree_jpeg_flower_513x267 \
+	"$root/Tests/JXLEncoderTests/Fixtures/semantic/jpeg_flower_513x267_420.jpg" \
+	513 267 6 1 \
+	"Tests/JXLEncoderTests/Fixtures/semantic/jpeg_flower_513x267_420.jpg"
+
+flower_1024_jpg="$out/tree_jpeg_flower_1024.jpg"
+"$cjpeg" -quality 85 -sample 2x2 -outfile "$flower_1024_jpg" \
+	"$root/Tests/JXLEncoderTests/Fixtures/semantic/flower_1024.ppm"
+flower_1024_hash="$(shasum -a 256 "$flower_1024_jpg" | cut -d ' ' -f 1)"
+printf 'Tests/JXLEncoderTests/Fixtures/entropy/tree_jpeg_flower_1024.jpg\tfixture\t%s\tlibjpeg-turbo\tReference/make_entropy_fixtures.sh\tcjpeg -quality 85 -sample 2x2\tTests/JXLEncoderTests/Fixtures/semantic/flower_1024.ppm\tlibjpeg-turbo %s\t8-bit P6; sampling=2x2; 1024x1024\tTreeLearnerTests.swift,JPEGGlobalTreeTests.swift\n' \
+	"$flower_1024_hash" "$JPEG_TURBO_VERSION" >> "$tmp"
+emit_tree_jpeg tree_jpeg_flower_1024 "$flower_1024_jpg" 1024 1024 16 1 \
+	"Tests/JXLEncoderTests/Fixtures/entropy/tree_jpeg_flower_1024.jpg"
+
+for spec in \
+	"tree_jpeg_prop0_512x256 prop0 512 256 2 1" \
+	"tree_jpeg_prop9_512x256 prop9 512 256 2 1" \
+	"tree_jpeg_prop9_1024x512 prop9 1024 512 8 1" \
+	"tree_jpeg_prop9_768x768 prop9 768 768 9 1" \
+	"tree_jpeg_prop15_512x256 prop15 512 256 2 1" \
+	"tree_jpeg_prop15_768x768 prop15 768 768 9 1" \
+	"tree_jpeg_ndc2_2304x256 prop9 2304 256 9 2"
+do
+	read -r tname preset tw th tgroups tdc <<< "$spec"
+	python3 "$root/Reference/make_tree_jpeg_tables.py" \
+		--preset "$preset" --width "$tw" --height "$th" \
+		--ppm "$tmp.tree_jpeg.ppm" --qtables "$tmp.tree_jpeg.qt"
+	tjpg="$out/$tname.jpg"
+	"$cjpeg" -sample 2x2,1x1,1x1 -qtables "$tmp.tree_jpeg.qt" -qslots 0,1,2 \
+		-outfile "$tjpg" "$tmp.tree_jpeg.ppm"
+	rm -f "$tmp.tree_jpeg.ppm" "$tmp.tree_jpeg.qt"
+	tjpg_hash="$(shasum -a 256 "$tjpg" | cut -d ' ' -f 1)"
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.jpg\tfixture\t%s\tlibjpeg-turbo\tReference/make_entropy_fixtures.sh,Reference/make_tree_jpeg_tables.py\tcjpeg -sample 2x2,1x1,1x1 -qtables <preset=%s> -qslots 0,1,2\tReference/make_tree_jpeg_tables.py --preset %s\tlibjpeg-turbo %s\tflat %sx%s; 8-bit DQT\tTreeLearnerTests.swift,JPEGGlobalTreeTests.swift\n' \
+		"$tname" "$tjpg_hash" "$preset" "$preset" "$JPEG_TURBO_VERSION" "$tw" "$th" >> "$tmp"
+	emit_tree_jpeg "$tname" "$tjpg" "$tw" "$th" "$tgroups" "$tdc" \
+		"Tests/JXLEncoderTests/Fixtures/entropy/$tname.jpg"
+done
 
 awk -F '\t' 'NR > 2 && $1 ~ /^Tests\/JXLEncoderTests\/Fixtures\/entropy\//' \
 	"$tmp" | sort -t $'\t' -k1,1 > "$sorted_entropy"
