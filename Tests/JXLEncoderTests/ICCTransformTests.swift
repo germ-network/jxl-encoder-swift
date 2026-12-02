@@ -702,27 +702,189 @@ struct ICCTransformTests {
 	}
 
 	@Test(
-		"RGB_888 loads multiply by 1/255 and stores clamp then truncate v·255 + 0.5 (Transform_inl.h:129, 871-894, 1324-1344)",
-		.disabled("not yet implemented"))
-	func rgb888LoadAndStore() {}
+		"RGB_888 loads multiply by 1/255 and stores clamp then truncate v·255 + 0.5 (Transform_inl.h:129, 871-894, 1324-1344)"
+	)
+	func rgb888LoadAndStore() {
+		let identityMatrix: [[Float]] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+		let identityCurve = ICCCurve(table: [])
+		let identitySource = ICCSource.matrixTRC(
+			curves: [identityCurve, identityCurve, identityCurve],
+			toXYZD50: identityMatrix)
+		let allBytes = (0...255).flatMap { [UInt8($0), UInt8($0), UInt8($0)] }
+		#expect(identitySource.xyzD50(bytes: allBytes) == allBytes)
+
+		// Clamp below 0 and above 1 to 0...1; round half up via + 0.5 truncation.
+		let clampMatrix: [[Float]] = [
+			[-0.5, 0, 0],
+			[0, 2.0, 0],
+			[0, 0, 1.0],
+		]
+		let clampSource = ICCSource.matrixTRC(
+			curves: [identityCurve, identityCurve, identityCurve], toXYZD50: clampMatrix
+		)
+		#expect(clampSource.xyzD50(bytes: [200, 200, 1]) == [0, 255, 1])
+
+		// Load uses `byte * (1 / 255 as Float)` rather than `byte / 255`: for byte 3,
+		// scaling by 0x4122_AAAA lands on 31 with multiply vs 30 with divide.
+		let halfScaleMatrix: [[Float]] = [
+			[Float(bitPattern: 0x4122_AAAA), 0, 0], [0, 0, 0], [0, 0, 0],
+		]
+		let loadSource = ICCSource.matrixTRC(
+			curves: [identityCurve, identityCurve, identityCurve],
+			toXYZD50: halfScaleMatrix)
+		#expect(loadSource.xyzD50(bytes: [3, 0, 0]) == [31, 0, 0])
+
+		// Store truncates `v * 255 + 0.5`: `0.5 / 255` -> 1, `0.49 / 255` -> 0.
+		let halfCurve = ICCCurve(table: [0.5 / 255.0, 1.0])
+		let belowHalfCurve = ICCCurve(table: [0.49 / 255.0, 1.0])
+		let halfSource = ICCSource.matrixTRC(
+			curves: [halfCurve, belowHalfCurve, identityCurve], toXYZD50: identityMatrix
+		)
+		#expect(halfSource.xyzD50(bytes: [0, 0, 0]) == [1, 0, 0])
+	}
 
 	@Test(
-		"skcms's PQ source curve takes its 10000/203 scale through the scalar powf_, in the float and 8-bit pipelines (skcms.cc:2618-2632, Transform_inl.h:321-331)",
-		.disabled("not yet implemented"))
-	func pqSourceCurve() {}
+		"skcms's PQ source curve takes its 10000/203 scale through the scalar powf_, in the float and 8-bit pipelines (skcms.cc:2618-2632, Transform_inl.h:321-331)"
+	)
+	func pqSourceCurve() {
+		let identity: [[Float]] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+		let identitySource = ICCSource.highDynamicRange(.pq, toXYZD50: identity)
+		// Bit patterns recorded from `jxl-skcms-goldens` (PQ CICP, identity
+		// colorants): 1/255 distinguishes scalar `powf_` from both `nextUp` and
+		// `libm powf`.
+		#expect(
+			identitySource.xyzD50([Float(1) / 255, 1, 0], cmyk: false).map(\.bitPattern)
+				== [0x360e_a680, 0x4244_e280, 0])
+
+		let matrix: [[Float]] = [
+			[0.5, 0.2, 0.1],
+			[0.1, 0.6, 0.2],
+			[0.05, 0.1, 0.7],
+		]
+		let source = ICCSource.highDynamicRange(.pq, toXYZD50: matrix)
+
+		let zero = source.xyzD50([0, 0, 0], cmyk: false)
+		#expect(zero == [0, 0, 0])
+
+		let white = source.xyzD50([1, 1, 1], cmyk: false)
+		// At 1.0, PQ maps to ~10000/203 (~49.26108) before matrix multiply.
+		let expectedPeak = Float(10000.0 / 203.0)
+		#expect(abs(white[0] - 0.8 * expectedPeak) < 0.05)
+		#expect(abs(white[1] - 0.9 * expectedPeak) < 0.05)
+		#expect(abs(white[2] - 0.85 * expectedPeak) < 0.05)
+
+		// Sign-bit mirroring on negative inputs.
+		let pos = source.xyzD50([0.5, 0, 0], cmyk: false)
+		let neg = source.xyzD50([-0.5, 0, 0], cmyk: false)
+		#expect(neg[0] == -pos[0] && neg[1] == -pos[1] && neg[2] == -pos[2])
+
+		// 8-bit pipeline uses the same PQ curve and matrix, then clamps to 0...1.
+		let bytesOut = source.xyzD50(bytes: [26, 26, 26, 255, 255, 255])
+		let inv255 = Float(1) / 255
+		let lowFloat = source.xyzD50([26 * inv255, 26 * inv255, 26 * inv255], cmyk: false)
+		let expectedLow = lowFloat.map { UInt8(Int32(min(max($0, 0), 1) * 255 + 0.5)) }
+		#expect(Array(bytesOut.prefix(3)) == expectedLow)
+		#expect(Array(bytesOut.suffix(3)) == [255, 255, 255])
+	}
 
 	@Test(
-		"skcms's HLG source applies its curve, the colorant matrix, hlg_ootf_scale and the identity matrix in that order, in the float and 8-bit pipelines (skcms.cc:2936-2950, Transform_inl.h:333-345, 1227-1246)",
-		.disabled("not yet implemented"))
-	func hlgSourceAndOOTF() {}
+		"skcms's HLG source applies its curve, the colorant matrix, hlg_ootf_scale and the identity matrix in that order, in the float and 8-bit pipelines (skcms.cc:2936-2950, Transform_inl.h:333-345, 1227-1246)"
+	)
+	func hlgSourceAndOOTF() {
+		let srgbMatrix: [[Float]] = [
+			[0.4360, 0.3851, 0.1431],
+			[0.2225, 0.7169, 0.0606],
+			[0.0139, 0.0971, 0.7141],
+		].map { $0.map { Float(Int32(($0 * 65536).rounded())) / 65536 } }
+		let source = ICCSource.highDynamicRange(.hlg, toXYZD50: srgbMatrix)
+
+		// Bit patterns recorded from `jxl-skcms-goldens` (HLG CICP, s15 sRGB
+		// colorants): pins the curve, colorant matrix, OOTF order and identity
+		// matrix bit for bit.
+		#expect(
+			source.xyzD50([1, 0, 0], cmyk: false).map(\.bitPattern)
+				== [0x3fc9_b6e3, 0x3f4d_e122, 0x3d4d_cb72])
+		let inv255 = Float(1) / 255
+		#expect(
+			source.xyzD50(
+				[8 * inv255, 179 * inv255, 128 * inv255], cmyk: false
+			).map(\.bitPattern) == [0x3ea0_5a34, 0x3f06_133d, 0x3e8b_4d22])
+
+		// Peak white maps near 1000/203 (~4.926) * white_XYZ.
+		let white = source.xyzD50([1, 1, 1], cmyk: false)
+		#expect(abs(white[1] - 1000.0 / 203.0) < 0.05)
+
+		// hlg_ootf_scale couples channels via Y: adding green raises X nonlinearly.
+		let redOnly = source.xyzD50([0.25, 0, 0], cmyk: false)
+		let redAndGreen = source.xyzD50([0.25, 0.75, 0], cmyk: false)
+		let greenOnly = source.xyzD50([0, 0.75, 0], cmyk: false)
+		#expect(redAndGreen[0] != redOnly[0] + greenOnly[0])
+		#expect(redAndGreen[0] > redOnly[0] + greenOnly[0])
+
+		// Both piecewise branches (<= 0.5 power, > 0.5 exp) match in the 8-bit pipeline.
+		let bytesOut = source.xyzD50(bytes: [64, 192, 128])
+		let floatOut = source.xyzD50(
+			[64 * inv255, 192 * inv255, 128 * inv255], cmyk: false)
+		let expectedBytes = floatOut.map { UInt8(Int32(min(max($0, 0), 1) * 255 + 0.5)) }
+		#expect(bytesOut == expectedBytes)
+	}
 
 	@Test(
-		"8-bit XYZD50 outputs of the PQ/HLG fixtures and libjxl's candidates match skcms_Transform without FP contraction, byte for byte",
-		.disabled("not yet implemented"))
-	func matchesRGB888Goldens() {}
+		"8-bit XYZD50 outputs of the PQ/HLG fixtures and libjxl's candidates match skcms_Transform without FP contraction, byte for byte"
+	)
+	func matchesRGB888Goldens() throws {
+		struct Goldens888: Decodable {
+			struct Profile: Decodable {
+				let name: String
+				let profile: String
+				let outputs: [UInt8]
+			}
+			let inputs: [UInt8]
+			let profiles: [Profile]
+		}
+		let goldens = try JSONDecoder().decode(
+			Goldens888.self,
+			from: Data(JPEGParserTests.fixture("icc_skcms_888_goldens", "json")))
+		#expect(goldens.inputs == ICCSource.randomBytes)
+		#expect(goldens.inputs.count == 252)
+		#expect(goldens.profiles.count == 52)
+
+		for golden in goldens.profiles {
+			let bytes = [UInt8](try #require(Data(base64Encoded: golden.profile)))
+			let parsed = try ICCParsedProfile(bytes)
+			let actual = parsed.source.xyzD50(bytes: goldens.inputs)
+			#expect(actual == golden.outputs, "\(golden.name)")
+		}
+	}
 
 	@Test(
-		"sources are approximately equal exactly when all 252 output bytes are within 1 (skcms.cc:1790-1795)",
-		.disabled("not yet implemented"))
-	func approximatelyEqualWithinOneByte() {}
+		"sources are approximately equal exactly when all 252 output bytes are within 1 (skcms.cc:1790-1795)"
+	)
+	func approximatelyEqualWithinOneByte() {
+		let identity = [[Float(1), 0, 0], [0, 1, 0], [0, 0, 1]]
+		let identityCurve = ICCCurve(table: [])
+		let base = ICCSource.matrixTRC(
+			curves: [identityCurve, identityCurve, identityCurve], toXYZD50: identity)
+		// Shifting every entry by +1/255 gives diff <= 1 at all 252 bytes.
+		let withinOne = ICCSource.matrixTRC(
+			curves: [
+				ICCCurve(table: (0...255).map { min(1, Float($0 + 1) / 255) }),
+				identityCurve,
+				identityCurve,
+			],
+			toXYZD50: identity)
+		#expect(base.isApproximatelyEqual(to: withinOne))
+		#expect(withinOne.isApproximatelyEqual(to: base))
+
+		// Shifting one used input byte (skcms_252_random_bytes[0] = 8) by +2/255 breaks equality.
+		let diffTwoTable = (0...255).map { i -> Float in
+			let shifted = i == Int(ICCSource.randomBytes[0]) ? i + 2 : i
+			return Float(shifted) / 255
+		}
+		let offByTwo = ICCSource.matrixTRC(
+			curves: [ICCCurve(table: diffTwoTable), identityCurve, identityCurve],
+			toXYZD50: identity)
+		#expect(!base.isApproximatelyEqual(to: offByTwo))
+		#expect(!offByTwo.isApproximatelyEqual(to: base))
+	}
 }

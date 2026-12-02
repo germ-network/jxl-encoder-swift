@@ -162,21 +162,100 @@ struct ICCCurve: Equatable, Sendable {
 
 	/// skcms's `approx_pow` (Transform_inl.h:250-283), which skcms_Transform
 	/// evaluates the curve with.
-	private static func approximatePower(_ x: Float, _ y: Float) -> Float {
+	static func approximatePower(_ x: Float, _ y: Float) -> Float {
 		guard x != 0, x != 1 else { return x }
 		let bits = Int32(bitPattern: x.bitPattern)
 		let m = Float(bitPattern: UInt32(bitPattern: bits) & 0x007F_FFFF | 0x3F00_0000)
 		let log2 =
 			Float(bits) * (1 / Float(1 << 23)) - 124.225514990 - 1.498030302 * m
 			- 1.725879990 / (0.3520887068 + m)
-		let p = log2 * y
-		let fraction = p - p.rounded(.down)
+		return approximateExp2(log2 * y)
+	}
+
+	/// skcms's `approx_exp2` (Transform_inl.h:269-278).
+	private static func approximateExp2(_ x: Float) -> Float {
+		let fraction = x - x.rounded(.down)
 		let exponentBits =
 			Float(1 << 23)
-			* (p + 121.274057500 - 1.490129070 * fraction + 27.728023300
+			* (x + 121.274057500 - 1.490129070 * fraction + 27.728023300
 				/ (4.84252568 - fraction))
 		let clamped = min(max(exponentBits, 0), Float(0x7F80_0000))
 		return Float(bitPattern: UInt32(bitPattern: Int32(clamped)))
+	}
+
+	/// skcms's `approx_exp` (Transform_inl.h:285-288).
+	private static func approximateExp(_ x: Float) -> Float {
+		approximateExp2(1.4426950408889634074 * x)
+	}
+
+	/// Scalar `log2f_` (skcms.cc:44-59).
+	private static func scalarLog2(_ x: Float) -> Float {
+		let bits = Int32(bitPattern: x.bitPattern)
+		let e = Float(bits) * (1 / Float(1 << 23))
+		let m = Float(bitPattern: UInt32(bitPattern: bits) & 0x007F_FFFF | 0x3F00_0000)
+		return e - 124.225514990 - 1.498030302 * m - 1.725879990 / (0.3520887068 + m)
+	}
+
+	/// Scalar `exp2f_` (skcms.cc:65-90).
+	private static func scalarExp2(_ x: Float) -> Float {
+		if x > 128 { return .infinity }
+		if x < -127 { return 0 }
+		let fraction = x - x.rounded(.down)
+		let fbits =
+			Float(1 << 23)
+			* (x + 121.274057500 - 1.490129070 * fraction + 27.728023300
+				/ (4.84252568 - fraction))
+		if fbits >= Float(Int32.max) { return .infinity }
+		if fbits < 0 { return 0 }
+		return Float(bitPattern: UInt32(bitPattern: Int32(fbits)))
+	}
+
+	/// Scalar `powf_` (skcms.cc:93-101) used to scale the PQ constants.
+	private static func scalarPower(_ x: Float, _ y: Float) -> Float {
+		if x <= 0 { return 0 }
+		if x == 1 { return 1 }
+		return scalarExp2(scalarLog2(x) * y)
+	}
+
+	/// `set_reference_pq_ish_trc` (skcms.cc:2618-2631).
+	private static let pqConstants:
+		(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) =
+			{
+				let f = Float(8192) / 1305
+				let ws = scalarPower(Float(10000) / 203, 1 / f)
+				return (
+					ws * (Float(-107) / 128), ws * 1, Float(32) / 2523,
+					Float(2413) / 128,
+					Float(-2392) / 128, f
+				)
+			}()
+
+	/// `apply_pq` (Transform_inl.h:321-331).
+	static func evaluatePQ(_ x: Float) -> Float {
+		let (a, b, c, d, e, f) = pqConstants
+		let sign = x.bitPattern & 0x8000_0000
+		let magnitude = Float(bitPattern: x.bitPattern ^ sign)
+		let xc = approximatePower(magnitude, c)
+		let rawNumerator = a + b * xc
+		let numerator = rawNumerator < 0 ? 0 : rawNumerator
+		let value = approximatePower(numerator / (d + e * xc), f)
+		return Float(bitPattern: sign | value.bitPattern)
+	}
+
+	/// `set_sdr_hlg_ish_trc` and `apply_hlg` (skcms.cc:2633-2641,
+	/// Transform_inl.h:333-345).
+	static func evaluateHLG(_ x: Float) -> Float {
+		let (r, g, a, b, c): (Float, Float, Float, Float, Float) = (
+			2, 2, 1 / 0.17883277, 0.28466892, 0.55991073
+		)
+		let k = (Float(1) / 12 - 1) + 1
+		let sign = x.bitPattern & 0x8000_0000
+		let magnitude = Float(bitPattern: x.bitPattern ^ sign)
+		let value =
+			magnitude * r <= 1
+			? approximatePower(magnitude * r, g)
+			: approximateExp((magnitude - c) * a) + b
+		return k * Float(bitPattern: sign | value.bitPattern)
 	}
 }
 
@@ -529,8 +608,28 @@ enum ICCSource: Equatable, Sendable {
 		case .matrixTRC(let curves, let toXYZD50):
 			return ICCProfile.product(
 				toXYZD50, (0..<3).map { curves[$0](channels[$0]) })
-		case .highDynamicRange:
-			fatalError("not yet implemented")
+		case .highDynamicRange(let transfer, let toXYZD50):
+			switch transfer {
+			case .pq:
+				return ICCProfile.product(
+					toXYZD50, (0..<3).map { ICCCurve.evaluatePQ(channels[$0]) })
+			case .hlg:
+				var xyz = ICCProfile.product(
+					toXYZD50, (0..<3).map { ICCCurve.evaluateHLG(channels[$0]) }
+				)
+				let y =
+					-0.02831655 * xyz[0] + 1.00995452 * xyz[1]
+					+ 0.02102382 * xyz[2]
+				let ySign = y.bitPattern & 0x8000_0000
+				let yScale = Float(
+					bitPattern: ySign
+						| ICCCurve.approximatePower(
+							Float(bitPattern: y.bitPattern ^ ySign), 0.2
+						).bitPattern)
+				let scale = Float(1000) / 203
+				xyz = xyz.map { ($0 * yScale) * scale }
+				return ICCProfile.product(Self.destinationFromXYZ, xyz)
+			}
 		case .lookupTable(let table):
 			let xyz = table(channels)
 			let m = Self.destinationFromXYZ
@@ -549,16 +648,52 @@ extension ICCSource {
 	/// CMYK source, which `skcms_ApproximatelyEqualProfiles` never compares
 	/// with an RGB or Gray one.
 	func xyzD50(bytes pixels: [UInt8]) -> [UInt8] {
-		fatalError("not yet implemented")
+		precondition(pixels.count.isMultiple(of: 3))
+		let scale = Float(1) / 255
+		var out: [UInt8] = []
+		out.reserveCapacity(pixels.count)
+		for i in stride(from: 0, to: pixels.count, by: 3) {
+			let rgb = [
+				Float(pixels[i]) * scale,
+				Float(pixels[i + 1]) * scale,
+				Float(pixels[i + 2]) * scale,
+			]
+			for v in xyzD50(rgb, cmyk: false) {
+				let min1 = v > 1 ? 1 : v
+				let clamped = 0 < min1 ? min1 : 0
+				out.append(UInt8(Int32(clamped * 255 + 0.5)))
+			}
+		}
+		return out
 	}
 
 	/// `skcms_ApproximatelyEqualProfiles` (skcms.cc:1741-1796) for two
 	/// non-CMYK sources: the 252 bytes of `skcms_252_random_bytes` through
 	/// each, every output byte within 1 of the other's.
 	func isApproximatelyEqual(to other: ICCSource) -> Bool {
-		fatalError("not yet implemented")
+		if self == other { return true }
+		let a = xyzD50(bytes: Self.randomBytes)
+		let b = other.xyzD50(bytes: Self.randomBytes)
+		return zip(a, b).allSatisfy { abs(Int($0) - Int($1)) <= 1 }
 	}
 
 	/// skcms's `skcms_252_random_bytes` (skcms.cc:1722-1739).
-	static let randomBytes: [UInt8] = []
+	static let randomBytes: [UInt8] = [
+		8, 179, 128, 204, 253, 38, 134, 184, 68, 102, 32, 138, 99, 39, 169, 215,
+		119, 26, 3, 223, 95, 239, 52, 132, 114, 74, 81, 234, 97, 116, 244, 205, 30,
+		154, 173, 12, 51, 159, 122, 153, 61, 226, 236, 178, 229, 55, 181, 220, 191,
+		194, 160, 126, 168, 82, 131, 18, 180, 245, 163, 22, 246, 69, 235, 252, 57,
+		108, 14, 6, 152, 240, 255, 171, 242, 20, 227, 177, 238, 96, 85, 16, 211,
+		70, 200, 149, 155, 146, 127, 145, 100, 151, 109, 19, 165, 208, 195, 164,
+		137, 254, 182, 248, 64, 201, 45, 209, 5, 147, 207, 210, 113, 162, 83, 225,
+		9, 31, 15, 231, 115, 37, 58, 53, 24, 49, 197, 56, 120, 172, 48, 21, 214,
+		129, 111, 11, 50, 187, 196, 34, 60, 103, 71, 144, 47, 203, 77, 80, 232,
+		140, 222, 250, 206, 166, 247, 139, 249, 221, 72, 106, 27, 199, 117, 54,
+		219, 135, 118, 40, 79, 41, 251, 46, 93, 212, 92, 233, 148, 28, 121, 63,
+		123, 158, 105, 59, 29, 42, 143, 23, 0, 107, 176, 87, 104, 183, 156, 193,
+		189, 90, 188, 65, 190, 17, 198, 7, 186, 161, 1, 124, 78, 125, 170, 133,
+		174, 218, 67, 157, 75, 101, 89, 217, 62, 33, 141, 228, 25, 35, 91, 230, 4,
+		2, 13, 73, 86, 167, 237, 84, 243, 44, 185, 66, 130, 110, 150, 142, 216, 88,
+		112, 36, 224, 136, 202, 76, 94, 98, 175, 213,
+	]
 }
