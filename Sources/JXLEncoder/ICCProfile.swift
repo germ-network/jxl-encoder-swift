@@ -66,9 +66,12 @@ public struct ICCProfile: Equatable, Sendable {
 		/// fails `read_a2b` or `read_b2a`, which fails the whole parse
 		/// (skcms.cc:1464-1496).
 		case malformedLookupTable(signature: UInt32)
-		/// A 'cicp' tag naming PQ or HLG. skcms evaluates its curve in place of
-		/// the TRCs (skcms.cc:2852-2858), so upstream sets an HDR intensity target
-		/// when `ApplyCICP` applies it and can when it does not (jxl_cms.cc:1054).
+		/// A 'cicp' tag naming PQ or HLG, or curves that `DetectTransferFunction`
+		/// matches to PQ or HLG (jxl_cms.cc:540-583). skcms evaluates a cicp curve
+		/// in place of the TRCs (skcms.cc:2852-2858), so upstream sets an HDR
+		/// intensity target when `ApplyCICP` applies it and can when it does not
+		/// (jxl_cms.cc:1054); it does so for a detected transfer function too
+		/// (encode.cc:1385-1391).
 		case highDynamicRangeTransfer
 		/// A TRC that is neither a 'para' nor a 'curv' curve.
 		case unsupportedCurveType
@@ -98,122 +101,19 @@ public struct ICCProfile: Equatable, Sendable {
 		case degeneratePrimaries
 	}
 
-	/// Admits exactly the profiles skcms parses as usable sources and libjxl's
-	/// CMS accepts: major version at most 4, any device class and data colour
-	/// space, an XYZ or Lab connection space, a D50 illuminant, in-bounds tags
-	/// of at least 4 bytes, a big-endian intent 0–3, 'para' or 'curv' TRCs
-	/// (Gray kTRC with an XYZ connection space, or r/g/bTRC with 'XYZ '
-	/// colorants) or an A2B lookup table, well-formed A2B and B2A tables (the
-	/// first present of A2B0, A2B1 and of B2A0, B2A1), no PQ or HLG 'cicp', and
+	/// Admits exactly the profiles `ICCParsedProfile` parses as usable sources
+	/// and libjxl's CMS accepts: big-endian intent 0–3, no PQ or HLG 'cicp', and
 	/// then either a 'cicp' tag `ApplyCICP` applies, or a 'wtpt', an invertible
 	/// well-formed 'chad' if any, and storable white-point and primary
-	/// chromaticities. The primaries come from evaluating the A2B when there is
-	/// one, else the matrix and TRCs (jxl_cms.cc:473-519); a Gray profile has
-	/// none. A signature that appears twice resolves to its first tag-table
-	/// entry (skcms.cc:1339-1352). The intent rule is stricter than
-	/// jxl_cms.cc:1007-1032, which also tolerates little-endian.
+	/// chromaticities, and, for an RGB or Gray data space, curves that
+	/// `DetectTransferFunction` does not match to PQ or HLG. The primaries come
+	/// from evaluating `parsed.source` (jxl_cms.cc:473-519); a Gray profile has
+	/// none. The rendering-intent rule is stricter than jxl_cms.cc:1007-1032,
+	/// which also tolerates little-endian.
 	init(validating bytes: [UInt8]) throws(Rejection) {
-		let profile = bytes[...]
-		guard bytes.count >= 132 else { throw .truncatedHeader }
-		guard Self.be32(profile, 36) == Self.signature("acsp") else { throw .badSignature }
-		let size = UInt64(Self.be32(profile, 0))
-		let tagCount = UInt64(Self.be32(profile, 128))
-		guard size <= bytes.count, size >= 132 + 12 * tagCount else {
-			throw .invalidDeclaredSize
-		}
-		guard bytes[8] <= 4 else { throw .unsupportedVersion }
-		let dataSpace = Self.be32(profile, 16)
-		guard
-			Self.be32(profile, 20) == Self.signature("XYZ ")
-				|| Self.be32(profile, 20) == Self.signature("Lab ")
-		else {
-			throw .unsupportedConnectionSpace
-		}
-		let d50: [Float] = [0.9642, 1, 0.8249]
-		for i in 0..<3 where abs(Self.fixed(profile, 68 + 4 * i) - d50[i]) > 0.01 {
-			throw .nonD50Illuminant
-		}
-		guard Self.be32(profile, 64) <= 3 else { throw .unsupportedRenderingIntent }
-
-		var tags: [UInt32: ArraySlice<UInt8>] = [:]
-		for entry in stride(from: 132, to: 132 + 12 * Int(tagCount), by: 12) {
-			let offset = UInt64(Self.be32(profile, entry + 4))
-			let length = UInt64(Self.be32(profile, entry + 8))
-			guard length >= 4, offset + length <= size else { throw .invalidTagExtent }
-			let signature = Self.be32(profile, entry)
-			if tags[signature] == nil {
-				tags[signature] = bytes[Int(offset)..<Int(offset + length)]
-			}
-		}
-		func tag(_ name: String) throws(Rejection) -> ArraySlice<UInt8> {
-			guard let tag = tags[Self.signature(name)] else {
-				throw .missingTag(signature: Self.signature(name))
-			}
-			return tag
-		}
-		func colorant(_ tag: ArraySlice<UInt8>, _ name: String) throws(Rejection) -> [Float]
-		{
-			guard tag.count >= 20, Self.be32(tag, 0) == Self.signature("XYZ ") else {
-				throw .malformedTag(signature: Self.signature(name))
-			}
-			return (0..<3).map { Self.fixed(tag, 8 + 4 * $0) }
-		}
-		func xyz(_ name: String) throws(Rejection) -> [Float] {
-			try colorant(try tag(name), name)
-		}
-
-		let channels = ["r", "g", "b"]
-		let colorSpace = Self.colorSpace(dataSpace: dataSpace)
-		let connectsThroughXYZ = Self.be32(profile, 20) == Self.signature("XYZ ")
-		var curves: [ICCCurve] = []
-		var colorants: [[Float]] = []
-		var usable = false
-		if colorSpace == .gray, let kTRC = tags[Self.signature("kTRC")] {
-			curves = [try ICCCurve(kTRC)]
-			usable = connectsThroughXYZ
-		} else {
-			if channels.allSatisfy({ tags[Self.signature($0 + "TRC")] != nil }) {
-				for channel in channels {
-					curves.append(
-						try ICCCurve(try tag(channel + "TRC")))
-				}
-			}
-			if channels.allSatisfy({ tags[Self.signature($0 + "XYZ")] != nil }) {
-				for channel in channels {
-					colorants.append(try xyz(channel + "XYZ"))
-				}
-			}
-			usable = curves.count == 3 && colorants.count == 3
-		}
-		var lookupTable: ICCLookupTable?
-		for name in ["A2B0", "A2B1"] {
-			guard let tag = tags[Self.signature(name)] else { continue }
-			guard let table = ICCLookupTable(a2b: tag, pcsIsLab: !connectsThroughXYZ)
-			else {
-				throw .malformedLookupTable(signature: Self.signature(name))
-			}
-			lookupTable = table
-			break
-		}
-		for name in ["B2A0", "B2A1"] {
-			guard let tag = tags[Self.signature(name)] else { continue }
-			guard ICCLookupTable.isValid(b2a: tag) else {
-				throw .malformedLookupTable(signature: Self.signature(name))
-			}
-			break
-		}
-		var cicp: (primaries: UInt8, transfer: UInt8, matrix: UInt8, fullRange: UInt8)?
-		if let tag = tags[Self.signature("cicp")] {
-			guard tag.count >= 12, Self.be32(tag, 0) == Self.signature("cicp") else {
-				throw .malformedTag(signature: Self.signature("cicp"))
-			}
-			cicp = (
-				tag[tag.startIndex + 8], tag[tag.startIndex + 9],
-				tag[tag.startIndex + 10], tag[tag.startIndex + 11]
-			)
-		}
-		guard usable || lookupTable != nil else { throw .notUsableAsSource }
-		if let cicp {
+		let parsed = try ICCParsedProfile(bytes)
+		guard Self.be32(bytes[...], 64) <= 3 else { throw .unsupportedRenderingIntent }
+		if let cicp = parsed.cicp {
 			guard cicp.transfer != 16, cicp.transfer != 18 else {
 				throw .highDynamicRangeTransfer
 			}
@@ -230,9 +130,9 @@ public struct ICCProfile: Equatable, Sendable {
 			}
 		}
 
-		let white = try xyz("wtpt")
+		let white = try Self.xyz("wtpt", in: parsed.tags)
 		var inverseCHAD: [[Float]]?
-		if let chad = tags[Self.signature("chad")], chad.count >= 44,
+		if let chad = parsed.tags[Self.signature("chad")], chad.count >= 44,
 			Self.be32(chad, 0) == Self.signature("sf32")
 		{
 			let rows = (0..<3).map { r in
@@ -247,27 +147,51 @@ public struct ICCProfile: Equatable, Sendable {
 			inverseCHAD.map { Self.product($0, white) } ?? white)
 		guard Self.isStorable(whitePoint) else { throw .degenerateWhitePoint }
 
+		let colorSpace = Self.colorSpace(dataSpace: parsed.dataSpace)
+		let cmyk = parsed.dataSpace == Self.signature("CMYK")
+		var primaries: [(x: Double, y: Double)] = []
 		if colorSpace != .gray {
 			guard let toUnadapted = inverseCHAD ?? Self.bradford(toWhite: whitePoint)
 			else {
 				throw .degenerateWhitePoint
 			}
-			let source =
-				lookupTable.map(ICCSource.lookupTable)
-				?? .matrixTRC(
-					curves: curves,
-					toXYZD50: (0..<3).map { r in colorants.map { $0[r] } })
-			let cmyk = dataSpace == Self.signature("CMYK")
 			for primary in 0..<3 {
 				let rgb: [Float] = (0..<3).map { $0 == primary ? 1 : 0 }
-				let xyz = Self.product(toUnadapted, source.xyzD50(rgb, cmyk: cmyk))
-				guard Self.isStorable(Self.chromaticity(xyz)) else {
-					throw .degeneratePrimaries
-				}
+				let xyz = Self.product(
+					toUnadapted, parsed.source.xyzD50(rgb, cmyk: cmyk))
+				let xy = Self.chromaticity(xyz)
+				guard Self.isStorable(xy) else { throw .degeneratePrimaries }
+				primaries.append(xy)
+			}
+		}
+		// A CMYK source never equals an RGB candidate (skcms.cc:1758-1760), and
+		// `MaybeCreateProfile` makes no candidate for an Unknown colour space.
+		// Skipping CMYK also keeps `xyzD50(bytes:)` off CMYK sources.
+		if colorSpace != .unknown, !cmyk {
+			let encoding = ICCColorEncoding(
+				whitePoint: whitePoint,
+				primaries: colorSpace == .gray ? nil : primaries)
+			if let transfer = encoding.transferFunction(of: parsed),
+				transfer == .pq || transfer == .hlg
+			{
+				throw .highDynamicRangeTransfer
 			}
 		}
 		self.bytes = bytes
 		self.colorSpace = colorSpace
+	}
+
+	/// The three s15Fixed16 values of the `XYZ ` tag `name`.
+	static func xyz(_ name: String, in tags: [UInt32: ArraySlice<UInt8>]) throws(Rejection)
+		-> [Float]
+	{
+		guard let tag = tags[signature(name)] else {
+			throw .missingTag(signature: signature(name))
+		}
+		guard tag.count >= 20, be32(tag, 0) == signature("XYZ ") else {
+			throw .malformedTag(signature: signature(name))
+		}
+		return (0..<3).map { fixed(tag, 8 + 4 * $0) }
 	}
 
 	/// `ColorSpaceFromProfile` (jxl_cms.cc:422-434).
@@ -309,27 +233,36 @@ public struct ICCProfile: Equatable, Sendable {
 		return inverse.joined().allSatisfy(\.isFinite) ? inverse : nil
 	}
 
+	/// libjxl's `kBradford` (jxl_cms_internal.h:72).
+	static let bradfordMatrix: [[Float]] = [
+		[0.8951, 0.2664, -0.1614],
+		[-0.7502, 1.7135, 0.0367],
+		[0.0389, -0.0685, 1.0296],
+	]
+
+	/// libjxl's `kBradfordInv` (jxl_cms_internal.h:75).
+	static let bradfordInverseMatrix: [[Float]] = [
+		[0.9869929, -0.1470543, 0.1599627],
+		[0.4323053, 0.5183603, 0.0492912],
+		[-0.0085287, 0.0400428, 0.9684867],
+	]
+
+	/// `CIEXYZFromWhiteCIExy` (jxl_cms_internal.h:235-243).
+	static func whiteXYZ(_ white: (x: Double, y: Double)) -> [Float]? {
+		guard abs(white.y) >= 1e-12 else { return nil }
+		let factor = Double(Float(1 / white.y))
+		return [Float(white.x * factor), 1, Float((1 - white.x - white.y) * factor)]
+	}
+
 	/// The Bradford adaptation from D50 back to `white` that jxl_cms.cc:481-502
 	/// uses when there is no 'chad', or nil where `CIEXYZFromWhiteCIExy`
 	/// fails (jxl_cms_internal.h:235-243).
 	private static func bradford(toWhite white: (x: Double, y: Double)) -> [[Float]]? {
-		guard abs(white.y) >= 1e-12 else { return nil }
-		let factor = Double(Float(1 / white.y))
-		let whiteXYZ = [
-			Float(white.x * factor), 1, Float((1 - white.x - white.y) * factor),
-		]
-		let lmsFromXYZ: [[Float]] = [
-			[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367],
-			[0.0389, -0.0685, 1.0296],
-		]
-		let xyzFromLMS: [[Float]] = [
-			[0.9869929, -0.1470543, 0.1599627], [0.4323053, 0.5183603, 0.0492912],
-			[-0.0085287, 0.0400428, 0.9684867],
-		]
-		let d50 = product(lmsFromXYZ, [0.96420288, 1.0, 0.82490540])
-		let whiteLMS = product(lmsFromXYZ, whiteXYZ)
+		guard let whiteXYZ = whiteXYZ(white) else { return nil }
+		let d50 = product(bradfordMatrix, [0.96420288, 1.0, 0.82490540])
+		let whiteLMS = product(bradfordMatrix, whiteXYZ)
 		let scale = (0..<3).map { r in (0..<3).map { r == $0 ? whiteLMS[r] / d50[r] : 0 } }
-		return concat(concat(xyzFromLMS, scale), lmsFromXYZ)
+		return concat(concat(bradfordInverseMatrix, scale), bradfordMatrix)
 	}
 
 	/// `MatrixProduct` (jxl_cms.cc:437-445), in its float arithmetic.
@@ -372,5 +305,143 @@ public struct ICCProfile: Equatable, Sendable {
 
 	static func signature(_ name: String) -> UInt32 {
 		name.utf8.reduce(0) { $0 << 8 | UInt32($1) }
+	}
+}
+
+/// A profile as `skcms_Parse` holds it (skcms.cc:1359-1507, A2B0 before A2B1,
+/// B2A0 before B2A1): header and tag checks, the curves, colorants, lookup
+/// table and 'cicp' it reads, and the source stages skcms_Transform selects.
+/// libjxl parses an embedded profile and each candidate profile it compares
+/// that profile with this way.
+struct ICCParsedProfile: Sendable {
+	/// The header's data colour space signature.
+	let dataSpace: UInt32
+	/// Each signature's first tag-table entry (skcms.cc:1339-1352).
+	let tags: [UInt32: ArraySlice<UInt8>]
+	/// The TRCs when skcms sets `has_trc`: r, g and b, or a Gray kTRC three
+	/// times (skcms.cc:1421-1452).
+	let curves: [ICCCurve]?
+	/// The 'cicp' fields, when the profile has a well-formed one.
+	let cicp: (primaries: UInt8, transfer: UInt8, matrix: UInt8, fullRange: UInt8)?
+	/// What skcms_Transform evaluates with this profile as its source.
+	let source: ICCSource
+
+	/// Fails where `skcms_Parse` fails or the result is not `usable_as_src`
+	/// (skcms.cc:1354-1357).
+	init(_ bytes: [UInt8]) throws(ICCProfile.Rejection) {
+		let profile = bytes[...]
+		guard bytes.count >= 132 else { throw .truncatedHeader }
+		guard ICCProfile.be32(profile, 36) == ICCProfile.signature("acsp") else {
+			throw .badSignature
+		}
+		let size = UInt64(ICCProfile.be32(profile, 0))
+		let tagCount = UInt64(ICCProfile.be32(profile, 128))
+		guard size <= bytes.count, size >= 132 + 12 * tagCount else {
+			throw .invalidDeclaredSize
+		}
+		guard bytes[8] <= 4 else { throw .unsupportedVersion }
+		let dataSpace = ICCProfile.be32(profile, 16)
+		let pcs = ICCProfile.be32(profile, 20)
+		let connectsThroughXYZ = pcs == ICCProfile.signature("XYZ ")
+		guard connectsThroughXYZ || pcs == ICCProfile.signature("Lab ") else {
+			throw .unsupportedConnectionSpace
+		}
+		let illuminant = (0..<3).map { ICCProfile.fixed(profile, 68 + 4 * $0) }
+		let d50: [Float] = [0.9642, 1, 0.8249]
+		for i in 0..<3 where abs(illuminant[i] - d50[i]) > 0.01 {
+			throw .nonD50Illuminant
+		}
+
+		var tags: [UInt32: ArraySlice<UInt8>] = [:]
+		for entry in stride(from: 132, to: 132 + 12 * Int(tagCount), by: 12) {
+			let offset = UInt64(ICCProfile.be32(profile, entry + 4))
+			let length = UInt64(ICCProfile.be32(profile, entry + 8))
+			guard length >= 4, offset + length <= size else { throw .invalidTagExtent }
+			let signature = ICCProfile.be32(profile, entry)
+			if tags[signature] == nil {
+				tags[signature] = bytes[Int(offset)..<Int(offset + length)]
+			}
+		}
+
+		let channels = ["r", "g", "b"]
+		var curves: [ICCCurve]?
+		var toXYZD50: [[Float]]?
+		if dataSpace == ICCProfile.signature("GRAY"),
+			let kTRC = tags[ICCProfile.signature("kTRC")]
+		{
+			let curve = try ICCCurve(kTRC)
+			curves = [curve, curve, curve]
+			if connectsThroughXYZ {
+				toXYZD50 = [
+					[illuminant[0], 0, 0], [0, illuminant[1], 0],
+					[0, 0, illuminant[2]],
+				]
+			}
+		} else {
+			if channels.allSatisfy({ tags[ICCProfile.signature($0 + "TRC")] != nil }) {
+				curves = try channels.map { name throws(ICCProfile.Rejection) in
+					try ICCCurve(tags[ICCProfile.signature(name + "TRC")]!)
+				}
+			}
+			if channels.allSatisfy({ tags[ICCProfile.signature($0 + "XYZ")] != nil }) {
+				let colorants = try channels.map {
+					name throws(ICCProfile.Rejection) in
+					try ICCProfile.xyz(name + "XYZ", in: tags)
+				}
+				toXYZD50 = (0..<3).map { r in colorants.map { $0[r] } }
+			}
+		}
+
+		var lookupTable: ICCLookupTable?
+		for name in ["A2B0", "A2B1"] {
+			guard let tag = tags[ICCProfile.signature(name)] else { continue }
+			guard let table = ICCLookupTable(a2b: tag, pcsIsLab: !connectsThroughXYZ)
+			else {
+				throw .malformedLookupTable(signature: ICCProfile.signature(name))
+			}
+			lookupTable = table
+			break
+		}
+		for name in ["B2A0", "B2A1"] {
+			guard let tag = tags[ICCProfile.signature(name)] else { continue }
+			guard ICCLookupTable.isValid(b2a: tag) else {
+				throw .malformedLookupTable(signature: ICCProfile.signature(name))
+			}
+			break
+		}
+
+		var cicp: (primaries: UInt8, transfer: UInt8, matrix: UInt8, fullRange: UInt8)?
+		if let tag = tags[ICCProfile.signature("cicp")] {
+			guard tag.count >= 12,
+				ICCProfile.be32(tag, 0) == ICCProfile.signature("cicp")
+			else {
+				throw .malformedTag(signature: ICCProfile.signature("cicp"))
+			}
+			cicp = (
+				tag[tag.startIndex + 8], tag[tag.startIndex + 9],
+				tag[tag.startIndex + 10], tag[tag.startIndex + 11]
+			)
+		}
+
+		guard lookupTable != nil || (curves != nil && toXYZD50 != nil) else {
+			throw .notUsableAsSource
+		}
+		let source: ICCSource
+		if let cicp, cicp.transfer == 16 || cicp.transfer == 18, let toXYZD50 {
+			source = .highDynamicRange(
+				cicp.transfer == 16 ? .pq : .hlg, toXYZD50: toXYZD50)
+		} else if let lookupTable {
+			source = .lookupTable(lookupTable)
+		} else if let curves, let toXYZD50 {
+			source = .matrixTRC(curves: curves, toXYZD50: toXYZD50)
+		} else {
+			throw .notUsableAsSource
+		}
+
+		self.dataSpace = dataSpace
+		self.tags = tags
+		self.curves = curves
+		self.cicp = cicp
+		self.source = source
 	}
 }

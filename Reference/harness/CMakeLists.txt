@@ -62,3 +62,19 @@ target_include_directories(jxl-skcms-goldens PRIVATE "${SKCMS_DIR}")
 target_compile_options(jxl-skcms-goldens PRIVATE -ffp-contract=off -Wno-psabi)
 target_compile_definitions(jxl-skcms-goldens PRIVATE
   SKCMS_DISABLE_HSW SKCMS_DISABLE_SKX)
+
+# ICC transfer-function detection oracle and candidate synthesizer. Links the
+# shared jxl_cms (whose embedded skcms symbols are hidden) for
+# set_fields_from_icc, and compiles its own baseline skcms with default FP
+# contraction to mirror DetectTransferFunction.
+add_executable(jxl-icc-detect
+  "${CMAKE_CURRENT_SOURCE_DIR}/icc_detect.cc"
+  "${SKCMS_DIR}/skcms.cc"
+  "${SKCMS_DIR}/src/skcms_TransformBaseline.cc")
+target_include_directories(jxl-icc-detect PRIVATE
+  "${LIBJXL_DIR}"
+  "${SKCMS_DIR}")
+target_link_libraries(jxl-icc-detect PRIVATE jxl_cms)
+target_compile_options(jxl-icc-detect PRIVATE -Wno-psabi)
+target_compile_definitions(jxl-icc-detect PRIVATE
+  SKCMS_DISABLE_HSW SKCMS_DISABLE_SKX)

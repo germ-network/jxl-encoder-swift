@@ -298,12 +298,138 @@ def build():
     return profiles
 
 
+def custom_matrix_profile(wp_xy, primaries_xy, trc):
+    """Matrix/TRC profile with an identity chad whose colorants and wtpt are the given xy; SetFieldsFromICC reads back xy within s15.16 quantization."""
+    wx, wy = wp_xy
+    wtpt = xyz_tag(wx / wy, 1.0, (1.0 - wx - wy) / wy)
+    chad = sig("sf32") + b"\0" * 4 + b"".join(s15(v) for v in (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    cols = [xyz_tag(px, py, 1.0 - px - py) for (px, py) in primaries_xy]
+    tags = [
+        ("wtpt", wtpt),
+        ("chad", chad),
+        ("rXYZ", cols[0]),
+        ("gXYZ", cols[1]),
+        ("bXYZ", cols[2]),
+        ("rTRC", trc),
+        ("gTRC", trc),
+        ("bTRC", trc),
+    ]
+    count = len(tags)
+    offset = 132 + 12 * count
+    table_bytes, blocks = be32(count), b""
+    for name, data in tags:
+        table_bytes += sig(name) + be32(offset + len(blocks)) + be32(len(data))
+        blocks += pad4(data)
+    header = be32(0) + b"\0" * 4 + be32(0x02400000) + sig("mntr") + sig("RGB ") + sig("XYZ ")
+    header += struct.pack(">6H", 2026, 12, 1, 0, 0, 0) + sig("acsp") + b"\0" * 28
+    header += s15(D50[0]) + s15(D50[1]) + s15(D50[2])
+    header += b"\0" * (128 - len(header))
+    data = header + table_bytes + blocks
+    return be32(len(data)) + data[4:]
+
+
+def custom_detect_profiles():
+    g22 = para(0, 2.2)
+    return {
+        "custom-adobe98": custom_matrix_profile(
+            (0.3127, 0.3290), [(0.64, 0.33), (0.21, 0.71), (0.15, 0.06)], para(0, 563 / 256)
+        ),
+        "custom-prophoto": custom_matrix_profile(
+            (0.345700, 0.358500), [(0.734699, 0.265301), (0.159597, 0.840403), (0.036598, 0.000105)], para(0, 1.8)
+        ),
+        "custom-matvec-tie": custom_matrix_profile(
+            (0.420424, 0.440421), [(0.603006, 0.29362), (0.27676, 0.763462), (0.193012, 0.062264)], g22
+        ),
+        "custom-adapt-tie": custom_matrix_profile(
+            (0.410957, 0.362571), [(0.677932, 0.294412), (0.326539, 0.780907), (0.166768, 0.032407)], g22
+        ),
+        "custom-matmul-tie": custom_matrix_profile(
+            (0.3437, 0.349013), [(0.681348, 0.335629), (0.254188, 0.664044), (0.159175, 0.031774)], g22
+        ),
+        "custom-inv-tie": custom_matrix_profile(
+            (0.432125, 0.436565), [(0.719936, 0.309261), (0.302736, 0.750259), (0.178563, 0.049845)], g22
+        ),
+        "custom-wx-over1": custom_matrix_profile(
+            (1.05, 0.33), [(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)], g22
+        ),
+    }
+
+
+def strip_cicp_and_optionally_scale(data, scale_xyz=False):
+    count = struct.unpack(">I", data[128:132])[0]
+    tags = []
+    for i in range(count):
+        off = 132 + 12 * i
+        sig_name = data[off : off + 4].decode("ascii")
+        toff, tsize = struct.unpack(">II", data[off + 4 : off + 12])
+        if sig_name == "cicp":
+            continue
+        tags.append((sig_name, toff, tsize))
+    blocks = b""
+    unique_map = {}
+    new_tags = []
+    new_count = len(tags)
+    base_off = 132 + 12 * new_count
+    for sig_name, toff, tsize in tags:
+        key = (toff, tsize)
+        if key not in unique_map:
+            payload = bytearray(data[toff : toff + tsize])
+            if scale_xyz and sig_name in ("rXYZ", "gXYZ", "bXYZ"):
+                for k in range(3):
+                    val = struct.unpack(">i", payload[8 + 4 * k : 12 + 4 * k])[0]
+                    scaled = round(val * 10000 / 203)
+                    payload[8 + 4 * k : 12 + 4 * k] = struct.pack(">i", scaled)
+            unique_map[key] = (base_off + len(blocks), tsize)
+            blocks += pad4(bytes(payload))
+        new_off, new_size = unique_map[key]
+        new_tags.append((sig_name, new_off, new_size))
+    table_bytes = be32(new_count)
+    for sig_name, noff, nsize in new_tags:
+        table_bytes += sig(sig_name) + be32(noff) + be32(nsize)
+    out = bytearray(data[:128]) + table_bytes + blocks
+    out[0:4] = be32(len(out))
+    return bytes(out)
+
+
+def perturb_trc_entry(data, index=40, delta=2000):
+    buf = bytearray(data)
+    count = struct.unpack(">I", buf[128:132])[0]
+    for i in range(count):
+        off = 132 + 12 * i
+        if buf[off : off + 4] == b"rTRC":
+            toff, _ = struct.unpack(">II", buf[off + 4 : off + 12])
+            assert buf[toff : toff + 4] == b"curv", "expected curv rTRC"
+            n = struct.unpack(">I", buf[toff + 8 : toff + 12])[0]
+            assert index < n, "TRC index out of range"
+            val = struct.unpack(">H", buf[toff + 12 + 2 * index : toff + 14 + 2 * index])[0]
+            buf[toff + 12 + 2 * index : toff + 14 + 2 * index] = be16(min(65535, val + delta))
+            return bytes(buf)
+    raise AssertionError("rTRC tag not found")
+
+
 def main():
-    mode, directory = sys.argv[1], sys.argv[2]
+    mode = sys.argv[1]
     if mode == "profiles":
+        directory = sys.argv[2]
         for name, data in build().items():
             open(f"{directory}/{name}.icc", "wb").write(data)
+    elif mode == "pq-variants":
+        directory = sys.argv[2]
+        rec2020_pq = open(f"{directory}/Rec2020_PQ_cicp.icc", "rb").read()
+        open(f"{directory}/pq-rec2020-nocicp-unscaled.icc", "wb").write(
+            strip_cicp_and_optionally_scale(rec2020_pq, scale_xyz=False)
+        )
+        open(f"{directory}/pq-rec2020-nocicp-scaled.icc", "wb").write(
+            strip_cicp_and_optionally_scale(rec2020_pq, scale_xyz=True)
+        )
+        e_pq = open(f"{directory}/pq-rgb-e-srgb.icc", "rb").read()
+        open(f"{directory}/pq-rgb-e-srgb-perturbed.icc", "wb").write(perturb_trc_entry(e_pq))
+    elif mode == "detect-custom":
+        directory = sys.argv[2]
+        for name, data in custom_detect_profiles().items():
+            open(f"{directory}/{name}.icc", "wb").write(data)
     elif mode == "goldens":
+        directory = sys.argv[2]
         result = json.load(open(sys.argv[3]))
         out = {"inputs": result["inputs"], "profiles": []}
         names = sys.argv[5:]
@@ -316,6 +442,53 @@ def main():
         with open(sys.argv[4], "w") as f:
             f.write('{"inputs":' + json.dumps(out["inputs"], separators=(",", ":")) + ',"profiles":[\n')
             f.write(",\n".join(json.dumps(p, separators=(",", ":")) for p in out["profiles"]))
+            f.write("\n]}\n")
+    elif mode == "detect-goldens":
+        out_path = sys.argv[2]
+        specs = sys.argv[3:]
+        entries = []
+        for spec in specs:
+            name, jpeg_name, icc_path, detect_path, expected_tf = spec.split(":")
+            icc_bytes = open(icc_path, "rb").read()
+            detected = json.load(open(detect_path))
+            if expected_tf != "-":
+                assert not detected["gamma_from_table_fit"], f"{name}: verdict relied on a table gamma fit"
+                assert detected["transfer_function_name"] == expected_tf, (
+                    f"{name}: expected verdict {expected_tf}, got {detected['transfer_function_name']}"
+                )
+                diffs = [
+                    (c["tf"] + ("(pre)" if c["precheck"] else ""), c["matched"], c["max_byte_diff"])
+                    for c in detected["candidates"]
+                ]
+                matched = [d for d in diffs if d[1]]
+                nearest = min(diffs, key=lambda d: d[2]) if diffs else None
+                summary = matched[0] if matched else nearest
+                print(
+                    f"verdict {name}: tf={detected['transfer_function_name']} ({detected['transfer_function']}), "
+                    f"max_byte_diff={summary[2] if summary else -1} (candidate={summary[0] if summary else 'none'})"
+                )
+            entry = {"name": name, "jpeg": None if jpeg_name == "-" else jpeg_name, "profile": base64.b64encode(icc_bytes).decode("ascii")}
+            entry.update(detected)
+            entries.append(entry)
+        with open(out_path, "w") as f:
+            f.write('{"profiles":[\n')
+            f.write(",\n".join(json.dumps(e, separators=(",", ":")) for e in entries))
+            f.write("\n]}\n")
+    elif mode == "rgb888-goldens":
+        harness_json, out_path = sys.argv[2], sys.argv[3]
+        result = json.load(open(harness_json))
+        specs = sys.argv[4:]
+        assert len(specs) == len(result["profiles"]), "profile count differs from the harness's"
+        profiles = []
+        for spec, outputs in zip(specs, result["profiles"]):
+            name, icc_path = spec.split(":")
+            icc_bytes = open(icc_path, "rb").read()
+            profiles.append(
+                {"name": name, "profile": base64.b64encode(icc_bytes).decode("ascii"), "outputs": outputs}
+            )
+        with open(out_path, "w") as f:
+            f.write('{"inputs":' + json.dumps(result["inputs"], separators=(",", ":")) + ',"profiles":[\n')
+            f.write(",\n".join(json.dumps(p, separators=(",", ":")) for p in profiles))
             f.write("\n]}\n")
     else:
         raise SystemExit(__doc__)

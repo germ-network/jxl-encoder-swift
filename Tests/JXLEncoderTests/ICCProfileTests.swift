@@ -38,6 +38,21 @@ struct ICCProfileTests {
 			setHeader(68, Self.rawXYZ(0xF6D6, 0x1_0000, 0xD32D).suffix(12))
 		}
 
+		/// The header and tags of an existing profile, in their table order.
+		init(parsing profile: [UInt8]) {
+			header = Array(profile[0..<128])
+			let count = Int(ICCProfile.be32(profile[...], 128))
+			tags = (0..<count).map { index in
+				let entry = 132 + 12 * index
+				let offset = Int(ICCProfile.be32(profile[...], entry + 4))
+				let size = Int(ICCProfile.be32(profile[...], entry + 8))
+				return (
+					String(decoding: profile[entry..<entry + 4], as: UTF8.self),
+					Array(profile[offset..<offset + size])
+				)
+			}
+		}
+
 		var bytes: [UInt8] {
 			let tableEnd = 132 + 12 * tags.count
 			var table: [UInt8] = Self.be32(UInt32(tags.count))
@@ -941,5 +956,186 @@ extension ICCProfileTests {
 		var xyz = Builder()
 		xyz.setTag("A2B0", Self.matrixTable(columns: columns))
 		Self.expectRejected(xyz.bytes, .degeneratePrimaries)
+	}
+
+	@Test(
+		"a Gray kTRC with an XYZ connection space parses to that curve three times through the header illuminant diagonal (skcms.cc:1421-1437)"
+	)
+	func grayParsesToIlluminantDiagonal() throws {
+		let kTRC = Builder.para(0, [2.2])
+		var profile = Builder.gray(kTRC: kTRC)
+		profile.setHeader(68, Builder.rawFixed([0xF600, 0x1_0000, 0xD300]))
+		let parsed = try ICCParsedProfile(profile.bytes)
+		let expectedCurve = try ICCCurve(kTRC[...])
+		let expectedCurves = [expectedCurve, expectedCurve, expectedCurve]
+		let expectedMatrix: [[Float]] = [
+			[Float(0xF600) / 65536, 0, 0],
+			[0, 1, 0],
+			[0, 0, Float(0xD300) / 65536],
+		]
+		#expect(parsed.dataSpace == Self.signature("GRAY"))
+		#expect(parsed.curves == expectedCurves)
+		#expect(
+			parsed.source
+				== .matrixTRC(curves: expectedCurves, toXYZD50: expectedMatrix)
+		)
+
+		var labGray = Builder.gray(kTRC: kTRC)
+		labGray.setHeader(20, Builder.ascii("Lab "))
+		#expect(throws: ICCProfile.Rejection.notUsableAsSource) {
+			try ICCParsedProfile(labGray.bytes)
+		}
+		labGray.removeTag("kTRC")
+		labGray.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns, pcsIsLab: true))
+		let labParsed = try ICCParsedProfile(labGray.bytes)
+		#expect(labParsed.curves == nil)
+	}
+
+	@Test(
+		"a PQ or HLG cicp with colorants selects skcms's HDR source ahead of A2B and TRCs (skcms.cc:2852-2858)"
+	)
+	func hdrCICPSelectsHighDynamicRangeSource() throws {
+		let expectedMatrix: [[Float]] = [
+			[Float(0x83DF) / 65536, Float(0x4ABF) / 65536, Float(0x2838) / 65536],
+			[Float(0x3DBF) / 65536, Float(0xB137) / 65536, Float(0x110B) / 65536],
+			[Float(-0x45) / 65536, Float(0x0AB9) / 65536, Float(0xC8B9) / 65536],
+		]
+		for (transfer, expected): (UInt8, ICCSource.HighDynamicRangeTransfer) in [
+			(16, .pq), (18, .hlg),
+		] {
+			var profile = Builder()
+			profile.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+			profile.setTag("cicp", Builder.cicp(9, transfer))
+			let parsed = try ICCParsedProfile(profile.bytes)
+			#expect(
+				parsed.source
+					== .highDynamicRange(expected, toXYZD50: expectedMatrix))
+			#expect(parsed.curves?.count == 3)
+		}
+
+		var gray = Builder.gray(kTRC: Builder.curv([0x0233]))
+		gray.setTag("cicp", Builder.cicp(9, 16))
+		let parsedGray = try ICCParsedProfile(gray.bytes)
+		#expect(
+			parsedGray.source
+				== .highDynamicRange(
+					.pq,
+					toXYZD50: [
+						[Float(0xF6D6) / 65536, 0, 0],
+						[0, 1, 0],
+						[0, 0, Float(0xD32D) / 65536],
+					]))
+	}
+
+	@Test(
+		"a PQ or HLG cicp without colorants falls through to the A2B or the TRCs"
+	)
+	func hdrCICPWithoutColorantsFallsThrough() throws {
+		for transfer: UInt8 in [16, 18] {
+			var lutOnly = Builder()
+			for tag in ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"] {
+				lutOnly.removeTag(tag)
+			}
+			lutOnly.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+			lutOnly.setTag("cicp", Builder.cicp(9, transfer))
+			let parsed = try ICCParsedProfile(lutOnly.bytes)
+			if case .lookupTable = parsed.source {
+			} else {
+				Issue.record("Expected lookupTable source, got \(parsed.source)")
+			}
+		}
+
+		var grayLab = Builder.gray(kTRC: Builder.curv([0x0233]))
+		grayLab.setHeader(20, Builder.ascii("Lab "))
+		grayLab.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns, pcsIsLab: true))
+		grayLab.setTag("cicp", Builder.cicp(9, 16))
+		let parsedGrayLab = try ICCParsedProfile(grayLab.bytes)
+		if case .lookupTable = parsedGrayLab.source {
+		} else {
+			Issue.record("Expected lookupTable source, got \(parsedGrayLab.source)")
+		}
+
+		var trcOnly = Builder()
+		for tag in ["rXYZ", "gXYZ", "bXYZ"] { trcOnly.removeTag(tag) }
+		trcOnly.setTag("cicp", Builder.cicp(9, 16))
+		#expect(throws: ICCProfile.Rejection.notUsableAsSource) {
+			try ICCParsedProfile(trcOnly.bytes)
+		}
+
+		var colorantsOnly = Builder()
+		for tag in ["rTRC", "gTRC", "bTRC"] { colorantsOnly.removeTag(tag) }
+		colorantsOnly.setTag("cicp", Builder.cicp(9, 16))
+		#expect(throws: ICCProfile.Rejection.notUsableAsSource) {
+			try ICCParsedProfile(colorantsOnly.bytes)
+		}
+		Self.expectRejected(colorantsOnly.bytes, .notUsableAsSource)
+	}
+
+	@Test(
+		"a profile with both an A2B and TRCs selects the A2B and still reports its TRCs"
+	)
+	func lookupTableSelectedBeforeTRCs() throws {
+		var profile = Builder()
+		profile.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+		let parsed = try ICCParsedProfile(profile.bytes)
+		if case .lookupTable = parsed.source {
+		} else {
+			Issue.record("Expected lookupTable source, got \(parsed.source)")
+		}
+		#expect(parsed.curves?.count == 3)
+	}
+
+	/// The detect goldens' profiles whose curves pinned libjxl detects as PQ or HLG.
+	private static let detectedHDRNames = [
+		"icc_pq_hlg_rgb_e_srgb_pq", "icc_pq_hlg_rgb_e_srgb_hlg",
+		"icc_pq_hlg_rgb_dci_2100_pq", "icc_pq_hlg_gray_pq",
+		"icc_pq_hlg_rec2020_pq_scaled",
+	]
+
+	@Test("a profile libjxl detects as PQ or HLG from its curves is rejected as HDR")
+	func detectedHDRTransferRejected() throws {
+		let goldens = try ICCDetectGoldens.load()
+		for name in Self.detectedHDRNames {
+			let golden = try goldens.profile(named: name)
+			#expect(throws: ICCProfile.Rejection.highDynamicRangeTransfer, "\(name)") {
+				try ICCProfile(validating: golden.bytes)
+			}
+		}
+
+		// An SDR cicp that ApplyCICP declines leaves the curves to detection.
+		var declined = Builder(
+			parsing: try goldens.profile(named: "icc_pq_hlg_rgb_e_srgb_pq").bytes)
+		declined.setTag("cicp", Builder.cicp(1, 13, matrix: 1))
+		#expect(throws: ICCProfile.Rejection.highDynamicRangeTransfer) {
+			try ICCProfile(validating: declined.bytes)
+		}
+	}
+
+	@Test("CMYK and Unknown data spaces detect no transfer function and keep their admission")
+	func cmykAndUnknownNeverDetected() throws {
+		let pq = try ICCDetectGoldens.load().profile(named: "icc_pq_hlg_rgb_e_srgb_pq")
+			.bytes
+		// The CMYK skip itself has no observable effect: a CMYK source never
+		// equals an RGB candidate, so this pins its admission only.
+		for (dataSpace, expected) in [
+			("CMYK", ICCProfile.ColorSpace.rgb), ("Lab ", .unknown),
+		] {
+			var profile = Builder(parsing: pq)
+			profile.setHeader(16, Builder.ascii(dataSpace))
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == expected)
+		}
+	}
+
+	@Test(
+		"a profile whose SDR cicp ApplyCICP applies is admitted without detection, even with PQ curves (jxl_cms.cc:1034-1041)"
+	)
+	func appliedCICPSkipsDetection() throws {
+		var profile = Builder(
+			parsing: try ICCDetectGoldens.load().profile(
+				named: "icc_pq_hlg_rgb_e_srgb_pq"
+			)
+			.bytes)
+		profile.setTag("cicp", Builder.cicp(1, 13))
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
 	}
 }
