@@ -917,6 +917,7 @@ emit_tree_jpeg tree_jpeg_flower_1024 "$flower_1024_jpg" 1024 1024 16 1 \
 
 for spec in \
 	"tree_jpeg_prop0_512x256 prop0 512 256 2 1" \
+	"tree_jpeg_prop0_depth2_512x256 prop0_depth2 512 256 2 1" \
 	"tree_jpeg_prop9_512x256 prop9 512 256 2 1" \
 	"tree_jpeg_prop9_1024x512 prop9 1024 512 8 1" \
 	"tree_jpeg_prop9_768x768 prop9 768 768 9 1" \

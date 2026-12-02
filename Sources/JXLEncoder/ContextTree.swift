@@ -112,7 +112,7 @@ enum ContextTree {
 		)
 	}
 
-	indirect enum Draft {
+	indirect enum Draft: Equatable {
 		case split(property: Int, threshold: Int32, greater: Draft, notGreater: Draft)
 		case leaf(Predictor)
 	}

@@ -15,6 +15,15 @@ def prop0_tables() -> list[list[int]]:
     ]
 
 
+def prop0_depth2_tables() -> list[list[int]]:
+    rng = random.Random(1)
+    return [
+        [1] * 64,
+        [rng.randint(1, 7) for _ in range(64)],
+        [rng.randint(1, 255) for _ in range(64)],
+    ]
+
+
 def prop9_tables() -> list[list[int]]:
     rng = random.Random(8)
     return [[rng.randint(1, 255) for _ in range(64)] for _ in range(3)]
@@ -30,6 +39,7 @@ def prop15_tables() -> list[list[int]]:
 
 PRESETS = {
     "prop0": prop0_tables,
+    "prop0_depth2": prop0_depth2_tables,
     "prop9": prop9_tables,
     "prop15": prop15_tables,
 }
