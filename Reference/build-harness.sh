@@ -67,7 +67,7 @@ cmake -S "$HERE/harness" -B "$OUT" $CMAKE_FLAGS_RELEASE \
 	-DJPEG_INCLUDE_DIR="$JPEG_PREFIX/include" \
 	-DJPEG_LIBRARY_RELEASE="$JPEG_PREFIX/lib/libjpeg.dylib" \
 	${MAKE_FLAGS[@]+"${MAKE_FLAGS[@]}"} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON >/dev/null
-cmake --build "$OUT" --target jxl-harness cjxl jxl-skcms-goldens -j"$NCPU" >/dev/null
+cmake --build "$OUT" --target jxl-harness cjxl jxl-skcms-goldens jxl-icc-detect -j"$NCPU" >/dev/null
 
 "$HERE/pin-check.sh" "$TARGET_DIR"
-echo "Built $OUT/jxl-harness, $OUT/jxl-skcms-goldens and $OUT/libjxl/tools/cjxl"
+echo "Built $OUT/jxl-harness, $OUT/jxl-skcms-goldens, $OUT/jxl-icc-detect and $OUT/libjxl/tools/cjxl"

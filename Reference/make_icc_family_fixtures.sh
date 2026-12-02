@@ -9,7 +9,7 @@
 # <libjxl-build-dir> holds the pinned cjxl and djxl (tools/cjxl, tools/djxl);
 # <libjxl-testdata-dir> is the pinned testdata checkout (TESTDATA_COMMIT in
 # libjxl.pin), whose Compact-ICC-Profiles are CC0; <harness-build-dir> holds
-# jxl-skcms-goldens (Reference/build-harness.sh builds it).
+# jxl-skcms-goldens and jxl-icc-detect (Reference/build-harness.sh builds them).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -141,4 +141,110 @@ APPLE="$HERE/../Tests/JXLEncoderAppleTests/Fixtures"
 for name in icc_srgb_v2_curv icc_rec2020_g24_v4 icc_cicp_srgb icc_sgrey_v4_gray icc_sgrey_v2_curv_gray; do
 	cp "$CORE/$name.jpg" "$APPLE/"
 done
+
+# PQ/HLG detection profiles, verdict JPEGs, detect goldens, and 8-bit skcms
+# goldens.
+SKCMS_PQ_CICP="$(dirname "$2")/third_party/skcms/profiles/misc/Rec2020_PQ_cicp.icc"
+if [ ! -f "$SKCMS_PQ_CICP" ]; then
+	echo "Error: missing pinned Rec2020_PQ_cicp.icc at $SKCMS_PQ_CICP" >&2
+	exit 1
+fi
+cp "$SKCMS_PQ_CICP" "$FX/Rec2020_PQ_cicp.icc"
+"$HARNESS/jxl-icc-detect" create "$FX/pq-rgb-e-srgb.icc" rgb e srgb pq
+"$HARNESS/jxl-icc-detect" create "$FX/hlg-rgb-e-srgb.icc" rgb e srgb hlg
+"$HARNESS/jxl-icc-detect" create "$FX/pq-rgb-dci-2100.icc" rgb dci 2100 pq
+"$HARNESS/jxl-icc-detect" create "$FX/pq-gray-d65.icc" gray d65 none pq
+python3 -I "$HERE/make_icc_lut_profiles.py" pq-variants "$FX"
+
+PQ_HLG_PROFILES=(
+	Rec2020_PQ_cicp pq-rgb-e-srgb hlg-rgb-e-srgb pq-rgb-dci-2100 pq-gray-d65
+	pq-rec2020-nocicp-scaled pq-rec2020-nocicp-unscaled pq-rgb-e-srgb-perturbed
+)
+for name in "${PQ_HLG_PROFILES[@]}"; do
+	grep -q "$(shasum -a 256 "$FX/$name.icc" | cut -d' ' -f1)" "$FX/README.md" || {
+		echo "Error: $name.icc does not match the SHA-256 in fixtures/README.md" >&2
+		exit 1
+	}
+done
+
+jpeg icc_pq_hlg_rgb_e_srgb_pq pq-rgb-e-srgb
+jpeg icc_pq_hlg_rgb_e_srgb_hlg hlg-rgb-e-srgb
+jpeg icc_pq_hlg_rgb_dci_2100_pq pq-rgb-dci-2100
+jpeg icc_pq_hlg_gray_pq pq-gray-d65 -grayscale
+jpeg icc_pq_hlg_rec2020_pq_scaled pq-rec2020-nocicp-scaled
+jpeg icc_pq_hlg_rec2020_pq_unscaled pq-rec2020-nocicp-unscaled
+jpeg icc_pq_hlg_rgb_e_srgb_pq_perturbed pq-rgb-e-srgb-perturbed
+
+DETECT_SPECS=()
+add_detect() { # <name> <jpeg_or_dash> <icc_name> <expected_tf_or_dash>
+	local name=$1 jpeg_name=$2 icc_name=$3 expected_tf=$4
+	"$HARNESS/jxl-icc-detect" detect "$FX/$icc_name.icc" >"$WORK/detect_$name.json"
+	DETECT_SPECS+=("$name:$jpeg_name:$FX/$icc_name.icc:$WORK/detect_$name.json:$expected_tf")
+}
+add_detect icc_pq_hlg_rgb_e_srgb_pq icc_pq_hlg_rgb_e_srgb_pq pq-rgb-e-srgb pq
+add_detect icc_pq_hlg_rgb_e_srgb_hlg icc_pq_hlg_rgb_e_srgb_hlg hlg-rgb-e-srgb hlg
+add_detect icc_pq_hlg_rgb_dci_2100_pq icc_pq_hlg_rgb_dci_2100_pq pq-rgb-dci-2100 pq
+add_detect icc_pq_hlg_gray_pq icc_pq_hlg_gray_pq pq-gray-d65 pq
+add_detect icc_pq_hlg_rec2020_pq_scaled icc_pq_hlg_rec2020_pq_scaled pq-rec2020-nocicp-scaled pq
+add_detect icc_pq_hlg_rec2020_pq_unscaled icc_pq_hlg_rec2020_pq_unscaled pq-rec2020-nocicp-unscaled unknown
+add_detect icc_pq_hlg_rgb_e_srgb_pq_perturbed icc_pq_hlg_rgb_e_srgb_pq_perturbed pq-rgb-e-srgb-perturbed unknown
+add_detect display_p3 - Display-P3 -
+add_detect icc_rec2020_g24_v4 icc_rec2020_g24_v4 Rec2020-g24-v4 -
+add_detect icc_srgb_v2_curv icc_srgb_v2_curv sRGB-v2-nano -
+add_detect icc_sgrey_v4_gray icc_sgrey_v4_gray sGrey-v4 -
+
+python3 -I "$HERE/make_icc_lut_profiles.py" detect-goldens "$CORE/icc_detect_goldens.json" "${DETECT_SPECS[@]}"
+
+# 8-bit RGB_888 XYZD50 goldens over the PQ/HLG fixture inputs and all unique
+# reconstructed candidates (including CanToneMap branch-(a) PQ and HLG).
+RGB888_FILES=()
+RGB888_SPECS=()
+while IFS= read -r spec; do
+	name="${spec%%:*}"
+	path="${spec#*:}"
+	RGB888_SPECS+=("$spec")
+	RGB888_FILES+=("$path")
+done < <(python3 - "$WORK" "$FX" "$CORE/icc_detect_goldens.json" <<'PY'
+import base64, json, sys
+
+work, fx, goldens_path = sys.argv[1], sys.argv[2], sys.argv[3]
+fixture_iccs = [
+    ("pq-rgb-e-srgb", f"{fx}/pq-rgb-e-srgb.icc"),
+    ("hlg-rgb-e-srgb", f"{fx}/hlg-rgb-e-srgb.icc"),
+    ("pq-rgb-dci-2100", f"{fx}/pq-rgb-dci-2100.icc"),
+    ("pq-gray-d65", f"{fx}/pq-gray-d65.icc"),
+    ("pq-rec2020-nocicp-scaled", f"{fx}/pq-rec2020-nocicp-scaled.icc"),
+    ("pq-rec2020-nocicp-unscaled", f"{fx}/pq-rec2020-nocicp-unscaled.icc"),
+    ("pq-rgb-e-srgb-perturbed", f"{fx}/pq-rgb-e-srgb-perturbed.icc"),
+]
+seen = {}
+for name, path in fixture_iccs:
+    raw = open(path, "rb").read()
+    seen[raw] = name
+    print(f"{name}:{path}")
+
+data = json.load(open(goldens_path))
+idx = 0
+for entry in data["profiles"]:
+    for cand in entry["candidates"]:
+        if not cand["icc"]:
+            continue
+        raw = base64.b64decode(cand["icc"])
+        if raw in seen:
+            continue
+        cname = f"cand_{entry['name']}_{cand['tf']}"
+        if cand["precheck"]:
+            cname += "_pre"
+        seen[raw] = cname
+        out_path = f"{work}/cand_{idx}.icc"
+        idx += 1
+        open(out_path, "wb").write(raw)
+        print(f"{cname}:{out_path}")
+PY
+)
+
+"$HARNESS/jxl-skcms-goldens" --rgb888 "${RGB888_FILES[@]}" >"$WORK/skcms_888.json"
+python3 -I "$HERE/make_icc_lut_profiles.py" rgb888-goldens "$WORK/skcms_888.json" \
+	"$CORE/icc_skcms_888_goldens.json" "${RGB888_SPECS[@]}"
+
 echo "icc family fixtures regenerated"
