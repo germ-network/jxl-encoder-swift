@@ -183,12 +183,13 @@
 			#expect(process.terminationStatus == 0)
 			let witness = try SemanticDump(
 				parsing: String(decoding: data, as: UTF8.self))
-			#expect(witness.fields["jpeg_context.size"] == .integers([26, 26]))
 			#expect(
 				witness.fields["jpeg_context.reconstructed_coefficients_exact"]
 					== .integers([1]))
-			#expect(witness.fields["jpeg_context.group_count"] == .integers([1]))
-			#expect(witness.fields["jpeg_context.g0.token_count"] == .integers([19068]))
+			let expected = try SemanticDump(
+				fixture: "jpeg_hopper_420_restart_context"
+			).restricted(to: ["jpeg_context"])
+			#expect(witness.restricted(to: ["jpeg_context"]) == expected)
 		}
 
 		@Test(
