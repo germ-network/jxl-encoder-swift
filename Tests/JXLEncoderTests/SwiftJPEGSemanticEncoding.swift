@@ -182,7 +182,10 @@ enum SwiftJPEGSemanticEncoding {
 		for i in 0..<dim.groupCount {
 			sections[acRange.lowerBound + i].staged = d.acGroups[i]
 		}
-		let tree = ContextTree.prepare(groups: dcData, jpegTranscode: true)
+		let tree = ContextTree.prepare(
+			groups: dcData,
+			quantTable: ContextTree.QuantTableChunk(
+				tables: (0..<3).map { t.quantTable(channel: $0) }, dim: dim))
 		let streams = try dcData.enumerated().map {
 			try DCGroupEncoder.tokenStreams(
 				data: $0.element, groupIndex: $0.offset, tree: tree)

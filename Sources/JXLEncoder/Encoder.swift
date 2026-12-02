@@ -384,7 +384,7 @@ public enum Encoder {
 				blockContextMap: analysis.blockContextMap,
 				writer: &dcGlobal)
 		} else {
-			let tree = ContextTree.prepare(groups: dcData, jpegTranscode: false)
+			let tree = ContextTree.prepare(groups: dcData, quantTable: nil)
 			let streams = try dcData.enumerated().map {
 				try DCGroupEncoder.tokenStreams(
 					data: $0.element, groupIndex: $0.offset, tree: tree)
@@ -783,7 +783,11 @@ extension Encoder {
 			}
 		}
 
-		let tree = ContextTree.prepare(groups: dcData, jpegTranscode: true)
+		let tree = ContextTree.prepare(
+			groups: dcData,
+			quantTable: ContextTree.QuantTableChunk(
+				tables: (0..<3).map { transcode.quantTable(channel: $0) }, dim: dim)
+		)
 		let streams = try dcData.enumerated().map {
 			try DCGroupEncoder.tokenStreams(
 				data: $0.element, groupIndex: $0.offset, tree: tree)

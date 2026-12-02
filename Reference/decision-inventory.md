@@ -151,6 +151,7 @@ The checker proves shape, not completeness of rows within a file: that one row p
 | `SR` | SRGBTransfer.swift |
 | `SW` | SectionWriter.swift |
 | `TK` | Token.swift |
+| `TL` | TreeLearner.swift |
 | `XYB` | XYB.swift |
 | `APL` | Sources/JXLEncoderApple/JXLEncoderApple.swift |
 

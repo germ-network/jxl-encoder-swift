@@ -720,7 +720,7 @@ struct EntropyReferenceTests {
 			data.rawQuantField = try integers(
 				fixture.input.fields, "input.ac_metadata.raw_quant_field"
 			).map(UInt8.init)
-			let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+			let tree = ContextTree.prepare(groups: [data], quantTable: nil)
 			let ranks = SwiftEntropySemanticEncoding.metadataContextRanks(tree)
 			let actual = try SwiftEntropySemanticEncoding.acMetadataTokens(
 				data: data, tree: tree)

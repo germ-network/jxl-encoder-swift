@@ -59,6 +59,12 @@ enum QuantMatrixWriter {
 		Token(context: 5, value: 0),
 	]
 
+	/// The QuantTable(0) stream's tokens against the frame's global tree, for the
+	/// global histograms (enc_modular.cc:1269-1277, 1300-1321).
+	static func tokens(tables: [[UInt16]], tree: ContextTree.Prepared) -> [Token] {
+		preconditionFailure("not implemented")
+	}
+
 	/// Writes the quant matrices for a JPEG transcode.
 	///
 	/// Every slot has to be written once anything is non-default — the format has
