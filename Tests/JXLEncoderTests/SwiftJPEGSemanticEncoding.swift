@@ -182,11 +182,16 @@ enum SwiftJPEGSemanticEncoding {
 		for i in 0..<dim.groupCount {
 			sections[acRange.lowerBound + i].staged = d.acGroups[i]
 		}
-		let tree = ContextTree.prepare(groups: dcData, jpegTranscode: true)
+		let quantTables = (0..<3).map { t.quantTable(channel: $0) }
+		let tree = ContextTree.prepare(
+			groups: dcData,
+			quantTable: ContextTree.QuantTableChunk(
+				tables: quantTables, dim: dim))
 		let streams = try dcData.enumerated().map {
 			try DCGroupEncoder.tokenStreams(
 				data: $0.element, groupIndex: $0.offset, tree: tree)
 		}
+		let qtTokens = QuantMatrixWriter.tokens(tables: quantTables, tree: tree)
 		let treeCode = SectionOptimizer.modularCode(
 			tokenStreams: [tree.tokens],
 			contextCount: ContextTree.treeContextCount, extraDCPrecision: 0)
@@ -209,7 +214,7 @@ enum SwiftJPEGSemanticEncoding {
 		var acGlobal = BitWriter()
 		try FrameAssembly.writeACGlobal(
 			groupCount: dim.groupCount, code: d.acCode,
-			quantTables: (0..<3).map { t.quantTable(channel: $0) },
+			quantTableStream: (tokens: qtTokens, code: d.dcCode),
 			coeffOrder: d.coeffOrder, writer: &acGlobal)
 		sections[1 + dim.dcGroupCount] = SectionWriter(prewritten: acGlobal)
 		var writer = BitWriter()

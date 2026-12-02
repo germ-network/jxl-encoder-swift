@@ -981,6 +981,53 @@ struct EntropyReferenceFixture {
 								&& node[3] < nodeCount[0]))
 				})
 			else { throw SemanticDumpError.unsupportedEntropyFixture(name) }
+		} else if name.hasPrefix("tree_jpeg_") {
+			inputFields = [
+				"input.tree_jpeg.dimensions", "input.tree_jpeg.group_count",
+				"input.tree_jpeg.dc_group_count", "input.tree_jpeg.stream_count",
+				"input.tree_jpeg.jpeg_sha256",
+			]
+			expectedFields = [
+				"entropy.tree_jpeg.histogram_count",
+				"entropy.tree_jpeg.node_count", "entropy.tree_jpeg.nodes",
+				"entropy.tree_jpeg.quant_table_token_count",
+				"entropy.tree_jpeg.quant_table_tokens",
+			]
+			let dimensions = try integers(input, "input.tree_jpeg.dimensions")
+			let groups = try integers(input, "input.tree_jpeg.group_count")
+			let dcGroups = try integers(input, "input.tree_jpeg.dc_group_count")
+			let streams = try integers(input, "input.tree_jpeg.stream_count")
+			let jpegHash = try integers(input, "input.tree_jpeg.jpeg_sha256")
+			let histogramCount = try integers(
+				expected, "entropy.tree_jpeg.histogram_count")
+			let nodeCount = try integers(expected, "entropy.tree_jpeg.node_count")
+			let nodes = try integers(expected, "entropy.tree_jpeg.nodes")
+			let tokenCount = try integers(
+				expected, "entropy.tree_jpeg.quant_table_token_count")
+			let tokens = try integers(expected, "entropy.tree_jpeg.quant_table_tokens")
+			guard dimensions.count == 2, dimensions[0] > 0, dimensions[1] > 0,
+				groups.count == 1, groups[0] > 1,
+				dcGroups.count == 1, dcGroups[0] >= 1,
+				streams == [1 + 3 * dcGroups[0] + 17 + groups[0]],
+				jpegHash.count == 32,
+				jpegHash.allSatisfy({ (0...255).contains($0) }),
+				histogramCount.count == 1, histogramCount[0] >= 1,
+				nodeCount.count == 1, nodeCount[0] >= 7,
+				nodes.count == Int(nodeCount[0]) * 7,
+				Array(nodes[0..<2]) == [1, 2 * dcGroups[0]],
+				nodes[2] > 0, nodes[2] < nodeCount[0],
+				Array(nodes[(Int(nodes[2]) * 7)..<(Int(nodes[2]) * 7 + 2)])
+					== [1, 3 * dcGroups[0]],
+				tokenCount == [192], tokens.count == 384,
+				stride(from: 0, to: nodes.count, by: 7).allSatisfy({ index in
+					let node = Array(nodes[index..<(index + 7)])
+					return node[0] >= -1 && node[6] > 0
+						&& (node[0] == -1
+							|| (node[2] > 0 && node[2] < nodeCount[0]
+								&& node[3] > 0
+								&& node[3] < nodeCount[0]))
+				})
+			else { throw SemanticDumpError.unsupportedEntropyFixture(name) }
 		} else if name.hasPrefix("tree_wp_fixed_")
 			|| name.hasPrefix("tree_acmeta_")
 		{

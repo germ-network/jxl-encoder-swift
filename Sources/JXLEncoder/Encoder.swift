@@ -384,7 +384,7 @@ public enum Encoder {
 				blockContextMap: analysis.blockContextMap,
 				writer: &dcGlobal)
 		} else {
-			let tree = ContextTree.prepare(groups: dcData, jpegTranscode: false)
+			let tree = ContextTree.prepare(groups: dcData, quantTable: nil)
 			let streams = try dcData.enumerated().map {
 				try DCGroupEncoder.tokenStreams(
 					data: $0.element, groupIndex: $0.offset, tree: tree)
@@ -783,12 +783,18 @@ extension Encoder {
 			}
 		}
 
-		let tree = ContextTree.prepare(groups: dcData, jpegTranscode: true)
+		let quantTables = (0..<3).map { transcode.quantTable(channel: $0) }
+		let tree = ContextTree.prepare(
+			groups: dcData,
+			quantTable: ContextTree.QuantTableChunk(
+				tables: quantTables, dim: dim)
+		)
 		let streams = try dcData.enumerated().map {
 			try DCGroupEncoder.tokenStreams(
 				data: $0.element, groupIndex: $0.offset, tree: tree)
 		}
-		let payloadTokens = streams.flatMap { $0.dc + $0.metadata }
+		let qtTokens = QuantMatrixWriter.tokens(tables: quantTables, tree: tree)
+		let payloadTokens = streams.flatMap { $0.dc + $0.metadata } + qtTokens
 		let dcCode = SectionOptimizer.modularCode(
 			tokenStreams: [payloadTokens], contextCount: tree.contextCount,
 			extraDCPrecision: 0)
@@ -820,7 +826,7 @@ extension Encoder {
 		var acGlobal = BitWriter()
 		try FrameAssembly.writeACGlobal(
 			groupCount: dim.groupCount, code: acCode,
-			quantTables: (0..<3).map { transcode.quantTable(channel: $0) },
+			quantTableStream: (tokens: qtTokens, code: dcCode),
 			coeffOrder: coeffOrder, writer: &acGlobal)
 		sections[1 + dim.dcGroupCount] = SectionWriter(prewritten: acGlobal)
 

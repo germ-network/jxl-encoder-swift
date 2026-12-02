@@ -125,9 +125,9 @@ struct JPEGCfLIntegrationTests {
 			widthInBlocks: 1, heightInBlocks: 1,
 			quantDC: &mappedDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &mappedWriter)
-		let code = HistogramCluster.optimizeEntropyCode(
-			tokens: rawWriter.staged + mappedWriter.staged,
-			contextCount: ACContext.totalCount)
+		let code = SectionOptimizer.modularCode(
+			tokenStreams: [rawWriter.staged + mappedWriter.staged],
+			contextCount: ACContext.totalCount, extraDCPrecision: 0)
 		rawWriter.flush(code: code)
 		mappedWriter.flush(code: code)
 		#expect(rawDC == [[17], [23], [-19]])

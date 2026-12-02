@@ -2,7 +2,9 @@
 //  ContextTree.swift
 //  JXLEncoder
 //
-//  Builds the selected pinned libjxl modular tree for DC and AC metadata.
+//  Builds the selected pinned libjxl modular tree for DC, AC metadata, and
+//  (for JPEG transcodes, via `enc_modular.cc` MergeTrees) the merged learned
+//  quant-table subtree.
 //
 //  Generator: lib/jxl/modular/encoding/enc_encoding.cc
 //  Upstream: libjxl@a7a9c787341cf703dede03c2009fa460cae5e5df
@@ -21,6 +23,24 @@ enum ContextTree {
 		case leaf(predictor: Predictor, context: UInt32)
 	}
 
+	/// A JPEG transcode's quant-table stream, QuantTable(0), which joins the
+	/// global tree as its own learned chunk (enc_modular.cc:661-673, 1172-1225).
+	struct QuantTableChunk: Sendable {
+		/// Three channels of 64 values, already transposed into stream order.
+		let tables: [[UInt16]]
+		/// The frame's `num_streams`, which selects the learner's properties.
+		let streamCount: Int
+
+		/// `num_streams` = ModularAC(0, 1).ID = 1 + 3·nDC + 17 + nGroups
+		/// (dec_modular.h:59-64, 88-89).
+		init(tables: [[UInt16]], dim: ImageDim) {
+			self.tables = tables
+			self.streamCount =
+				1 + 3 * dim.dcGroupCount + QuantMatrixWriter.tableCount
+				+ dim.groupCount
+		}
+	}
+
 	struct Prepared: Sendable {
 		let nodes: [Node]
 		let tokens: [Token]
@@ -29,7 +49,7 @@ enum ContextTree {
 
 		func leaf(
 			streamID: Int, channel: Int, row: Int, north: Int32,
-			west: Int32, weightedProperty: Int64
+			west: Int32, weightedProperty: Int64, gradientProperty: Int64 = 0
 		) -> Node {
 			var index = 0
 			while true {
@@ -45,6 +65,7 @@ enum ContextTree {
 						case 2: Int64(row)
 						case 6: Int64(north)
 						case 7: Int64(west)
+						case 9: gradientProperty
 						case 15: weightedProperty
 						default:
 							preconditionFailure(
@@ -57,7 +78,10 @@ enum ContextTree {
 		}
 	}
 
-	static func prepare(groups: [DCGroupData], jpegTranscode: Bool) -> Prepared {
+	/// The frame's global tree. A non-nil `quantTable` marks a JPEG transcode,
+	/// which upstream alone selects kJpegTranscodeACMeta and adds the table chunk.
+	static func prepare(groups: [DCGroupData], quantTable: QuantTableChunk?) -> Prepared {
+		let jpegTranscode = quantTable != nil
 		let dcPixels = max(
 			1, groups.reduce(0) { $0 + $1.quantDC.reduce(0) { $0 + $1.count } })
 		let metadataPixels = max(
@@ -69,10 +93,38 @@ enum ContextTree {
 		let dcTree = fixedWeightedTree(totalPixels: dcPixels)
 		let metadataTree = metadataTree(
 			totalPixels: metadataPixels, jpegTranscode: jpegTranscode)
-		let merged = Draft.split(
-			property: 1, threshold: Int32(2 * groups.count),
-			greater: metadataTree, notGreater: dcTree)
-		return flatten(merged, dcGroupCount: groups.count)
+		let n = groups.count
+		if let quantTable {
+			let image = TreeLearner.Image(
+				width: 8, height: 8,
+				channels: quantTable.tables.map { $0.map(Int32.init) })
+			let qtTree = TreeLearner.learn(
+				image: image, streamID: 1 + 3 * n,
+				properties: TreeLearner.properties(
+					streamCount: quantTable.streamCount))
+			let merged = mergeTrees(
+				[dcTree, metadataTree, qtTree],
+				splits: [1, 1 + 2 * n, 1 + 3 * n, quantTable.streamCount])
+			return flatten(merged, dcGroupCount: n)
+		}
+		let merged = mergeTrees(
+			[dcTree, metadataTree], splits: [1, 1 + 2 * n, 1 + 2 * n + 1])
+		return flatten(merged, dcGroupCount: n)
+	}
+
+	/// Balanced stream-ID merge matching `MergeTrees` (enc_modular.cc:110-138).
+	/// `splits` has `trees.count + 1` entries (`splits.last` is `num_streams`),
+	/// and only interior `splits[mid]` boundaries are read.
+	private static func mergeTrees(_ trees: [Draft], splits: [Int]) -> Draft {
+		precondition(splits.count == trees.count + 1)
+		func build(_ begin: Int, _ end: Int) -> Draft {
+			if end - begin == 1 { return trees[begin] }
+			let mid = (begin + end) / 2
+			return .split(
+				property: 1, threshold: Int32(splits[mid] - 1),
+				greater: build(mid, end), notGreater: build(begin, mid))
+		}
+		return build(0, trees.count)
 	}
 
 	/// A streaming DC group's local trees (enc_encoding.cc:72-102, 495-549),
@@ -90,7 +142,7 @@ enum ContextTree {
 		)
 	}
 
-	private indirect enum Draft {
+	indirect enum Draft: Equatable {
 		case split(property: Int, threshold: Int32, greater: Draft, notGreater: Draft)
 		case leaf(Predictor)
 	}
@@ -181,7 +233,7 @@ enum ContextTree {
 		return build(0)
 	}
 
-	private static func flatten(_ root: Draft, dcGroupCount: Int) -> Prepared {
+	static func flatten(_ root: Draft, dcGroupCount: Int) -> Prepared {
 		var nodes: [Node] = []
 		var queue: [(Draft, Int)] = [(root, 0)]
 		var cursor = 0

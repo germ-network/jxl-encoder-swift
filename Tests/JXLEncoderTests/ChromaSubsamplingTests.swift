@@ -234,9 +234,9 @@ struct SubsampledEncodingTests {
 			horizontalSampling: [2, 1, 1], verticalSampling: [1, 1, 1])!
 		var section420 = Self.stage(subsampling: cs420).section
 		var section422 = Self.stage(subsampling: cs422).section
-		let code = HistogramCluster.optimizeEntropyCode(
-			tokens: full.staged + section422.staged + section420.staged,
-			contextCount: ACContext.totalCount)
+		let code = SectionOptimizer.modularCode(
+			tokenStreams: [full.staged + section422.staged + section420.staged],
+			contextCount: ACContext.totalCount, extraDCPrecision: 0)
 		full.flush(code: code)
 		section422.flush(code: code)
 		section420.flush(code: code)
@@ -288,9 +288,9 @@ struct SubsampledEncodingTests {
 			rawQuantField: [UInt8](repeating: 5, count: blocks * blocks),
 			writer: &writerB)
 
-		let code = HistogramCluster.optimizeEntropyCode(
-			tokens: writerA.staged + writerB.staged,
-			contextCount: ACContext.totalCount)
+		let code = SectionOptimizer.modularCode(
+			tokenStreams: [writerA.staged + writerB.staged],
+			contextCount: ACContext.totalCount, extraDCPrecision: 0)
 		writerA.flush(code: code)
 		writerB.flush(code: code)
 
