@@ -69,6 +69,11 @@ struct ICCFamilyFixtureTests {
 		#expect(Encoder.recompressJPEG(jpeg) == nil)
 	}
 
+	@Test(
+		"a LUT profile pinned cjxl rejects falls back to the pixel path",
+		.disabled("not yet implemented"))
+	func cjxlRejectedLUTProfileFallsBack() {}
+
 	#if (os(macOS) && !targetEnvironment(macCatalyst)) || os(Linux)
 		/// A Lab data space codes the Unknown colour space as a two-part enum,
 		/// which only a decoder that shares no code with the writer can check.

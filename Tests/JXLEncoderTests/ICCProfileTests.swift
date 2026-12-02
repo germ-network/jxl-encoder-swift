@@ -773,3 +773,42 @@ struct ICCProfileTests {
 		Self.expectRejected(profile.bytes, .badSignature)
 	}
 }
+
+/// Profiles with lookup tables are admitted exactly when skcms parses them
+/// and libjxl finds storable primaries through them.
+extension ICCProfileTests {
+	@Test(
+		"an A2B0 takes precedence over the matrix and TRCs for the primaries (skcms.cc:2852-2893)",
+		.disabled("not yet implemented"))
+	func a2bPreferredOverTRC() {}
+
+	@Test(
+		"A2B1 is read only without an A2B0, and B2A1 only without a B2A0 (skcms.cc:1464-1496)",
+		.disabled("not yet implemented"))
+	func firstPresentLUTTagRead() {}
+
+	@Test(
+		"a profile whose only source is an A2B is usable (skcms.cc:1354-1357)",
+		.disabled("not yet implemented"))
+	func a2bOnlyProfileUsable() {}
+
+	@Test(
+		"a Gray profile with an A2B is usable with a Lab PCS or no kTRC, its A2B validated but not evaluated",
+		.disabled("not yet implemented"))
+	func grayA2BProfileUsable() {}
+
+	@Test(
+		"a matrix/TRC profile with a valid B2A and no A2B is admitted through its matrix",
+		.disabled("not yet implemented"))
+	func b2aOnlyMatrixProfileAccepted() {}
+
+	@Test(
+		"a malformed A2B or B2A rejects the profile, even with a usable matrix",
+		.disabled("not yet implemented"))
+	func malformedLUTRejected() {}
+
+	@Test(
+		"primaries an A2B maps outside Customxy's range are rejected",
+		.disabled("not yet implemented"))
+	func lutDegeneratePrimariesRejected() {}
+}

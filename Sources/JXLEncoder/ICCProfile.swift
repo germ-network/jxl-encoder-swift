@@ -64,6 +64,10 @@ public struct ICCProfile: Equatable, Sendable {
 		/// An A2B0, A2B1, B2A0 or B2A1 lookup table, which skcms would prefer
 		/// over the matrix (skcms_public.h:278-285).
 		case lutTagPresent
+		/// The A2B or B2A tag skcms reads (A2B0 before A2B1, B2A0 before B2A1)
+		/// fails `read_a2b` or `read_b2a`, which fails the whole parse
+		/// (skcms.cc:1464-1496).
+		case malformedLookupTable(signature: UInt32)
 		/// A 'cicp' tag naming PQ or HLG. skcms evaluates its curve in place of
 		/// the TRCs (skcms.cc:2852-2858), so upstream sets an HDR intensity target
 		/// when `ApplyCICP` applies it and can when it does not (jxl_cms.cc:1054).
