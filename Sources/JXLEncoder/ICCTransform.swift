@@ -20,7 +20,7 @@ struct ICCCurve: Equatable, Sendable {
 
 	/// A 'para' or 'curv' tag, as `read_curve` reads it.
 	init(_ tag: ArraySlice<UInt8>) throws(ICCProfile.Rejection) {
-		fatalError("not yet implemented")
+		self = try Self.parse(tag).curve
 	}
 
 	/// Reads the curve at the start of `bytes` and returns it with the bytes it
@@ -29,7 +29,22 @@ struct ICCCurve: Equatable, Sendable {
 	static func read(_ bytes: ArraySlice<UInt8>) throws(ICCProfile.Rejection) -> (
 		curve: ICCCurve, size: Int
 	) {
-		fatalError("not yet implemented")
+		let (curve, size) = try parse(bytes)
+		return (curve, (size + 3) & ~3)
+	}
+
+	private static func parse(_ tag: ArraySlice<UInt8>) throws(ICCProfile.Rejection) -> (
+		curve: ICCCurve, size: Int
+	) {
+		guard tag.count >= 4 else { throw .unsupportedCurveType }
+		var curve = ICCCurve(table: [])
+		let size: Int
+		switch ICCProfile.be32(tag, 0) {
+		case ICCProfile.signature("para"): size = try curve.readParametric(tag)
+		case ICCProfile.signature("curv"): size = try curve.readSampled(tag)
+		default: throw .unsupportedCurveType
+		}
+		return (curve, size)
 	}
 
 	/// An mft input or output table.
@@ -42,7 +57,30 @@ struct ICCCurve: Equatable, Sendable {
 	/// `1/(2N)` of the line `fit_linear` finds with slope exactly 1 and
 	/// intercept exactly 0, else this curve unchanged.
 	func canonicalized() -> ICCCurve {
-		fatalError("not yet implemented")
+		let count = table.count
+		guard count >= 2 else { return self }
+		let dx = 1 / Float(count - 1)
+		let tolerance = 1 / Float(2 * count)
+		let f = evaluateTable(0)
+		var linearPoints = 1
+		var c: Float = 0
+		var slopeMin = -Float.infinity
+		var slopeMax = Float.infinity
+		for i in 1..<count {
+			let x = Float(i) * dx
+			let y = evaluateTable(x)
+			let slopeMaxI = (y + tolerance - f) / x
+			let slopeMinI = (y - tolerance - f) / x
+			if slopeMaxI < slopeMin || slopeMax < slopeMinI { break }
+			slopeMax = slopeMax < slopeMaxI ? slopeMax : slopeMaxI
+			slopeMin = slopeMin > slopeMinI ? slopeMin : slopeMinI
+			let slope = (y - f) / x
+			if slopeMin <= slope && slope <= slopeMax {
+				linearPoints = i + 1
+				c = slope
+			}
+		}
+		return linearPoints == count && c == 1 && f == 0 ? ICCCurve(table: []) : self
 	}
 
 	/// The op skcms_Transform emits for the curve (skcms.cc:2494-2530): the
@@ -50,7 +88,95 @@ struct ICCCurve: Equatable, Sendable {
 	/// pure power with g > 0 (skcms.cc:2484-2487), else `apply_tf`; the last two
 	/// mirror negative inputs.
 	func callAsFunction(_ x: Float) -> Float {
-		fatalError("not yet implemented")
+		if !table.isEmpty { return evaluateTable(x) }
+		let sign = x.bitPattern & 0x8000_0000
+		let magnitude = Float(bitPattern: x.bitPattern ^ sign)
+		let value: Float
+		if g > 0 && a == 1 && b == 0 && c == 0 && d == 0 && e == 0 && f == 0 {
+			if g == 1 { return x }
+			value = Self.approximatePower(magnitude, g)
+		} else if magnitude < d {
+			value = c * magnitude + f
+		} else {
+			value = Self.approximatePower(a * magnitude + b, g) + e
+		}
+		return Float(bitPattern: sign | value.bitPattern)
+	}
+
+	/// The `table` op of skcms_Transform (Transform_inl.h:617-639).
+	private func evaluateTable(_ x: Float) -> Float {
+		let index = max(0, min(x, 1)) * Float(table.count - 1)
+		let low = Int(index)
+		let high = Int(Float(bitPattern: (index + 1).bitPattern - 1))
+		let (l, h) = (table[low], table[high])
+		return l + (h - l) * (index - Float(low))
+	}
+
+	/// `read_curve_curv` (skcms.cc:653-692): zero entries are the identity, one
+	/// is a u8.8 gamma, more are a table. Returns the bytes used.
+	private mutating func readSampled(_ tag: ArraySlice<UInt8>) throws(ICCProfile.Rejection)
+		-> Int
+	{
+		guard tag.count >= 12 else { throw .truncatedSampledCurve }
+		let count = Int(ICCProfile.be32(tag, 8))
+		let size = 12 + 2 * UInt64(count)
+		guard UInt64(tag.count) >= size else { throw .truncatedSampledCurve }
+		let entries = (0..<count).map { i -> UInt16 in
+			let at = tag.startIndex + 12 + 2 * i
+			return UInt16(tag[at]) << 8 | UInt16(tag[at + 1])
+		}
+		if count >= 2 {
+			table = entries.map { Float($0) * (1 / 65535) }
+		} else if count == 1 {
+			g = Float(entries[0]) * (1 / 256)
+		}
+		return Int(size)
+	}
+
+	/// `read_curve_para` (skcms.cc:577-644). Returns the bytes used.
+	private mutating func readParametric(_ tag: ArraySlice<UInt8>) throws(ICCProfile.Rejection)
+		-> Int
+	{
+		guard tag.count >= 12 else { throw .truncatedParametricCurve }
+		let type = Int(tag[tag.startIndex + 8]) << 8 | Int(tag[tag.startIndex + 9])
+		guard type <= 4 else { throw .unsupportedParametricType }
+		let count = [1, 3, 4, 5, 7][type]
+		guard tag.count >= 12 + 4 * count else { throw .truncatedParametricCurve }
+		let p = (0..<count).map { ICCProfile.fixed(tag, 12 + 4 * $0) }
+		g = p[0]
+		if type == 1 || type == 2 {
+			guard p[1] != 0 else { throw .invalidParametricCurve }
+			(a, b, d) = (p[1], p[2], -p[2] / p[1])
+			if type == 2 { (e, f) = (p[3], p[3]) }
+		} else if type >= 3 {
+			(a, b, c, d) = (p[1], p[2], p[3], p[4])
+			if type == 4 { (e, f) = (p[5], p[6]) }
+		}
+		// skcms also requires a finite sum of the parameters, which s15.16
+		// inputs always give (skcms.cc:179).
+		guard a >= 0, c >= 0, d >= 0, g >= 0, a * d + b >= 0 else {
+			throw .invalidParametricCurve
+		}
+		return 12 + 4 * count
+	}
+
+	/// skcms's `approx_pow` (Transform_inl.h:250-283), which skcms_Transform
+	/// evaluates the curve with.
+	private static func approximatePower(_ x: Float, _ y: Float) -> Float {
+		guard x != 0, x != 1 else { return x }
+		let bits = Int32(bitPattern: x.bitPattern)
+		let m = Float(bitPattern: UInt32(bitPattern: bits) & 0x007F_FFFF | 0x3F00_0000)
+		let log2 =
+			Float(bits) * (1 / Float(1 << 23)) - 124.225514990 - 1.498030302 * m
+			- 1.725879990 / (0.3520887068 + m)
+		let p = log2 * y
+		let fraction = p - p.rounded(.down)
+		let exponentBits =
+			Float(1 << 23)
+			* (p + 121.274057500 - 1.490129070 * fraction + 27.728023300
+				/ (4.84252568 - fraction))
+		let clamped = min(max(exponentBits, 0), Float(0x7F80_0000))
+		return Float(bitPattern: UInt32(bitPattern: Int32(clamped)))
 	}
 }
 

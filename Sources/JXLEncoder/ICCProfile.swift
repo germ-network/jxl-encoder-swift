@@ -166,17 +166,17 @@ public struct ICCProfile: Equatable, Sendable {
 		let channels = ["r", "g", "b"]
 		let colorSpace = Self.colorSpace(dataSpace: dataSpace)
 		let connectsThroughXYZ = Self.be32(profile, 20) == Self.signature("XYZ ")
-		var curves: [TransferFunction] = []
+		var curves: [ICCCurve] = []
 		var colorants: [[Float]] = []
 		var usable = false
 		if colorSpace == .gray, let kTRC = tags[Self.signature("kTRC")] {
-			curves = [try TransferFunction(kTRC)]
+			curves = [try ICCCurve(kTRC)]
 			usable = connectsThroughXYZ
 		} else {
 			if channels.allSatisfy({ tags[Self.signature($0 + "TRC")] != nil }) {
 				for channel in channels {
 					curves.append(
-						try TransferFunction(try tag(channel + "TRC")))
+						try ICCCurve(try tag(channel + "TRC")))
 				}
 			}
 			if channels.allSatisfy({ tags[Self.signature($0 + "XYZ")] != nil }) {
@@ -266,102 +266,6 @@ public struct ICCProfile: Equatable, Sendable {
 		}
 	}
 
-	/// A TRC as skcms's `read_curve` fills it (skcms.cc:696-710): a parametric
-	/// function, or a table of two or more entries.
-	private struct TransferFunction {
-		var g: Float = 1, a: Float = 1, b: Float = 0, c: Float = 0, d: Float = 0,
-			e: Float = 0,
-			f: Float = 0
-		var table: [UInt16] = []
-
-		init(_ tag: ArraySlice<UInt8>) throws(Rejection) {
-			switch ICCProfile.be32(tag, 0) {
-			case ICCProfile.signature("para"): try readParametric(tag)
-			case ICCProfile.signature("curv"): try readSampled(tag)
-			default: throw .unsupportedCurveType
-			}
-		}
-
-		/// `read_curve_curv` (skcms.cc:653-692): zero entries are the identity, one
-		/// is a u8.8 gamma, more are a table.
-		private mutating func readSampled(_ tag: ArraySlice<UInt8>) throws(Rejection) {
-			guard tag.count >= 12 else { throw .truncatedSampledCurve }
-			let count = Int(ICCProfile.be32(tag, 8))
-			guard UInt64(tag.count) >= 12 + 2 * UInt64(count) else {
-				throw .truncatedSampledCurve
-			}
-			let entries = (0..<count).map { i -> UInt16 in
-				let at = tag.startIndex + 12 + 2 * i
-				return UInt16(tag[at]) << 8 | UInt16(tag[at + 1])
-			}
-			if count >= 2 {
-				table = entries
-			} else if count == 1 {
-				g = Float(entries[0]) * (1 / 256)
-			}
-		}
-
-		/// `read_curve_para` (skcms.cc:577-644).
-		private mutating func readParametric(_ tag: ArraySlice<UInt8>) throws(Rejection) {
-			guard tag.count >= 12 else { throw .truncatedParametricCurve }
-			let type = Int(tag[tag.startIndex + 8]) << 8 | Int(tag[tag.startIndex + 9])
-			guard type <= 4 else { throw .unsupportedParametricType }
-			let count = [1, 3, 4, 5, 7][type]
-			guard tag.count >= 12 + 4 * count else { throw .truncatedParametricCurve }
-			let p = (0..<count).map { ICCProfile.fixed(tag, 12 + 4 * $0) }
-			g = p[0]
-			if type == 1 || type == 2 {
-				guard p[1] != 0 else { throw .invalidParametricCurve }
-				(a, b, d) = (p[1], p[2], -p[2] / p[1])
-				if type == 2 { (e, f) = (p[3], p[3]) }
-			} else if type >= 3 {
-				(a, b, c, d) = (p[1], p[2], p[3], p[4])
-				if type == 4 { (e, f) = (p[5], p[6]) }
-			}
-			// skcms also requires a finite sum of the parameters, which s15.16
-			// inputs always give (skcms.cc:179).
-			guard a >= 0, c >= 0, d >= 0, g >= 0, a * d + b >= 0 else {
-				throw .invalidParametricCurve
-			}
-		}
-
-		/// The `table` op of skcms_Transform (Transform_inl.h:617-639) for a
-		/// table, else `apply_tf` (Transform_inl.h:301-312) for x >= 0.
-		func callAsFunction(_ x: Float) -> Float {
-			if !table.isEmpty {
-				let index = max(0, min(x, 1)) * Float(table.count - 1)
-				let low = Int(index)
-				let high = Int(Float(bitPattern: (index + 1).bitPattern - 1))
-				let (l, h) = (
-					Float(table[low]) * (1 / 65535),
-					Float(table[high]) * (1 / 65535)
-				)
-				return l + (h - l) * (index - Float(low))
-			}
-			return x < d ? c * x + f : Self.approximatePower(a * x + b, g) + e
-		}
-
-		/// skcms's `approx_pow` (Transform_inl.h:250-283), which skcms_Transform
-		/// evaluates the curve with.
-		private static func approximatePower(_ x: Float, _ y: Float) -> Float {
-			guard x != 0, x != 1 else { return x }
-			let bits = Int32(bitPattern: x.bitPattern)
-			let m = Float(
-				bitPattern: UInt32(bitPattern: bits) & 0x007F_FFFF | 0x3F00_0000)
-			let log2 =
-				Float(bits) * (1 / Float(1 << 23)) - 124.225514990 - 1.498030302 * m
-				- 1.725879990 / (0.3520887068 + m)
-			let p = log2 * y
-			let fraction = p - p.rounded(.down)
-			let exponentBits =
-				Float(1 << 23)
-				* (p + 121.274057500 - 1.490129070 * fraction + 27.728023300
-					/ (4.84252568 - fraction))
-			let clamped = min(max(exponentBits, 0), Float(0x7F80_0000))
-			return Float(bitPattern: UInt32(bitPattern: Int32(clamped)))
-		}
-	}
-
 	/// `skcms_Matrix3x3_invert` (skcms.cc:1912-1967), including its rejection
 	/// of a zero determinant or a non-float reciprocal.
 	private static func invert(_ m: [[Float]]) -> [[Float]]? {
@@ -443,17 +347,17 @@ public struct ICCProfile: Equatable, Sendable {
 		}
 	}
 
-	private static func be32(_ bytes: ArraySlice<UInt8>, _ offset: Int) -> UInt32 {
+	static func be32(_ bytes: ArraySlice<UInt8>, _ offset: Int) -> UInt32 {
 		bytes[bytes.startIndex + offset..<bytes.startIndex + offset + 4].reduce(0) {
 			$0 << 8 | UInt32($1)
 		}
 	}
 
-	private static func fixed(_ bytes: ArraySlice<UInt8>, _ offset: Int) -> Float {
+	static func fixed(_ bytes: ArraySlice<UInt8>, _ offset: Int) -> Float {
 		Float(Int32(bitPattern: be32(bytes, offset))) * (1 / 65536)
 	}
 
-	private static func signature(_ name: String) -> UInt32 {
+	static func signature(_ name: String) -> UInt32 {
 		name.utf8.reduce(0) { $0 << 8 | UInt32($1) }
 	}
 }
