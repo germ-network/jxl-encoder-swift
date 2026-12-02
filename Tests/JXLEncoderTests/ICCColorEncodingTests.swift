@@ -240,51 +240,13 @@ struct ICCColorEncodingTests {
 		"every candidate equals the source parsed from pinned libjxl's candidate bytes for the same encoding"
 	)
 	func candidatesMatchPinnedLibjxl() throws {
-		struct DetectGoldens: Decodable {
-			struct Candidate: Decodable {
-				let tf: String
-				let gamma: Double
-				let icc: String?
-			}
-			struct Profile: Decodable {
-				let name: String
-				let colorSpace: Int
-				let whitePointXY: [Double]
-				let primariesRedXY: [Double]
-				let primariesGreenXY: [Double]
-				let primariesBlueXY: [Double]
-				let candidates: [Candidate]
-
-				enum CodingKeys: String, CodingKey {
-					case name
-					case colorSpace = "color_space"
-					case whitePointXY = "white_point_xy"
-					case primariesRedXY = "primaries_red_xy"
-					case primariesGreenXY = "primaries_green_xy"
-					case primariesBlueXY = "primaries_blue_xy"
-					case candidates
-				}
-			}
-			let profiles: [Profile]
-		}
-		let goldens = try JSONDecoder().decode(
-			DetectGoldens.self,
-			from: Data(JPEGParserTests.fixture("icc_detect_goldens", "json")))
+		let goldens = try ICCDetectGoldens.load()
 		#expect(goldens.profiles.count == 18)
 
 		var compared = 0
 		var nilCandidates = 0
 		for entry in goldens.profiles {
-			let wp = (entry.whitePointXY[0], entry.whitePointXY[1])
-			let prims: [(Double, Double)]? =
-				entry.colorSpace == 1
-				? nil
-				: [
-					(entry.primariesRedXY[0], entry.primariesRedXY[1]),
-					(entry.primariesGreenXY[0], entry.primariesGreenXY[1]),
-					(entry.primariesBlueXY[0], entry.primariesBlueXY[1]),
-				]
-			let encoding = ICCColorEncoding(whitePoint: wp, primaries: prims)
+			let encoding = entry.encoding
 			for cand in entry.candidates {
 				let tf: ICCColorEncoding.TransferFunction
 				switch cand.tf {
@@ -320,15 +282,83 @@ struct ICCColorEncodingTests {
 		#expect(nilCandidates == 7)
 	}
 
-	@Test(
-		"detection returns the first match: the gamma pre-check, then 709, Linear, sRGB, PQ, DCI, HLG",
-		.disabled("not yet implemented"))
-	func firstMatchingCandidateWins() {}
+	typealias Builder = ICCProfileTests.Builder
+
+	/// A matrix/TRC profile with sRGB's D50 colorants, D65 white and the given
+	/// curves, which libjxl reads as sRGB primaries with a D65 white point.
+	private static func srgbProfile(
+		r: [UInt8], g: [UInt8], b: [UInt8]
+	) throws -> ICCParsedProfile {
+		var profile = Builder()
+		profile.setTag("rXYZ", Builder.xyz(0.4360747, 0.2225045, 0.0139322))
+		profile.setTag("gXYZ", Builder.xyz(0.3850649, 0.7168786, 0.0971045))
+		profile.setTag("bXYZ", Builder.xyz(0.1430804, 0.0606169, 0.7141733))
+		profile.setTag("rTRC", r)
+		profile.setTag("gTRC", g)
+		profile.setTag("bTRC", b)
+		return try ICCParsedProfile(profile.bytes)
+	}
+
+	private static let srgbEncoding = ICCColorEncoding(
+		whitePoint: (x: 0.3127, y: 0.3290),
+		primaries: [(x: 0.64, y: 0.33), (x: 0.30, y: 0.60), (x: 0.15, y: 0.06)])
 
 	@Test(
-		"the gamma pre-check reads the first TRC's parametric curve for every channel and fits no table curve (jxl_cms.cc:545-566)",
-		.disabled("not yet implemented"))
-	func gammaPreCheckReadsFirstTRC() {}
+		"detection returns the first match: the gamma pre-check, then 709, Linear, sRGB, PQ, DCI, HLG"
+	)
+	func firstMatchingCandidateWins() throws {
+		#expect(
+			ICCColorEncoding.TransferFunction.detectionOrder
+				== [.bt709, .linear, .sRGB, .pq, .dci, .hlg])
+
+		// A pure power of 2.58 is also within a byte of the DCI candidate, but
+		// the gamma pre-check comes first.
+		let power = Builder.para(0, [2.58])
+		let parsed = try Self.srgbProfile(r: power, g: power, b: power)
+		let dci = try #require(Self.srgbEncoding.candidate(for: .dci))
+		#expect(dci.isApproximatelyEqual(to: parsed.source))
+		#expect(
+			Self.srgbEncoding.transferFunction(of: parsed)
+				== .gamma(tenMillionths: 3_875_966))
+
+		let srgb = Builder.para(3, [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045])
+		#expect(
+			Self.srgbEncoding.transferFunction(
+				of: try Self.srgbProfile(r: srgb, g: srgb, b: srgb)) == .sRGB)
+
+		let wild = Builder.para(0, [1.7])
+		let other = Builder.para(0, [3.1])
+		#expect(
+			Self.srgbEncoding.transferFunction(
+				of: try Self.srgbProfile(r: wild, g: other, b: wild)) == nil)
+	}
+
+	@Test(
+		"the gamma pre-check reads the first TRC's parametric curve for every channel and fits no table curve (jxl_cms.cc:545-566)"
+	)
+	func gammaPreCheckReadsFirstTRC() throws {
+		// Channels 1 and 2 are not pure powers (a != 1) and have another g, but the
+		// first curve is a pure power, so upstream takes its gamma for all three
+		// and the candidate matches.
+		let power = Builder.para(0, [2.2])
+		let almostPower = Builder.para(1, [2.201, 1.0001, 0])
+		let mixed = try Self.srgbProfile(r: power, g: almostPower, b: almostPower)
+		#expect(
+			Self.srgbEncoding.transferFunction(of: mixed)
+				== .gamma(tenMillionths: 4_545_461))
+
+		// Without a pure power first, no channel has a gamma.
+		let reversed = try Self.srgbProfile(r: almostPower, g: power, b: power)
+		#expect(Self.srgbEncoding.transferFunction(of: reversed) == nil)
+
+		// A table curve is never a power and is never fitted.
+		let table = Builder.curv(
+			(0..<4096).map { UInt16((pow(Double($0) / 4095, 2.2) * 65535).rounded()) })
+		let tabled = try Self.srgbProfile(r: power, g: table, b: table)
+		#expect(Self.srgbEncoding.transferFunction(of: tabled) == nil)
+		let tableFirst = try Self.srgbProfile(r: table, g: power, b: power)
+		#expect(Self.srgbEncoding.transferFunction(of: tableFirst) == nil)
+	}
 
 	@Test(
 		"no candidate where MaybeCreateProfile fails: white x outside [0, 1] or y outside (0, 1], a Gray wtpt beyond s15, singular primaries"
@@ -359,5 +389,84 @@ struct ICCColorEncodingTests {
 				whitePoint: (0.3, 0.15),
 				primaries: [(0.6, 0.3), (0.3, 0.15), (0.1, 0.05)]
 			).candidate(for: .sRGB) == nil)
+	}
+}
+
+/// What the jxl-icc-detect oracle recorded for each profile: libjxl's colour
+/// encoding fields, the transfer function it detects and the candidate
+/// profiles it compares against.
+struct ICCDetectGoldens: Decodable {
+	struct Candidate: Decodable {
+		let tf: String
+		let gamma: Double
+		let icc: String?
+	}
+
+	struct Profile: Decodable {
+		let name: String
+		let jpeg: String?
+		let profile: String
+		let colorSpace: Int
+		let whitePointXY: [Double]
+		let primariesRedXY: [Double]
+		let primariesGreenXY: [Double]
+		let primariesBlueXY: [Double]
+		let transferFunctionName: String
+		let gamma: Double
+		let gammaFromTableFit: Bool
+		let candidates: [Candidate]
+
+		enum CodingKeys: String, CodingKey {
+			case name, jpeg, profile, gamma, candidates
+			case colorSpace = "color_space"
+			case whitePointXY = "white_point_xy"
+			case primariesRedXY = "primaries_red_xy"
+			case primariesGreenXY = "primaries_green_xy"
+			case primariesBlueXY = "primaries_blue_xy"
+			case transferFunctionName = "transfer_function_name"
+			case gammaFromTableFit = "gamma_from_table_fit"
+		}
+
+		var bytes: [UInt8] { [UInt8](Data(base64Encoded: profile) ?? Data()) }
+
+		/// The encoding libjxl derived from the profile, from the white point and
+		/// primaries it recorded.
+		var encoding: ICCColorEncoding {
+			let primaries: [(x: Double, y: Double)]? =
+				colorSpace == 1
+				? nil
+				: [primariesRedXY, primariesGreenXY, primariesBlueXY].map {
+					(x: $0[0], y: $0[1])
+				}
+			return ICCColorEncoding(
+				whitePoint: (x: whitePointXY[0], y: whitePointXY[1]),
+				primaries: primaries)
+		}
+
+		/// The transfer function libjxl detected, nil for Unknown.
+		var detected: ICCColorEncoding.TransferFunction? {
+			switch transferFunctionName {
+			case "bt709": .bt709
+			case "linear": .linear
+			case "sRGB": .sRGB
+			case "pq": .pq
+			case "dci": .dci
+			case "hlg": .hlg
+			case "gamma": ICCColorEncoding.TransferFunction(gamma: gamma)
+			default: nil
+			}
+		}
+	}
+
+	let profiles: [Profile]
+
+	static func load() throws -> ICCDetectGoldens {
+		try JSONDecoder().decode(
+			ICCDetectGoldens.self,
+			from: Data(JPEGParserTests.fixture("icc_detect_goldens", "json")))
+	}
+
+	func profile(named name: String) throws -> Profile {
+		try #require(profiles.first { $0.name == name }, "no golden named \(name)")
 	}
 }

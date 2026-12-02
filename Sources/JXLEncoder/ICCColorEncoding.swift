@@ -134,7 +134,33 @@ struct ICCColorEncoding: Equatable, Sendable {
 	/// parametric curve for every channel, as upstream's `trc->` does, and fits
 	/// no table curve (no `skcms_ApproximateCurve`).
 	func transferFunction(of profile: ICCParsedProfile) -> TransferFunction? {
-		fatalError("not yet implemented")
+		func matches(_ transfer: TransferFunction) -> Bool {
+			candidate(for: transfer)?.isApproximatelyEqual(to: profile.source) == true
+		}
+		if let gamma = Self.gamma(of: profile.curves),
+			let transfer = TransferFunction(gamma: Double(gamma)), matches(transfer)
+		{
+			return transfer
+		}
+		return TransferFunction.detectionOrder.first(where: matches)
+	}
+
+	/// The gamma `DetectTransferFunction` reads before trying the enum
+	/// candidates: `1 / g` of the first curve's parametric fields, taken for
+	/// every channel whose own curve has no table, when those fields are a pure
+	/// power; nil unless the three channels agree within 1e-4. A channel with a
+	/// table gives no gamma, since skcms's table curve overlays its parametric
+	/// `a` with a null pointer and `ICCCurve` keeps default fields.
+	private static func gamma(of curves: [ICCCurve]?) -> Float? {
+		guard let curves else { return nil }
+		let first = curves[0]
+		guard first.a == 1, first.b == 0, first.d == 0, first.e == 0, first.f == 0
+		else { return nil }
+		let gamma = curves.map { $0.table.isEmpty ? 1 / first.g : 0 }
+		guard gamma[0] != 0, abs(gamma[0] - gamma[1]) < 1e-4,
+			abs(gamma[1] - gamma[2]) < 1e-4
+		else { return nil }
+		return gamma[0]
 	}
 
 	private static func approxEq(_ a: Double, _ b: Double) -> Bool {

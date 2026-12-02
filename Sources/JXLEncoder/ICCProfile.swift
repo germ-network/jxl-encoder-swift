@@ -66,9 +66,12 @@ public struct ICCProfile: Equatable, Sendable {
 		/// fails `read_a2b` or `read_b2a`, which fails the whole parse
 		/// (skcms.cc:1464-1496).
 		case malformedLookupTable(signature: UInt32)
-		/// A 'cicp' tag naming PQ or HLG. skcms evaluates its curve in place of
-		/// the TRCs (skcms.cc:2852-2858), so upstream sets an HDR intensity target
-		/// when `ApplyCICP` applies it and can when it does not (jxl_cms.cc:1054).
+		/// A 'cicp' tag naming PQ or HLG, or curves that `DetectTransferFunction`
+		/// matches to PQ or HLG (jxl_cms.cc:540-583). skcms evaluates a cicp curve
+		/// in place of the TRCs (skcms.cc:2852-2858), so upstream sets an HDR
+		/// intensity target when `ApplyCICP` applies it and can when it does not
+		/// (jxl_cms.cc:1054); it does so for a detected transfer function too
+		/// (encode.cc:1385-1391).
 		case highDynamicRangeTransfer
 		/// A TRC that is neither a 'para' nor a 'curv' curve.
 		case unsupportedCurveType
@@ -102,9 +105,11 @@ public struct ICCProfile: Equatable, Sendable {
 	/// and libjxl's CMS accepts: big-endian intent 0–3, no PQ or HLG 'cicp', and
 	/// then either a 'cicp' tag `ApplyCICP` applies, or a 'wtpt', an invertible
 	/// well-formed 'chad' if any, and storable white-point and primary
-	/// chromaticities. The primaries come from evaluating `parsed.source`
-	/// (jxl_cms.cc:473-519); a Gray profile has none. The rendering-intent rule
-	/// is stricter than jxl_cms.cc:1007-1032, which also tolerates little-endian.
+	/// chromaticities, and, for an RGB or Gray data space, curves that
+	/// `DetectTransferFunction` does not match to PQ or HLG. The primaries come
+	/// from evaluating `parsed.source` (jxl_cms.cc:473-519); a Gray profile has
+	/// none. The rendering-intent rule is stricter than jxl_cms.cc:1007-1032,
+	/// which also tolerates little-endian.
 	init(validating bytes: [UInt8]) throws(Rejection) {
 		let parsed = try ICCParsedProfile(bytes)
 		guard Self.be32(bytes[...], 64) <= 3 else { throw .unsupportedRenderingIntent }
@@ -143,19 +148,33 @@ public struct ICCProfile: Equatable, Sendable {
 		guard Self.isStorable(whitePoint) else { throw .degenerateWhitePoint }
 
 		let colorSpace = Self.colorSpace(dataSpace: parsed.dataSpace)
+		let cmyk = parsed.dataSpace == Self.signature("CMYK")
+		var primaries: [(x: Double, y: Double)] = []
 		if colorSpace != .gray {
 			guard let toUnadapted = inverseCHAD ?? Self.bradford(toWhite: whitePoint)
 			else {
 				throw .degenerateWhitePoint
 			}
-			let cmyk = parsed.dataSpace == Self.signature("CMYK")
 			for primary in 0..<3 {
 				let rgb: [Float] = (0..<3).map { $0 == primary ? 1 : 0 }
 				let xyz = Self.product(
 					toUnadapted, parsed.source.xyzD50(rgb, cmyk: cmyk))
-				guard Self.isStorable(Self.chromaticity(xyz)) else {
-					throw .degeneratePrimaries
-				}
+				let xy = Self.chromaticity(xyz)
+				guard Self.isStorable(xy) else { throw .degeneratePrimaries }
+				primaries.append(xy)
+			}
+		}
+		// A CMYK source never equals an RGB candidate (skcms.cc:1758-1760), and
+		// `MaybeCreateProfile` makes no candidate for an Unknown colour space.
+		// Skipping CMYK also keeps `xyzD50(bytes:)` off CMYK sources.
+		if colorSpace != .unknown, !cmyk {
+			let encoding = ICCColorEncoding(
+				whitePoint: whitePoint,
+				primaries: colorSpace == .gray ? nil : primaries)
+			if let transfer = encoding.transferFunction(of: parsed),
+				transfer == .pq || transfer == .hlg
+			{
+				throw .highDynamicRangeTransfer
 			}
 		}
 		self.bytes = bytes

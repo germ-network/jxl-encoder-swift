@@ -98,17 +98,52 @@ struct ICCFamilyFixtureTests {
 	#endif
 
 	@Test(
-		"every PQ/HLG-curve fixture detects the transfer function pinned libjxl detects",
-		.disabled("not yet implemented"))
-	func detectionMatchesPinnedLibjxl() {}
+		"every profile in the detect goldens detects the transfer function pinned libjxl detects, and PQ or HLG is rejected"
+	)
+	func detectionMatchesPinnedLibjxl() throws {
+		for golden in try ICCDetectGoldens.load().profiles {
+			#expect(!golden.gammaFromTableFit, "\(golden.name)")
+			let parsed = try ICCParsedProfile(golden.bytes)
+			let detected = golden.encoding.transferFunction(of: parsed)
+			#expect(detected == golden.detected, "\(golden.name)")
+
+			let isHDR = detected == .pq || detected == .hlg
+			do {
+				_ = try ICCProfile(validating: golden.bytes)
+				#expect(!isHDR, "\(golden.name)")
+			} catch {
+				#expect(
+					isHDR && error == .highDynamicRangeTransfer,
+					"\(golden.name)")
+			}
+		}
+	}
 
 	@Test(
-		"a JPEG whose profile pinned libjxl detects as PQ or HLG falls back to the pixel path",
-		.disabled("not yet implemented"))
-	func detectedHDRProfileFallsBack() {}
+		"a JPEG whose profile pinned libjxl detects as PQ or HLG falls back to the pixel path"
+	)
+	func detectedHDRProfileFallsBack() throws {
+		let names = [
+			"icc_pq_hlg_rgb_e_srgb_pq", "icc_pq_hlg_rgb_e_srgb_hlg",
+			"icc_pq_hlg_rgb_dci_2100_pq", "icc_pq_hlg_gray_pq",
+			"icc_pq_hlg_rec2020_pq_scaled",
+		]
+		for name in names {
+			let jpeg = try JPEGParserTests.fixture(name)
+			let profile = try #require(try JPEGParser.parse(jpeg).iccProfile)
+			#expect(throws: ICCProfile.Rejection.highDynamicRangeTransfer, "\(name)") {
+				try ICCProfile(validating: profile)
+			}
+			#expect(Encoder.recompressJPEG(jpeg) == nil, "\(name)")
+		}
+	}
 
-	@Test(
-		"a PQ-like profile pinned libjxl does not detect is admitted and recompresses",
-		.disabled("not yet implemented"))
-	func undetectedHDRLikeProfileRecompresses() {}
+	@Test("a PQ-like profile pinned libjxl does not detect is admitted and recompresses")
+	func undetectedHDRLikeProfileRecompresses() throws {
+		for name in [
+			"icc_pq_hlg_rec2020_pq_unscaled", "icc_pq_hlg_rgb_e_srgb_pq_perturbed",
+		] {
+			try PortableJPEGRecompressionTests.expectProfiled(name)
+		}
+	}
 }

@@ -38,6 +38,21 @@ struct ICCProfileTests {
 			setHeader(68, Self.rawXYZ(0xF6D6, 0x1_0000, 0xD32D).suffix(12))
 		}
 
+		/// The header and tags of an existing profile, in their table order.
+		init(parsing profile: [UInt8]) {
+			header = Array(profile[0..<128])
+			let count = Int(ICCProfile.be32(profile[...], 128))
+			tags = (0..<count).map { index in
+				let entry = 132 + 12 * index
+				let offset = Int(ICCProfile.be32(profile[...], entry + 4))
+				let size = Int(ICCProfile.be32(profile[...], entry + 8))
+				return (
+					String(decoding: profile[entry..<entry + 4], as: UTF8.self),
+					Array(profile[offset..<offset + size])
+				)
+			}
+		}
+
 		var bytes: [UInt8] {
 			let tableEnd = 132 + 12 * tags.count
 			var table: [UInt8] = Self.be32(UInt32(tags.count))
@@ -1070,18 +1085,57 @@ extension ICCProfileTests {
 		#expect(parsed.curves?.count == 3)
 	}
 
-	@Test(
-		"a profile libjxl detects as PQ or HLG from its curves is rejected as HDR",
-		.disabled("not yet implemented"))
-	func detectedHDRTransferRejected() {}
+	/// The detect goldens' profiles whose curves pinned libjxl detects as PQ or HLG.
+	private static let detectedHDRNames = [
+		"icc_pq_hlg_rgb_e_srgb_pq", "icc_pq_hlg_rgb_e_srgb_hlg",
+		"icc_pq_hlg_rgb_dci_2100_pq", "icc_pq_hlg_gray_pq",
+		"icc_pq_hlg_rec2020_pq_scaled",
+	]
+
+	@Test("a profile libjxl detects as PQ or HLG from its curves is rejected as HDR")
+	func detectedHDRTransferRejected() throws {
+		let goldens = try ICCDetectGoldens.load()
+		for name in Self.detectedHDRNames {
+			let golden = try goldens.profile(named: name)
+			#expect(throws: ICCProfile.Rejection.highDynamicRangeTransfer, "\(name)") {
+				try ICCProfile(validating: golden.bytes)
+			}
+		}
+
+		// An SDR cicp that ApplyCICP declines leaves the curves to detection.
+		var declined = Builder(
+			parsing: try goldens.profile(named: "icc_pq_hlg_rgb_e_srgb_pq").bytes)
+		declined.setTag("cicp", Builder.cicp(1, 13, matrix: 1))
+		#expect(throws: ICCProfile.Rejection.highDynamicRangeTransfer) {
+			try ICCProfile(validating: declined.bytes)
+		}
+	}
+
+	@Test("CMYK and Unknown data spaces detect no transfer function and keep their admission")
+	func cmykAndUnknownNeverDetected() throws {
+		let pq = try ICCDetectGoldens.load().profile(named: "icc_pq_hlg_rgb_e_srgb_pq")
+			.bytes
+		// The CMYK skip itself has no observable effect: a CMYK source never
+		// equals an RGB candidate, so this pins its admission only.
+		for (dataSpace, expected) in [
+			("CMYK", ICCProfile.ColorSpace.rgb), ("Lab ", .unknown),
+		] {
+			var profile = Builder(parsing: pq)
+			profile.setHeader(16, Builder.ascii(dataSpace))
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == expected)
+		}
+	}
 
 	@Test(
-		"CMYK and Unknown data spaces detect no transfer function and keep their admission",
-		.disabled("not yet implemented"))
-	func cmykAndUnknownNeverDetected() {}
-
-	@Test(
-		"a profile whose SDR cicp ApplyCICP applies is admitted without detection, even with PQ curves (jxl_cms.cc:1034-1041)",
-		.disabled("not yet implemented"))
-	func appliedCICPSkipsDetection() {}
+		"a profile whose SDR cicp ApplyCICP applies is admitted without detection, even with PQ curves (jxl_cms.cc:1034-1041)"
+	)
+	func appliedCICPSkipsDetection() throws {
+		var profile = Builder(
+			parsing: try ICCDetectGoldens.load().profile(
+				named: "icc_pq_hlg_rgb_e_srgb_pq"
+			)
+			.bytes)
+		profile.setTag("cicp", Builder.cicp(1, 13))
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+	}
 }
