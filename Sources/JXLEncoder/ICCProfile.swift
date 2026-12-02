@@ -3,15 +3,15 @@
 //  JXLEncoder
 //
 //  Admission of an embedded ICC profile into the coded-ICC header path. Ports
-//  skcms `skcms_ParseWithA2BPriority` with `read_curve`
-//  (third_party/skcms/skcms.cc) and libjxl `JxlCmsSetFieldsFromICC`
-//  (lib/jxl/cms/jxl_cms.cc) for every profile whose primaries need no lookup
-//  table evaluated.
+//  skcms `skcms_ParseWithA2BPriority` (third_party/skcms/skcms.cc), with the
+//  curve and lookup-table readers of ICCTransform.swift, and libjxl
+//  `JxlCmsSetFieldsFromICC` (lib/jxl/cms/jxl_cms.cc), which finds a colour
+//  profile's primaries by evaluating it.
 //
 
 /// An embedded ICC profile that libjxl's encoder would accept and whose
-/// colour encoding libjxl derives without evaluating a lookup table. Its
-/// bytes are nonempty and are carried verbatim into the codestream.
+/// colour encoding libjxl derives. Its bytes are nonempty and are carried
+/// verbatim into the codestream.
 public struct ICCProfile: Equatable, Sendable {
 	/// The profile exactly as embedded in the source.
 	public let bytes: [UInt8]
@@ -43,8 +43,9 @@ public struct ICCProfile: Equatable, Sendable {
 		case unsupportedVersion
 		/// Profile connection space other than 'XYZ ' or 'Lab ' (skcms.cc:1414-1416).
 		case unsupportedConnectionSpace
-		/// Neither a complete matrix/TRC nor a Gray kTRC with an XYZ connection
-		/// space, so skcms cannot use it as a source (skcms.cc:1354-1357).
+		/// Neither a complete matrix/TRC, a Gray kTRC with an XYZ connection
+		/// space nor an A2B0/A2B1 lookup table, so skcms cannot use it as a
+		/// source (skcms.cc:1354-1357).
 		case notUsableAsSource
 		/// Header illuminant more than 0.01 from D50 in any component.
 		case nonD50Illuminant
@@ -61,9 +62,6 @@ public struct ICCProfile: Equatable, Sendable {
 		/// A malformed 'chad' is not this case: like `skcms_GetCHAD`
 		/// (skcms.cc:451-459) it counts as absent.
 		case malformedTag(signature: UInt32)
-		/// An A2B0, A2B1, B2A0 or B2A1 lookup table, which skcms would prefer
-		/// over the matrix (skcms_public.h:278-285).
-		case lutTagPresent
 		/// The A2B or B2A tag skcms reads (A2B0 before A2B1, B2A0 before B2A1)
 		/// fails `read_a2b` or `read_b2a`, which fails the whole parse
 		/// (skcms.cc:1464-1496).
@@ -105,13 +103,14 @@ public struct ICCProfile: Equatable, Sendable {
 	/// space, an XYZ or Lab connection space, a D50 illuminant, in-bounds tags
 	/// of at least 4 bytes, a big-endian intent 0–3, 'para' or 'curv' TRCs
 	/// (Gray kTRC with an XYZ connection space, or r/g/bTRC with 'XYZ '
-	/// colorants), no PQ or HLG 'cicp', and then either a 'cicp' tag
-	/// `ApplyCICP` applies, or a 'wtpt', an invertible well-formed 'chad' if
-	/// any, and storable white-point and primary chromaticities. A signature
-	/// that appears twice resolves to its first
-	/// tag-table entry (skcms.cc:1339-1352). It declines every profile with an
-	/// A2B0/A2B1/B2A0/B2A1 tag, whose primaries libjxl finds by evaluating the
-	/// lookup table (jxl_cms.cc:473-519). The intent rule is stricter than
+	/// colorants) or an A2B lookup table, well-formed A2B and B2A tables (the
+	/// first present of A2B0, A2B1 and of B2A0, B2A1), no PQ or HLG 'cicp', and
+	/// then either a 'cicp' tag `ApplyCICP` applies, or a 'wtpt', an invertible
+	/// well-formed 'chad' if any, and storable white-point and primary
+	/// chromaticities. The primaries come from evaluating the A2B when there is
+	/// one, else the matrix and TRCs (jxl_cms.cc:473-519); a Gray profile has
+	/// none. A signature that appears twice resolves to its first tag-table
+	/// entry (skcms.cc:1339-1352). The intent rule is stricter than
 	/// jxl_cms.cc:1007-1032, which also tolerates little-endian.
 	init(validating bytes: [UInt8]) throws(Rejection) {
 		let profile = bytes[...]
@@ -186,9 +185,22 @@ public struct ICCProfile: Equatable, Sendable {
 			}
 			usable = curves.count == 3 && colorants.count == 3
 		}
-		for name in ["A2B0", "A2B1", "B2A0", "B2A1"] where tags[Self.signature(name)] != nil
-		{
-			throw .lutTagPresent
+		var lookupTable: ICCLookupTable?
+		for name in ["A2B0", "A2B1"] {
+			guard let tag = tags[Self.signature(name)] else { continue }
+			guard let table = ICCLookupTable(a2b: tag, pcsIsLab: !connectsThroughXYZ)
+			else {
+				throw .malformedLookupTable(signature: Self.signature(name))
+			}
+			lookupTable = table
+			break
+		}
+		for name in ["B2A0", "B2A1"] {
+			guard let tag = tags[Self.signature(name)] else { continue }
+			guard ICCLookupTable.isValid(b2a: tag) else {
+				throw .malformedLookupTable(signature: Self.signature(name))
+			}
+			break
 		}
 		var cicp: (primaries: UInt8, transfer: UInt8, matrix: UInt8, fullRange: UInt8)?
 		if let tag = tags[Self.signature("cicp")] {
@@ -200,7 +212,7 @@ public struct ICCProfile: Equatable, Sendable {
 				tag[tag.startIndex + 10], tag[tag.startIndex + 11]
 			)
 		}
-		guard usable else { throw .notUsableAsSource }
+		guard usable || lookupTable != nil else { throw .notUsableAsSource }
 		if let cicp {
 			guard cicp.transfer != 16, cicp.transfer != 18 else {
 				throw .highDynamicRangeTransfer
@@ -240,14 +252,15 @@ public struct ICCProfile: Equatable, Sendable {
 			else {
 				throw .degenerateWhitePoint
 			}
-			let toXYZ = (0..<3).map { r in colorants.map { $0[r] } }
-			let inverted = dataSpace == Self.signature("CMYK")
+			let source =
+				lookupTable.map(ICCSource.lookupTable)
+				?? .matrixTRC(
+					curves: curves,
+					toXYZD50: (0..<3).map { r in colorants.map { $0[r] } })
+			let cmyk = dataSpace == Self.signature("CMYK")
 			for primary in 0..<3 {
-				let rgb = (0..<3).map { channel in
-					let input: Float = (channel == primary) != inverted ? 1 : 0
-					return curves[channel](input)
-				}
-				let xyz = Self.product(toUnadapted, Self.product(toXYZ, rgb))
+				let rgb: [Float] = (0..<3).map { $0 == primary ? 1 : 0 }
+				let xyz = Self.product(toUnadapted, source.xyzD50(rgb, cmyk: cmyk))
 				guard Self.isStorable(Self.chromaticity(xyz)) else {
 					throw .degeneratePrimaries
 				}

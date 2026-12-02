@@ -138,7 +138,7 @@ def mab(inputs, b_curves, m_curves=None, matrix=None, a_curves=None, clut=None, 
 
 
 def profile(data_space, pcs, a2b, version=0x04300000, device_class="mntr", extra=()):
-    tags = [("wtpt", xyz_tag(*D50)), ("A2B0", a2b), *extra]
+    tags = [("wtpt", xyz_tag(*D50)), *([("A2B0", a2b)] if a2b else []), *extra]
     count = len(tags)
     offset = 132 + 12 * count
     table_bytes, blocks = be32(count), b""
@@ -151,6 +151,18 @@ def profile(data_space, pcs, a2b, version=0x04300000, device_class="mntr", extra
     header += b"\0" * (128 - len(header))
     data = header + table_bytes + blocks
     return be32(len(data)) + data[4:]
+
+
+def matrix_profile(b2a):
+    """An sRGB-like matrix/TRC profile whose only lookup table is a B2A0."""
+    curve = para(3, 2.4, 0.9479, 0.0521, 0.0774, 0.0405)
+    colorants = [
+        (name, xyz_tag(*(SRGB_D50[row][column] for row in range(3))))
+        for column, name in enumerate(("rXYZ", "gXYZ", "bXYZ"))
+    ]
+    return profile(
+        "RGB ", "XYZ ", None, extra=[*colorants, *((t, curve) for t in ("rTRC", "gTRC", "bTRC")), ("B2A0", b2a)]
+    )
 
 
 def lab_colour(r, g, b):
@@ -270,6 +282,19 @@ def build():
             clut=([9], 2, lambda v: [clamp(v ** 0.9), 128 / 255, 128 / 255]),
         ),
     )
+
+    # A matrix/TRC profile with a valid B2A0 and no A2B, and one whose B2A0
+    # fails skcms's grid check (one grid point), which fails the whole parse.
+    xyz_to_rgb = mft(
+        True,
+        3,
+        3,
+        [table(5, lambda x: x ** 0.9)] * 3,
+        lambda x, y, z: [x, y, z],
+        [table(5, lambda x: x ** 1.1)] * 3,
+    )
+    profiles["b2a-matrix"] = matrix_profile(xyz_to_rgb)
+    profiles["b2a-malformed"] = matrix_profile(xyz_to_rgb[:10] + b"\x01" + xyz_to_rgb[11:])
     return profiles
 
 

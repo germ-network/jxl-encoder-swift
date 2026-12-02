@@ -4,10 +4,11 @@
 #   python3 -I Reference/make_header_goldens.py Reference/build/cjxl <scratch-dir>
 # Runs `cjxl <in.png> <out.jxl> -e 4 -d 1 --container=0`; PNG, not PNM, since
 # cjxl's PNM reader signals perceptual intent (apng.cc:814 is relative).
-# Also: `make_header_goldens.py --jpeg-prefix <in.jxl> <out.bin>` writes the
-# first 1024 codestream bytes of a cjxl JPEG recompression (container boxes
-# removed). The image header and its coded ICC lie inside them for the
-# committed fixtures; the Swift test compares only that part.
+# Also: `make_header_goldens.py --jpeg-prefix <in.jxl> <out.bin> [length]`
+# writes the first `length` (default 1024) codestream bytes of a cjxl JPEG
+# recompression (container boxes removed). The image header and its coded ICC
+# lie inside them for the committed fixtures; the Swift test compares only
+# that part.
 import sys,zlib,struct,os,subprocess
 if sys.argv[1] == '--jpeg-prefix':
     data=open(sys.argv[2],'rb').read(); pos=0; code=b''
@@ -19,7 +20,7 @@ if sys.argv[1] == '--jpeg-prefix':
         if kind==b'jxlp': code+=data[pos+hdr+4:pos+size]
         pos+=size
     assert code[:2]==b'\xff\x0a'
-    open(sys.argv[3],'wb').write(code[:1024]); sys.exit(0)
+    open(sys.argv[3],'wb').write(code[:int(sys.argv[4]) if len(sys.argv)>4 else 1024]); sys.exit(0)
 cjxl,d=sys.argv[1],sys.argv[2]
 class R:
     def __init__(s,b): s.b=b; s.o=0

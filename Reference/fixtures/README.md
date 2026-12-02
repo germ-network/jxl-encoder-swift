@@ -16,6 +16,8 @@ SHA-256: `20789fdbea9835251a4f0796c8bf45cbd964896044886540da21ffc7457af0ab`
 | `sGrey-v2-nano.icc` | `ac2805b9e07b6fa3ba7406aa48e84d87041097da66220cc2a385e17bb2893cc1` |
 | `CGATS001Compat-v2-micro.icc` | `73e1ba37d2bad5bab2a964f40a9eed96209666efc067c3322626214bbef234a0` |
 | `libjxl-RGB_D65_SRG_Rel_SRG.icc` | `87948cdb39dc5fe2044fa8a340b09b27ad06a3a0795f6eed5b8ef4cbcf6ea051` |
+| `b2a-malformed.icc` | `38c62053f35ffb8b999ad980cf7a4ccd8f884d913df90d23a914e89f7a93782a` |
+| `b2a-matrix.icc` | `a48a080a721c73f0631bdb3ac4de84e4cc001549741cb4c31c46738f5a005f26` |
 | `lut-2clr.icc` | `73c9758e0ecd45961bd5d51cf522b183f0c809b706b333aca26f690ef1072339` |
 | `lut-gray-lab.icc` | `1f24d147aae7c8a6f0a22e64aa31f97405c846d618c8b3dd07803320e8d90bb1` |
 | `lut-mAB-lab.icc` | `f827b10868730f9dd67c66b85fdc3605ff97b608c97d37f1558f24f510ebf70a` |
@@ -26,4 +28,4 @@ SHA-256: `20789fdbea9835251a4f0796c8bf45cbd964896044886540da21ffc7457af0ab`
 
 `libjxl-RGB_D65_SRG_Rel_SRG.icc` is generated, not downloaded: pinned `cjxl in.ppm out.jxl -d 0 -x color_space=RGB_D65_SRG_Rel_SRG`, then `djxl out.jxl out.png --icc_out=<file>`. It is a v4 RGB profile with parametric curves and an SDR `cicp` tag.
 
-The `lut-*.icc` profiles are generated, not downloaded, by `make_icc_lut_profiles.py` (run by `make_icc_family_fixtures.sh`) from fixed formulas, so they are byte-for-byte reproducible. Each exercises one lookup-table layout skcms reads: `lut-mAB-lab` (A curves, 16-bit CLUT with unequal axes, M curves, matrix, B curves; Lab PCS), `lut-mAB-xyz-noclut` (M curves, matrix and B curves only; XYZ PCS), `lut-mft2-lab` (16-bit mft; Lab PCS), `lut-mft1-xyz` (8-bit mft; XYZ PCS), `lut-rgb-4in` (RGB data space with a fourth CLUT input, which skcms sets to 1, and an 8-bit CLUT), `lut-2clr` (Unknown data space, two inputs) and `lut-gray-lab` (GRAY with an A2B and no kTRC).
+The `lut-*.icc` and `b2a-*.icc` profiles are generated, not downloaded, by `make_icc_lut_profiles.py` (run by `make_icc_family_fixtures.sh`) from fixed formulas, so they are byte-for-byte reproducible. Each exercises one lookup-table layout skcms reads: `lut-mAB-lab` (A curves, 16-bit CLUT with unequal axes, M curves, matrix, B curves; Lab PCS), `lut-mAB-xyz-noclut` (M curves, matrix and B curves only; XYZ PCS), `lut-mft2-lab` (16-bit mft; Lab PCS), `lut-mft1-xyz` (8-bit mft; XYZ PCS), `lut-rgb-4in` (RGB data space with a fourth CLUT input, which skcms sets to 1, and an 8-bit CLUT), `lut-2clr` (Unknown data space, two inputs) and `lut-gray-lab` (GRAY with an A2B and no kTRC). `b2a-matrix` is an sRGB-like matrix/TRC profile with a valid B2A0 and no A2B; `b2a-malformed` is the same with a one-grid-point B2A0, which fails skcms's checks and so fails the parse.

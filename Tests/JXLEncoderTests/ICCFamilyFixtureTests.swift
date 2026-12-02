@@ -3,8 +3,8 @@ import Testing
 @testable import JXLEncoder
 
 /// Real profiles from each admitted family, embedded in libjpeg-turbo JPEGs,
-/// recompress with the colour signal pinned cjxl writes, and a LUT profile
-/// falls back.
+/// recompress with the colour signal pinned cjxl writes, and a profile whose
+/// lookup table pinned cjxl rejects falls back.
 @Suite("ICC families")
 struct ICCFamilyFixtureTests {
 	/// Fixtures that carry an admitted profile, with the colour space libjxl
@@ -14,7 +14,11 @@ struct ICCFamilyFixtureTests {
 		("icc_srgb_v2_curv", .rgb), ("icc_rec2020_g24_v4", .rgb),
 		("icc_cicp_srgb", .rgb), ("icc_sgrey_v4_gray", .gray),
 		("icc_sgrey_v2_curv_gray", .gray), ("icc_sgrey_v4_on_colour", .gray),
-		("icc_srgb_v2_on_gray", .rgb),
+		("icc_srgb_v2_on_gray", .rgb), ("icc_cmyk_lut", .rgb),
+		("icc_lut_mab_lab", .rgb), ("icc_lut_mab_xyz", .rgb),
+		("icc_lut_mft2_lab", .rgb), ("icc_lut_mft1_xyz", .rgb),
+		("icc_lut_rgb_4in", .rgb), ("icc_lut_2clr", .unknown),
+		("icc_lut_gray_lab", .gray), ("icc_b2a_matrix", .rgb),
 	]
 
 	/// Each committed family profile is admitted with the colour space libjxl
@@ -57,22 +61,19 @@ struct ICCFamilyFixtureTests {
 		}
 	}
 
-	/// A real LUT-only profile, which libjxl accepts by evaluating its A2B0,
-	/// falls back to the pixel path.
-	@Test("a real LUT profile falls back")
-	func realLUTProfileFallsBack() throws {
-		let jpeg = try JPEGParserTests.fixture("icc_cmyk_lut")
+	/// A B2A0 whose grid has a single point is malformed; pinned cjxl rejects
+	/// the profile, so the JPEG takes the pixel path.
+	@Test("a LUT profile pinned cjxl rejects falls back to the pixel path")
+	func cjxlRejectedLUTProfileFallsBack() throws {
+		let jpeg = try JPEGParserTests.fixture("icc_b2a_malformed")
 		let profile = try #require(try JPEGParser.parse(jpeg).iccProfile)
-		#expect(throws: ICCProfile.Rejection.lutTagPresent) {
+		let rejection = ICCProfile.Rejection.malformedLookupTable(
+			signature: ICCProfile.signature("B2A0"))
+		#expect(throws: rejection) {
 			try ICCProfile(validating: profile)
 		}
 		#expect(Encoder.recompressJPEG(jpeg) == nil)
 	}
-
-	@Test(
-		"a LUT profile pinned cjxl rejects falls back to the pixel path",
-		.disabled("not yet implemented"))
-	func cjxlRejectedLUTProfileFallsBack() {}
 
 	#if (os(macOS) && !targetEnvironment(macCatalyst)) || os(Linux)
 		/// A Lab data space codes the Unknown colour space as a two-part enum,
