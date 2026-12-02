@@ -256,6 +256,11 @@ struct JPEGCodestreamSplitTests {
 			"icc_srgb_v2_curv", "icc_rec2020_g24_v4", "icc_cicp_srgb",
 			"icc_sgrey_v4_gray", "icc_sgrey_v2_curv_gray", "icc_sgrey_v4_on_colour",
 			"icc_srgb_v2_on_gray",
+			"entropy/tree_jpeg_flower_1024", "entropy/tree_jpeg_prop0_512x256",
+			"entropy/tree_jpeg_prop0_depth2_512x256",
+			"entropy/tree_jpeg_prop9_512x256", "entropy/tree_jpeg_prop9_1024x512",
+			"entropy/tree_jpeg_prop9_768x768", "entropy/tree_jpeg_prop15_512x256",
+			"entropy/tree_jpeg_prop15_768x768", "entropy/tree_jpeg_ndc2_2304x256",
 		]
 
 		/// Writes `jxl` to a file, runs `binary in.jxl out.jpg`, and returns

@@ -3,9 +3,10 @@
 //  JXLEncoder
 //
 //  Builds the selected pinned libjxl modular tree for DC, AC metadata, and
-//  (for JPEG transcodes) the merged learned quant-table subtree.
+//  (for JPEG transcodes, via `enc_modular.cc` MergeTrees) the merged learned
+//  quant-table subtree.
 //
-//  Generator: lib/jxl/modular/encoding/enc_encoding.cc, lib/jxl/enc_modular.cc
+//  Generator: lib/jxl/modular/encoding/enc_encoding.cc
 //  Upstream: libjxl@a7a9c787341cf703dede03c2009fa460cae5e5df
 //  Config: e4 Cheetah pixel; JPEG -j 1
 //
