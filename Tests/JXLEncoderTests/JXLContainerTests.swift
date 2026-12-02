@@ -258,6 +258,7 @@ struct JPEGCodestreamSplitTests {
 			"icc_srgb_v2_on_gray", "icc_cmyk_lut", "icc_lut_mab_lab", "icc_lut_mab_xyz",
 			"icc_lut_mft2_lab", "icc_lut_mft1_xyz", "icc_lut_rgb_4in", "icc_lut_2clr",
 			"icc_lut_gray_lab", "icc_b2a_matrix",
+			"icc_pq_hlg_rec2020_pq_unscaled", "icc_pq_hlg_rgb_e_srgb_pq_perturbed",
 			"entropy/tree_jpeg_flower_1024", "entropy/tree_jpeg_prop0_512x256",
 			"entropy/tree_jpeg_prop0_depth2_512x256",
 			"entropy/tree_jpeg_prop9_512x256", "entropy/tree_jpeg_prop9_1024x512",
