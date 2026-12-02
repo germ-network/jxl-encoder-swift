@@ -944,24 +944,131 @@ extension ICCProfileTests {
 	}
 
 	@Test(
-		"a Gray kTRC with an XYZ connection space parses to that curve three times through the header illuminant diagonal (skcms.cc:1421-1437)",
-		.disabled("not yet implemented"))
-	func grayParsesToIlluminantDiagonal() {}
+		"a Gray kTRC with an XYZ connection space parses to that curve three times through the header illuminant diagonal (skcms.cc:1421-1437)"
+	)
+	func grayParsesToIlluminantDiagonal() throws {
+		let kTRC = Builder.para(0, [2.2])
+		var profile = Builder.gray(kTRC: kTRC)
+		profile.setHeader(68, Builder.rawFixed([0xF600, 0x1_0000, 0xD300]))
+		let parsed = try ICCParsedProfile(profile.bytes)
+		let expectedCurve = try ICCCurve(kTRC[...])
+		let expectedCurves = [expectedCurve, expectedCurve, expectedCurve]
+		let expectedMatrix: [[Float]] = [
+			[Float(0xF600) / 65536, 0, 0],
+			[0, 1, 0],
+			[0, 0, Float(0xD300) / 65536],
+		]
+		#expect(parsed.dataSpace == Self.signature("GRAY"))
+		#expect(parsed.curves == expectedCurves)
+		#expect(
+			parsed.source
+				== .matrixTRC(curves: expectedCurves, toXYZD50: expectedMatrix)
+		)
+
+		var labGray = Builder.gray(kTRC: kTRC)
+		labGray.setHeader(20, Builder.ascii("Lab "))
+		#expect(throws: ICCProfile.Rejection.notUsableAsSource) {
+			try ICCParsedProfile(labGray.bytes)
+		}
+		labGray.removeTag("kTRC")
+		labGray.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns, pcsIsLab: true))
+		let labParsed = try ICCParsedProfile(labGray.bytes)
+		#expect(labParsed.curves == nil)
+	}
 
 	@Test(
-		"a PQ or HLG cicp with colorants selects skcms's HDR source ahead of A2B and TRCs (skcms.cc:2852-2858)",
-		.disabled("not yet implemented"))
-	func hdrCICPSelectsHighDynamicRangeSource() {}
+		"a PQ or HLG cicp with colorants selects skcms's HDR source ahead of A2B and TRCs (skcms.cc:2852-2858)"
+	)
+	func hdrCICPSelectsHighDynamicRangeSource() throws {
+		let expectedMatrix: [[Float]] = [
+			[Float(0x83DF) / 65536, Float(0x4ABF) / 65536, Float(0x2838) / 65536],
+			[Float(0x3DBF) / 65536, Float(0xB137) / 65536, Float(0x110B) / 65536],
+			[Float(-0x45) / 65536, Float(0x0AB9) / 65536, Float(0xC8B9) / 65536],
+		]
+		for (transfer, expected): (UInt8, ICCSource.HighDynamicRangeTransfer) in [
+			(16, .pq), (18, .hlg),
+		] {
+			var profile = Builder()
+			profile.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+			profile.setTag("cicp", Builder.cicp(9, transfer))
+			let parsed = try ICCParsedProfile(profile.bytes)
+			#expect(
+				parsed.source
+					== .highDynamicRange(expected, toXYZD50: expectedMatrix))
+			#expect(parsed.curves?.count == 3)
+		}
+
+		var gray = Builder.gray(kTRC: Builder.curv([0x0233]))
+		gray.setTag("cicp", Builder.cicp(9, 16))
+		let parsedGray = try ICCParsedProfile(gray.bytes)
+		#expect(
+			parsedGray.source
+				== .highDynamicRange(
+					.pq,
+					toXYZD50: [
+						[Float(0xF6D6) / 65536, 0, 0],
+						[0, 1, 0],
+						[0, 0, Float(0xD32D) / 65536],
+					]))
+	}
 
 	@Test(
-		"a PQ or HLG cicp without colorants falls through to the A2B or the TRCs",
-		.disabled("not yet implemented"))
-	func hdrCICPWithoutColorantsFallsThrough() {}
+		"a PQ or HLG cicp without colorants falls through to the A2B or the TRCs"
+	)
+	func hdrCICPWithoutColorantsFallsThrough() throws {
+		for transfer: UInt8 in [16, 18] {
+			var lutOnly = Builder()
+			for tag in ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"] {
+				lutOnly.removeTag(tag)
+			}
+			lutOnly.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+			lutOnly.setTag("cicp", Builder.cicp(9, transfer))
+			let parsed = try ICCParsedProfile(lutOnly.bytes)
+			if case .lookupTable = parsed.source {
+			} else {
+				Issue.record("Expected lookupTable source, got \(parsed.source)")
+			}
+		}
+
+		var grayLab = Builder.gray(kTRC: Builder.curv([0x0233]))
+		grayLab.setHeader(20, Builder.ascii("Lab "))
+		grayLab.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns, pcsIsLab: true))
+		grayLab.setTag("cicp", Builder.cicp(9, 16))
+		let parsedGrayLab = try ICCParsedProfile(grayLab.bytes)
+		if case .lookupTable = parsedGrayLab.source {
+		} else {
+			Issue.record("Expected lookupTable source, got \(parsedGrayLab.source)")
+		}
+
+		var trcOnly = Builder()
+		for tag in ["rXYZ", "gXYZ", "bXYZ"] { trcOnly.removeTag(tag) }
+		trcOnly.setTag("cicp", Builder.cicp(9, 16))
+		#expect(throws: ICCProfile.Rejection.notUsableAsSource) {
+			try ICCParsedProfile(trcOnly.bytes)
+		}
+
+		var colorantsOnly = Builder()
+		for tag in ["rTRC", "gTRC", "bTRC"] { colorantsOnly.removeTag(tag) }
+		colorantsOnly.setTag("cicp", Builder.cicp(9, 16))
+		#expect(throws: ICCProfile.Rejection.notUsableAsSource) {
+			try ICCParsedProfile(colorantsOnly.bytes)
+		}
+		Self.expectRejected(colorantsOnly.bytes, .notUsableAsSource)
+	}
 
 	@Test(
-		"a profile with both an A2B and TRCs selects the A2B and still reports its TRCs",
-		.disabled("not yet implemented"))
-	func lookupTableSelectedBeforeTRCs() {}
+		"a profile with both an A2B and TRCs selects the A2B and still reports its TRCs"
+	)
+	func lookupTableSelectedBeforeTRCs() throws {
+		var profile = Builder()
+		profile.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+		let parsed = try ICCParsedProfile(profile.bytes)
+		if case .lookupTable = parsed.source {
+		} else {
+			Issue.record("Expected lookupTable source, got \(parsed.source)")
+		}
+		#expect(parsed.curves?.count == 3)
+	}
 
 	@Test(
 		"a profile libjxl detects as PQ or HLG from its curves is rejected as HDR",
