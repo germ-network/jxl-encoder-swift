@@ -166,6 +166,7 @@ struct DecisionInventory {
 		"HT": "Sources/JXLEncoder/HuffmanTree.swift",
 		"ICC": "Sources/JXLEncoder/ICCProfile.swift",
 		"ICCC": "Sources/JXLEncoder/ICCCodec.swift",
+		"ICT": "Sources/JXLEncoder/ICCTransform.swift",
 		"IH": "Sources/JXLEncoder/ImageHeader.swift",
 		"JB": "Sources/JXLEncoder/JPEGReconstruction.swift",
 		"JH": "Sources/JXLEncoder/JPEGHuffman.swift",
@@ -191,6 +192,7 @@ struct DecisionInventory {
 		"SR": "Sources/JXLEncoder/SRGBTransfer.swift",
 		"SW": "Sources/JXLEncoder/SectionWriter.swift",
 		"TK": "Sources/JXLEncoder/Token.swift",
+		"TL": "Sources/JXLEncoder/TreeLearner.swift",
 		"XYB": "Sources/JXLEncoder/XYB.swift",
 		"APL": "Sources/JXLEncoderApple/JXLEncoderApple.swift",
 	]
@@ -665,14 +667,14 @@ enum SourceGroup: String, CaseIterable {
 				"QuantMatrices", "QuantMatrixWriter", "QuantizeRoundtrip",
 				"Quantizer",
 				"PixelBlockEntropyConsumers", "PixelBlockEntropyModel",
-				"ReciprocalEstimate", "SRGBTransfer", "XYB",
+				"ReciprocalEstimate", "SRGBTransfer", "TreeLearner", "XYB",
 			].map { "Sources/JXLEncoder/\($0).swift" }
 		case .jpeg:
 			return [
 				"JPEGCfL", "JPEGBlockContextMap", "JPEGHuffman", "JPEGOrientation",
 				"JPEGParser", "JPEGReconstruction",
 				"JPEGRecompression", "JPEGTranscode", "JXLContainer", "ICCProfile",
-				"ICCCodec",
+				"ICCCodec", "ICCTransform",
 			].map { "Sources/JXLEncoder/\($0).swift" }
 		case .orchestration:
 			return [

@@ -554,16 +554,6 @@ struct ICCProfileTests {
 		}
 	}
 
-	@Test("an A2B0, A2B1, B2A0 or B2A1 tag is rejected")
-	func lutProfileRejected() {
-		for signature in ["A2B0", "A2B1", "B2A0", "B2A1"] {
-			var profile = Builder()
-			profile.setTag(
-				signature, Builder.ascii("mAB ") + [UInt8](repeating: 0, count: 28))
-			Self.expectRejected(profile.bytes, .lutTagPresent)
-		}
-	}
-
 	@Test("A2B2 and B2A2 tags, which skcms never reads, are admitted")
 	func unreadLUTTagsAccepted() {
 		for signature in ["A2B2", "B2A2"] {
@@ -771,5 +761,185 @@ struct ICCProfileTests {
 		var profile = Builder()
 		profile.setHeader(36, Builder.ascii("ascp"))
 		Self.expectRejected(profile.bytes, .badSignature)
+	}
+}
+
+/// Profiles with lookup tables are admitted exactly when skcms parses them
+/// and libjxl finds storable primaries through them.
+extension ICCProfileTests {
+	typealias Tags = ICCLookupTableTags
+
+	/// An A2B tag with no CLUT: identity M and B curves and a matrix, for an XYZ
+	/// connection space (or Lab with `pcsIsLab`). `columns` are the connection
+	/// space values each unit input maps to once the mAB encoding scale, which
+	/// only an XYZ connection space has, is removed.
+	static func matrixTable(columns: [[Double]], pcsIsLab: Bool = false) -> [UInt8] {
+		let identity = Builder.curv([])
+		let scale = pcsIsLab ? 1 : 32768.0 / 65535
+		let rows = (0..<3).flatMap { row in columns.map { $0[row] * scale } }
+		return Tags.MAB(
+			bCurves: [[UInt8]](repeating: identity, count: 3),
+			mCurves: [[UInt8]](repeating: identity, count: 3),
+			matrix: rows + [0, 0, 0],
+			aCurves: nil, gridWidth: nil
+		).bytes
+	}
+
+	static let srgbColumns = [
+		[0.4360, 0.2225, 0.0139], [0.3851, 0.7169, 0.0971], [0.1431, 0.0606, 0.7141],
+	]
+	static let zeroColumns = [[Double]](repeating: [0, 0, 0], count: 3)
+
+	/// A tag whose type signature skcms accepts but whose body fails its checks.
+	static func malformedTable(_ type: String) -> [UInt8] {
+		Builder.ascii(type) + [UInt8](repeating: 0, count: 28)
+	}
+
+	@Test(
+		"an A2B0 takes precedence over the matrix and TRCs for the primaries (skcms.cc:2852-2893)"
+	)
+	func a2bPreferredOverTRC() throws {
+		var degenerate = Builder()
+		degenerate.setTag("A2B0", Self.matrixTable(columns: Self.zeroColumns))
+		Self.expectRejected(degenerate.bytes, .degeneratePrimaries)
+
+		var reverse = Builder()
+		for name in ["rXYZ", "gXYZ", "bXYZ"] { reverse.setTag(name, Builder.xyz(0, 0, 0)) }
+		Self.expectRejected(reverse.bytes, .degeneratePrimaries)
+		reverse.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+		Self.expectAccepted(reverse.bytes)
+	}
+
+	@Test(
+		"A2B1 is read only without an A2B0, and B2A1 only without a B2A0 (skcms.cc:1464-1496)"
+	)
+	func firstPresentLUTTagRead() throws {
+		let valid = Self.matrixTable(columns: Self.srgbColumns)
+		let malformed = Self.malformedTable("mAB ")
+		let validB2A = Tags.MFT().bytes
+		let malformedB2A = Self.malformedTable("mBA ")
+		func profile(_ tags: [(String, [UInt8])]) -> [UInt8] {
+			var profile = Builder()
+			for (name, data) in tags { profile.setTag(name, data) }
+			return profile.bytes
+		}
+
+		Self.expectAccepted(profile([("A2B0", valid), ("A2B1", malformed)]))
+		Self.expectAccepted(profile([("A2B1", valid), ("A2B2", malformed)]))
+		Self.expectRejected(
+			profile([("A2B0", malformed), ("A2B1", valid)]),
+			.malformedLookupTable(signature: Self.signature("A2B0")))
+		Self.expectRejected(
+			profile([("A2B1", malformed)]),
+			.malformedLookupTable(signature: Self.signature("A2B1")))
+
+		Self.expectAccepted(profile([("B2A0", validB2A), ("B2A1", malformedB2A)]))
+		Self.expectAccepted(profile([("B2A1", validB2A), ("B2A2", malformedB2A)]))
+		Self.expectRejected(
+			profile([("B2A0", malformedB2A), ("B2A1", validB2A)]),
+			.malformedLookupTable(signature: Self.signature("B2A0")))
+		Self.expectRejected(
+			profile([("B2A1", malformedB2A)]),
+			.malformedLookupTable(signature: Self.signature("B2A1")))
+	}
+
+	@Test(
+		"a profile whose only source is an A2B is usable (skcms.cc:1354-1357)")
+	func a2bOnlyProfileUsable() throws {
+		var profile = Builder()
+		for name in ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"] {
+			profile.removeTag(name)
+		}
+		Self.expectRejected(profile.bytes, .notUsableAsSource)
+		profile.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+	}
+
+	@Test(
+		"a Gray profile with an A2B is usable with a Lab PCS or no kTRC, its A2B validated but not evaluated"
+	)
+	func grayA2BProfileUsable() throws {
+		let lab = Tags.MAB.clutOnly(inputs: 1, gridPoints: [3]).bytes
+		var profile = Builder.gray(kTRC: Builder.curv([0x0233]))
+		profile.setHeader(20, Builder.ascii("Lab "))
+		Self.expectRejected(profile.bytes, .notUsableAsSource)
+		profile.setTag("A2B0", lab)
+		Self.expectAccepted(profile.bytes)
+		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .gray)
+		profile.removeTag("kTRC")
+		Self.expectAccepted(profile.bytes)
+
+		var degenerate = Builder.gray(kTRC: Builder.curv([0x0233]))
+		degenerate.removeTag("kTRC")
+		degenerate.setTag("A2B0", Self.matrixTable(columns: Self.zeroColumns))
+		Self.expectAccepted(degenerate.bytes)
+
+		degenerate.setTag("A2B0", Self.malformedTable("mAB "))
+		Self.expectRejected(
+			degenerate.bytes, .malformedLookupTable(signature: Self.signature("A2B0")))
+	}
+
+	@Test(
+		"a matrix/TRC profile with a valid B2A and no A2B is admitted through its matrix")
+	func b2aOnlyMatrixProfileAccepted() throws {
+		for table in [
+			Tags.MFT().bytes, Tags.MFT(wide: true, outputs: 4).bytes,
+			Tags.MAB(type: "mBA ", aCurves: nil, gridWidth: nil).bytes,
+		] {
+			var profile = Builder()
+			profile.setTag("B2A0", table)
+			Self.expectAccepted(profile.bytes)
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+		}
+	}
+
+	@Test(
+		"a malformed A2B or B2A rejects the profile, even with a usable matrix")
+	func malformedLUTRejected() throws {
+		for name in ["A2B0", "A2B1", "B2A0", "B2A1"] {
+			for body in [
+				Self.malformedTable(name.hasPrefix("A") ? "mAB " : "mBA "),
+				Builder.curv([0, 0xFFFF]),
+			] {
+				var profile = Builder()
+				profile.setTag(name, body)
+				Self.expectRejected(
+					profile.bytes,
+					.malformedLookupTable(signature: Self.signature(name)))
+			}
+		}
+	}
+
+	@Test(
+		"primaries an A2B maps outside Customxy's range are rejected")
+	func lutDegeneratePrimariesRejected() {
+		let red = Self.srgbColumns[0]
+		for first in [[0.0, 0, 0], [1, -0.9, -0.05]] {
+			var profile = Builder()
+			profile.setTag(
+				"A2B0",
+				Self.matrixTable(columns: [first] + Self.srgbColumns.dropFirst()))
+			Self.expectRejected(profile.bytes, .degeneratePrimaries)
+		}
+		var profile = Builder()
+		profile.setTag(
+			"A2B0", Self.matrixTable(columns: [red] + Self.srgbColumns.dropFirst()))
+		Self.expectAccepted(profile.bytes)
+	}
+
+	@Test(
+		"the connection space decides how an A2B's output is read: Lab values convert to XYZ, XYZ values do not scale as Lab"
+	)
+	func connectionSpaceSelectsOutputEncoding() {
+		let columns = [[0.5, -0.45, -0.05], [0.6, 0.5, 0.5], [0.4, 0.5, 0.2]]
+		var lab = Builder()
+		lab.setHeader(20, Builder.ascii("Lab "))
+		lab.setTag("A2B0", Self.matrixTable(columns: columns, pcsIsLab: true))
+		Self.expectAccepted(lab.bytes)
+
+		var xyz = Builder()
+		xyz.setTag("A2B0", Self.matrixTable(columns: columns))
+		Self.expectRejected(xyz.bytes, .degeneratePrimaries)
 	}
 }

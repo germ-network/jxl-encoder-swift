@@ -478,12 +478,15 @@ extension PortableJPEGRecompressionTests {
 		}
 	}
 
-	/// Profiles outside the no-LUT SDR tier decline, while v2, sampled-curve, SDR cicp and Gray profiles recompress.
-	@Test("LUT-bearing and HDR cicp profiles fall back to nil")
+	/// Malformed-LUT and HDR cicp profiles decline, while v2, sampled-curve, SDR cicp, Gray and valid lookup-table profiles recompress.
+	@Test("malformed-LUT and HDR cicp profiles fall back to nil")
 	func lutAndHDRProfilesFallBack() throws {
 		typealias Builder = ICCProfileTests.Builder
 		var lut = Builder()
-		lut.setTag("A2B0", Builder.ascii("mAB ") + [UInt8](repeating: 0, count: 28))
+		lut.setTag("A2B0", ICCProfileTests.malformedTable("mAB "))
+		var validLUT = Builder()
+		validLUT.setTag(
+			"A2B0", ICCProfileTests.matrixTable(columns: ICCProfileTests.srgbColumns))
 		var pq = Builder()
 		pq.setTag("cicp", Builder.cicp(9, 16))
 		var hlg = Builder.gray(kTRC: Builder.curv([0x0233]))
@@ -497,8 +500,9 @@ extension PortableJPEGRecompressionTests {
 		var sdr = Builder()
 		sdr.setTag("cicp", Builder.cicp(1, 13))
 		let declined = [lut, pq, hlg, declinedPQ].map(\.bytes)
-		let admitted = [v2, sampled, sdr, Builder.gray(kTRC: Builder.curv([0x0233]))].map(
-			\.bytes)
+		let admitted = [
+			v2, sampled, sdr, Builder.gray(kTRC: Builder.curv([0x0233])), validLUT,
+		].map(\.bytes)
 		for name in ["small_444", "rgb_color", "hopper_gray_odd"] {
 			let source = try JPEGParserTests.fixture(name)
 			for profile in declined {

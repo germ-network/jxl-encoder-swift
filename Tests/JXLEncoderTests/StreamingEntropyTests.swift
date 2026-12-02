@@ -350,7 +350,7 @@ struct StreamingEntropyTests {
 			params: params, blockContextMap: map, writer: &streaming)
 		let tree = ContextTree.prepare(
 			groups: [DCGroupData(widthInBlocks: 32, heightInBlocks: 32)],
-			jpegTranscode: false)
+			quantTable: nil)
 		let treeCode = SectionOptimizer.modularCode(
 			tokenStreams: [tree.tokens],
 			contextCount: ContextTree.treeContextCount, extraDCPrecision: 1)

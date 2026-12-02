@@ -128,7 +128,7 @@ enum SwiftSemanticEncoding {
 			try FrameAssembly.writeStreamingDCGlobal(
 				params: params, blockContextMap: blockContextMap, writer: &dcGlobal)
 		} else {
-			let tree = ContextTree.prepare(groups: dcData, jpegTranscode: false)
+			let tree = ContextTree.prepare(groups: dcData, quantTable: nil)
 			let streams = try dcData.enumerated().map {
 				try DCGroupEncoder.tokenStreams(
 					data: $0.element, groupIndex: $0.offset, tree: tree)

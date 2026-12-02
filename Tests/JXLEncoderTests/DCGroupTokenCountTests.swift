@@ -11,7 +11,7 @@ import Testing
 @Suite("DC group token counts")
 struct DCGroupTokenCountTests {
 	static func tokenCount(_ data: DCGroupData) throws -> Int {
-		let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+		let tree = ContextTree.prepare(groups: [data], quantTable: nil)
 		let streams = try DCGroupEncoder.tokenStreams(
 			data: data, groupIndex: 0, tree: tree)
 		return streams.dc.count + streams.metadata.count

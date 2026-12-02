@@ -157,7 +157,8 @@ struct DCGroupSharpnessTests {
 	}
 
 	static func tokens(data: DCGroupData, jpegTranscode: Bool = false) throws -> [Token] {
-		let tree = ContextTree.prepare(groups: [data], jpegTranscode: jpegTranscode)
+		let tree = ContextTree.prepare(
+			groups: [data], quantTable: jpegTranscode ? .unitTables : nil)
 		return try DCGroupEncoder.metadataTokenStream(
 			data: data, streamID: 1 + 2 * tree.dcGroupCount, tree: tree)
 	}
@@ -196,7 +197,7 @@ struct DCGroupSharpnessTests {
 			}
 			let tree = ContextTree.prepare(
 				groups: [DCGroupData(widthInBlocks: 5, heightInBlocks: 3)],
-				jpegTranscode: false)
+				quantTable: nil)
 			let baseStreams = try DCGroupEncoder.tokenStreams(
 				data: defaultData, groupIndex: 0, tree: tree)
 			let code = SectionOptimizer.modularCode(

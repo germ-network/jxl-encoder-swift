@@ -78,6 +78,13 @@ struct DecisionInventoryFixtureTests {
 					$0.reference == key
 				} ? .verifies : .notCompared
 			}
+			if category == "tree_jpeg" {
+				let fixture = URL(fileURLWithPath: reference.path)
+					.deletingPathExtension().deletingPathExtension()
+					.lastPathComponent
+				return TreeLearnerTests.fixtureNames.contains(fixture)
+					? .verifies : .notCompared
+			}
 			if JPEGSemanticCase.contextWitnessReferences.contains(key) {
 				let fixture = URL(fileURLWithPath: reference.path)
 					.deletingPathExtension().lastPathComponent

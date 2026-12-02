@@ -239,7 +239,7 @@ enum SwiftEntropySemanticEncoding {
 			group.quantDC = [[Int32](repeating: 0, count: count), [], []]
 			return group
 		}
-		return ContextTree.prepare(groups: groups, jpegTranscode: false)
+		return ContextTree.prepare(groups: groups, quantTable: nil)
 	}
 
 	/// The tree for one group of `widthInBlocks` x `heightInBlocks`, whose
@@ -253,7 +253,7 @@ enum SwiftEntropySemanticEncoding {
 					widthInBlocks: widthInBlocks, heightInBlocks: heightInBlocks
 				)
 			],
-			jpegTranscode: false)
+			quantTable: nil)
 	}
 
 	static func tree(_ prepared: ContextTree.Prepared, root: Int) -> SemanticDump {

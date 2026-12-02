@@ -421,13 +421,4 @@ enum HistogramCluster {
 		return EntropyCode(
 			contextMap: contextMap, prefixCodes: buildPrefixCodes(histograms))
 	}
-
-	/// Clusters contexts and builds a code per cluster.
-	static func optimizeEntropyCode(tokens: [Token], contextCount: Int) -> EntropyCode {
-		let histograms = buildHistograms(
-			tokens: tokens, contextMap: nil, contextCount: contextCount)
-		let (clusters, contextMap) = cluster(histograms)
-		return EntropyCode(
-			contextMap: contextMap, prefixCodes: buildPrefixCodes(clusters))
-	}
 }

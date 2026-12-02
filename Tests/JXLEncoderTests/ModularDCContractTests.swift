@@ -3,6 +3,13 @@ import Testing
 
 @testable import JXLEncoder
 
+extension ContextTree.QuantTableChunk {
+	/// A JPEG chunk for tests that only need the transcode tree shape.
+	static let unitTables = Self(
+		tables: Array(repeating: Array(repeating: 1, count: 64), count: 3),
+		dim: ImageDim(width: 64, height: 64))
+}
+
 @Suite("Selected modular DC")
 struct ModularDCContractTests {
 
@@ -193,8 +200,9 @@ struct ModularDCContractTests {
 			quantDC: &quantDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &writer)
 		writer.flush(
-			code: HistogramCluster.optimizeEntropyCode(
-				tokens: writer.staged, contextCount: ACContext.totalCount))
+			code: SectionOptimizer.modularCode(
+				tokenStreams: [writer.staged],
+				contextCount: ACContext.totalCount, extraDCPrecision: 0))
 		for channel in 0..<3 {
 			let width = transcode.subsampling.blocksAcross(
 				channel: channel, fullWidthInBlocks: dim.widthInBlocks)
@@ -222,8 +230,8 @@ struct ModularDCContractTests {
 			return predictor
 		}
 		let groups = [DCGroupData(widthInBlocks: 8, heightInBlocks: 8)]
-		let pixelTree = ContextTree.prepare(groups: groups, jpegTranscode: false)
-		let jpegTree = ContextTree.prepare(groups: groups, jpegTranscode: true)
+		let pixelTree = ContextTree.prepare(groups: groups, quantTable: nil)
+		let jpegTree = ContextTree.prepare(groups: groups, quantTable: .unitTables)
 		#expect(pixelTree.nodes.count == 3)
 		#expect(
 			pixelTree.nodes[0]
@@ -243,7 +251,7 @@ struct ModularDCContractTests {
 				streamID: 3, channel: 0, row: 0, north: 0, west: 0,
 				weightedProperty: 0) == .leaf(predictor: .left, context: 0))
 		let merged = ContextTree.prepare(
-			groups: [groups[0], groups[0]], jpegTranscode: false)
+			groups: [groups[0], groups[0]], quantTable: nil)
 		#expect(
 			merged.nodes[0]
 				== .split(
@@ -265,7 +273,7 @@ struct ModularDCContractTests {
 					weightedProperty: 0)) == .zero)
 
 		let rich = DCGroupData(widthInBlocks: 19, heightInBlocks: 19)
-		let richTree = ContextTree.prepare(groups: [rich], jpegTranscode: false)
+		let richTree = ContextTree.prepare(groups: [rich], quantTable: nil)
 		#expect(
 			richTree.nodes[1]
 				== .split(
@@ -315,7 +323,7 @@ struct ModularDCContractTests {
 		data.quantDC[0] = [3, 5, 7, 9]
 		data.quantDC[2] = [2, 4, 6, 8]
 		data.rawQuantField = [1, 2, 3, 4]
-		let tree = ContextTree.prepare(groups: [data], jpegTranscode: false)
+		let tree = ContextTree.prepare(groups: [data], quantTable: nil)
 		let streams = try DCGroupEncoder.tokenStreams(data: data, groupIndex: 0, tree: tree)
 		#expect(streams.dc.count == 12)
 		#expect(streams.metadata.count == 14)
