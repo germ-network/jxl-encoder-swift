@@ -200,7 +200,8 @@ struct ICCLookupTable: Equatable, Sendable {
 	/// An 'mft1', 'mft2' or 'mAB ' tag as `read_a2b` reads it, with each table
 	/// curve canonicalized, or nil where `read_a2b` fails.
 	init?(a2b tag: ArraySlice<UInt8>, pcsIsLab: Bool) {
-		fatalError("not yet implemented")
+		guard let table = Self.read(tag, .a2b, pcsIsLab: pcsIsLab) else { return nil }
+		self = table
 	}
 
 	/// Whether `read_b2a` (skcms.cc:1281-1303) accepts an 'mft1', 'mft2' or
@@ -208,7 +209,207 @@ struct ICCLookupTable: Equatable, Sendable {
 	/// malformed one fails the whole parse. The connection space only scales
 	/// an mBA matrix (skcms.cc:1112), so it never changes validity.
 	static func isValid(b2a tag: ArraySlice<UInt8>) -> Bool {
-		fatalError("not yet implemented")
+		read(tag, .b2a, pcsIsLab: true) != nil
+	}
+
+	private init(
+		inputCurves: [ICCCurve] = [], gridPoints: [Int] = [], grid: [Float] = [],
+		matrixCurves: [ICCCurve] = [], matrix: [[Float]] = [], outputCurves: [ICCCurve],
+		pcsIsLab: Bool
+	) {
+		self.inputCurves = inputCurves.map { $0.canonicalized() }
+		self.gridPoints = gridPoints
+		self.grid = grid
+		self.matrixCurves = matrixCurves.map { $0.canonicalized() }
+		self.matrix = matrix
+		self.outputCurves = outputCurves.map { $0.canonicalized() }
+		self.pcsIsLab = pcsIsLab
+	}
+
+	/// A B2A tag's tables fill the same fields, named for the A2B layout, so
+	/// that `isValid(b2a:)` runs the same checks.
+	private enum Direction { case a2b, b2a }
+
+	/// `read_a2b` and `read_b2a`: the tag dispatch of skcms.cc:1256-1303.
+	private static func read(
+		_ tag: ArraySlice<UInt8>, _ direction: Direction, pcsIsLab: Bool
+	) -> ICCLookupTable? {
+		guard tag.count >= 4 else { return nil }
+		switch ICCProfile.be32(tag, 0) {
+		case ICCProfile.signature("mft1"):
+			return readMFT(tag, direction, wide: false, pcsIsLab: pcsIsLab)
+		case ICCProfile.signature("mft2"):
+			return readMFT(tag, direction, wide: true, pcsIsLab: pcsIsLab)
+		case ICCProfile.signature(direction == .a2b ? "mAB " : "mBA "):
+			return readMAB(tag, direction, pcsIsLab: pcsIsLab)
+		default: return nil
+		}
+	}
+
+	/// The channel counts a tag states, where the direction accepts them
+	/// (skcms.cc:722-786, 936-955, 1063-1081).
+	private static func channels(
+		_ tag: ArraySlice<UInt8>, _ direction: Direction, minimumInputs: Int
+	) -> (inputs: Int, outputs: Int)? {
+		let inputs = Int(tag[tag.startIndex + 8])
+		let outputs = Int(tag[tag.startIndex + 9])
+		switch direction {
+		case .a2b:
+			return outputs == 3 && minimumInputs...4 ~= inputs ? (inputs, outputs) : nil
+		case .b2a: return inputs == 3 && 3...4 ~= outputs ? (inputs, outputs) : nil
+		}
+	}
+
+	/// `count` samples of `width` bytes from `offset`, scaled as skcms loads
+	/// them (Transform_inl.h:596-606): 8-bit by 1/255, big-endian 16-bit by
+	/// 1/65535.
+	private static func samples(
+		_ tag: ArraySlice<UInt8>, at offset: Int, count: Int, width: Int
+	) -> [Float] {
+		let start = tag.startIndex + offset
+		return (0..<count).map { i in
+			if width == 1 { return Float(tag[start + i]) * (1 / 255) }
+			let value = UInt16(tag[start + 2 * i]) << 8 | UInt16(tag[start + 2 * i + 1])
+			return Float(value) * (1 / 65535)
+		}
+	}
+
+	/// `read_tag_mft1` and `read_tag_mft2` with `read_mft_common` and
+	/// `init_tables` (skcms.cc:711-886). The tag's own matrix is ignored.
+	private static func readMFT(
+		_ tag: ArraySlice<UInt8>, _ direction: Direction, wide: Bool, pcsIsLab: Bool
+	) -> ICCLookupTable? {
+		let header = wide ? 52 : 48
+		guard tag.count >= header,
+			let (inputs, outputs) = channels(tag, direction, minimumInputs: 1)
+		else { return nil }
+		let gridPoints = Int(tag[tag.startIndex + 10])
+		guard gridPoints >= 2 else { return nil }
+		var inputEntries = 256
+		var outputEntries = 256
+		if wide {
+			inputEntries =
+				Int(tag[tag.startIndex + 48]) << 8 | Int(tag[tag.startIndex + 49])
+			outputEntries =
+				Int(tag[tag.startIndex + 50]) << 8 | Int(tag[tag.startIndex + 51])
+			guard 2...4096 ~= inputEntries, 2...4096 ~= outputEntries else {
+				return nil
+			}
+		}
+		let width = wide ? 2 : 1
+		let inputBytes = inputs * inputEntries * width
+		let outputBytes = outputs * outputEntries * width
+		var gridSize = UInt64(outputs * width)
+		for _ in 0..<inputs { gridSize *= UInt64(gridPoints) }
+		guard
+			UInt64(tag.count - header) >= UInt64(inputBytes) + gridSize
+				+ UInt64(outputBytes)
+		else { return nil }
+		func curves(_ count: Int, _ entries: Int, from offset: Int) -> [ICCCurve] {
+			(0..<count).map { i in
+				ICCCurve(
+					table: samples(
+						tag, at: offset + i * entries * width,
+						count: entries, width: width))
+			}
+		}
+		return ICCLookupTable(
+			inputCurves: curves(inputs, inputEntries, from: header),
+			gridPoints: [Int](repeating: gridPoints, count: inputs),
+			grid: samples(
+				tag, at: header + inputBytes, count: Int(gridSize) / width,
+				width: width),
+			outputCurves: curves(
+				outputs, outputEntries, from: header + inputBytes + Int(gridSize)),
+			pcsIsLab: pcsIsLab)
+	}
+
+	/// `read_curves` (skcms.cc:888-913): `count` curves one after another from
+	/// `offset`.
+	private static func readCurves(
+		_ tag: ArraySlice<UInt8>, at offset: UInt64, count: Int
+	) -> [ICCCurve]? {
+		var offset = offset
+		var curves: [ICCCurve] = []
+		for _ in 0..<count {
+			guard offset <= UInt64(tag.count),
+				let (curve, size) = try? ICCCurve.read(
+					tag[(tag.startIndex + Int(offset))...])
+			else { return nil }
+			offset += UInt64(size)
+			guard offset <= UInt64(UInt32.max) else { return nil }
+			curves.append(curve)
+		}
+		return curves
+	}
+
+	/// `read_tag_mab` and `read_tag_mba` (skcms.cc:936-1183). Only the A2B
+	/// direction's matrix scale and stage skipping are used afterwards.
+	private static func readMAB(
+		_ tag: ArraySlice<UInt8>, _ direction: Direction, pcsIsLab: Bool
+	) -> ICCLookupTable? {
+		guard tag.count >= 32,
+			let (inputs, outputs) = channels(tag, direction, minimumInputs: 0)
+		else { return nil }
+		let offsets = (0..<5).map { UInt64(ICCProfile.be32(tag, 12 + 4 * $0)) }
+		let (bOffset, matrixOffset, mOffset, clutOffset, aOffset) = (
+			offsets[0], offsets[1], offsets[2], offsets[3], offsets[4]
+		)
+		let size = UInt64(tag.count)
+		guard bOffset != 0, let outputCurves = readCurves(tag, at: bOffset, count: 3)
+		else { return nil }
+
+		var matrixCurves: [ICCCurve] = []
+		var matrix: [[Float]] = []
+		if mOffset != 0 {
+			guard matrixOffset != 0,
+				let curves = readCurves(tag, at: mOffset, count: 3),
+				size >= matrixOffset + 48
+			else { return nil }
+			matrixCurves = curves
+			let factor: Float = pcsIsLab ? 1 : 65535 / 32768
+			let at = tag.startIndex + Int(matrixOffset)
+			let values = (0..<12).map { factor * ICCProfile.fixed(tag[at...], 4 * $0) }
+			matrix = (0..<3).map {
+				[
+					values[3 * $0], values[3 * $0 + 1], values[3 * $0 + 2],
+					values[9 + $0],
+				]
+			}
+		} else if matrixOffset != 0 {
+			return nil
+		}
+
+		var inputCurves: [ICCCurve] = []
+		var gridPoints: [Int] = []
+		var grid: [Float] = []
+		if aOffset != 0 {
+			let aCount = direction == .a2b ? inputs : outputs
+			guard clutOffset != 0,
+				let curves = readCurves(tag, at: aOffset, count: aCount),
+				size >= clutOffset + 20
+			else { return nil }
+			let clut = tag.startIndex + Int(clutOffset)
+			let width = Int(tag[clut + 16])
+			guard width == 1 || width == 2 else { return nil }
+			let points = (0..<inputs).map { Int(tag[clut + $0]) }
+			guard points.allSatisfy({ $0 >= 2 }) else { return nil }
+			let gridSize = points.reduce(UInt64(outputs * width)) { $0 * UInt64($1) }
+			guard size >= clutOffset + 20 + gridSize else { return nil }
+			if inputs > 0 {
+				inputCurves = curves
+				gridPoints = points
+				grid = samples(
+					tag, at: Int(clutOffset) + 20, count: Int(gridSize) / width,
+					width: width)
+			}
+		} else {
+			guard clutOffset == 0, inputs == outputs else { return nil }
+		}
+		return ICCLookupTable(
+			inputCurves: inputCurves, gridPoints: gridPoints, grid: grid,
+			matrixCurves: matrixCurves, matrix: matrix, outputCurves: outputCurves,
+			pcsIsLab: pcsIsLab)
 	}
 
 	/// The A2B stages of skcms_Transform (skcms.cc:2859-2885) applied to four
