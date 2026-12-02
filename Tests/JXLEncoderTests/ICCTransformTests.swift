@@ -735,8 +735,8 @@ struct ICCTransformTests {
 		#expect(loadSource.xyzD50(bytes: [3, 0, 0]) == [31, 0, 0])
 
 		// Store truncates `v * 255 + 0.5`: `0.5 / 255` -> 1, `0.49 / 255` -> 0.
-		let halfCurve = ICCCurve(table: [0.5 / 255.0, 1.0])
-		let belowHalfCurve = ICCCurve(table: [0.49 / 255.0, 1.0])
+		let halfCurve = ICCCurve(table: [Float(0.5) / 255, 1])
+		let belowHalfCurve = ICCCurve(table: [Float(0.49) / 255, 1])
 		let halfSource = ICCSource.matrixTRC(
 			curves: [halfCurve, belowHalfCurve, identityCurve], toXYZD50: identityMatrix
 		)
