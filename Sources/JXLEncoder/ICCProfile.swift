@@ -374,3 +374,28 @@ public struct ICCProfile: Equatable, Sendable {
 		name.utf8.reduce(0) { $0 << 8 | UInt32($1) }
 	}
 }
+
+/// A profile as `skcms_Parse` holds it (skcms.cc:1359-1507, A2B0 before A2B1,
+/// B2A0 before B2A1): header and tag checks, the curves, colorants, lookup
+/// table and 'cicp' it reads, and the source stages skcms_Transform selects.
+/// libjxl parses an embedded profile and each candidate profile it compares
+/// that profile with this way.
+struct ICCParsedProfile: Sendable {
+	/// The header's data colour space signature.
+	let dataSpace: UInt32
+	/// Each signature's first tag-table entry (skcms.cc:1339-1352).
+	let tags: [UInt32: ArraySlice<UInt8>]
+	/// The TRCs when skcms sets `has_trc`: r, g and b, or a Gray kTRC three
+	/// times (skcms.cc:1421-1452).
+	let curves: [ICCCurve]?
+	/// The 'cicp' fields, when the profile has a well-formed one.
+	let cicp: (primaries: UInt8, transfer: UInt8, matrix: UInt8, fullRange: UInt8)?
+	/// What skcms_Transform evaluates with this profile as its source.
+	let source: ICCSource
+
+	/// Fails where `skcms_Parse` fails or the result is not `usable_as_src`
+	/// (skcms.cc:1354-1357).
+	init(_ bytes: [UInt8]) throws(ICCProfile.Rejection) {
+		fatalError("not yet implemented")
+	}
+}

@@ -96,4 +96,19 @@ struct ICCFamilyFixtureTests {
 					== source)
 		}
 	#endif
+
+	@Test(
+		"every PQ/HLG-curve fixture detects the transfer function pinned libjxl detects",
+		.disabled("not yet implemented"))
+	func detectionMatchesPinnedLibjxl() {}
+
+	@Test(
+		"a JPEG whose profile pinned libjxl detects as PQ or HLG falls back to the pixel path",
+		.disabled("not yet implemented"))
+	func detectedHDRProfileFallsBack() {}
+
+	@Test(
+		"a PQ-like profile pinned libjxl does not detect is admitted and recompresses",
+		.disabled("not yet implemented"))
+	func undetectedHDRLikeProfileRecompresses() {}
 }

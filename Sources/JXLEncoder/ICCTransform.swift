@@ -495,11 +495,23 @@ struct ICCLookupTable: Equatable, Sendable {
 	}
 }
 
-/// The source stages skcms_Transform selects for a profile (skcms.cc:2852-2893),
-/// with A2B taking precedence over the matrix and TRCs.
+/// The source stages skcms_Transform selects for a profile (skcms.cc:2852-2893):
+/// a PQ or HLG 'cicp' with colorants first, then A2B, then the matrix and TRCs.
 enum ICCSource: Equatable, Sendable {
+	/// Three TRCs and the colorant matrix; a Gray kTRC repeated three times
+	/// with the diagonal of the header illuminant (skcms.cc:1421-1437).
 	case matrixTRC(curves: [ICCCurve], toXYZD50: [[Float]])
 	case lookupTable(ICCLookupTable)
+	/// A 'cicp' naming PQ or HLG, which skcms evaluates with its own curve in
+	/// place of the TRCs, through the colorant matrix (skcms.cc:2618-2642).
+	case highDynamicRange(HighDynamicRangeTransfer, toXYZD50: [[Float]])
+
+	enum HighDynamicRangeTransfer: Equatable, Sendable {
+		/// `set_reference_pq_ish_trc`: 1.0 is 10000/203 of SDR white.
+		case pq
+		/// `set_sdr_hlg_ish_trc`, then `hlg_ootf_scale` in XYZ.
+		case hlg
+	}
 
 	/// The inverse skcms computes of the XYZD50 destination's identity matrix.
 	private static let destinationFromXYZ = ICCProfile.invert([
@@ -517,6 +529,8 @@ enum ICCSource: Equatable, Sendable {
 		case .matrixTRC(let curves, let toXYZD50):
 			return ICCProfile.product(
 				toXYZD50, (0..<3).map { curves[$0](channels[$0]) })
+		case .highDynamicRange:
+			fatalError("not yet implemented")
 		case .lookupTable(let table):
 			let xyz = table(channels)
 			let m = Self.destinationFromXYZ
@@ -525,4 +539,26 @@ enum ICCSource: Equatable, Sendable {
 			}
 		}
 	}
+}
+
+extension ICCSource {
+	/// The bytes skcms_Transform writes converting `pixels`, RGB_888 triples, to
+	/// the XYZD50 profile in RGB_888: each byte times `1/255`, this source's
+	/// stages, a clamp to 0...1, then `(v * 255 + 0.5)` truncated
+	/// (Transform_inl.h:129, 871-894, 1088-1093, 1324-1344). Never called for a
+	/// CMYK source, which `skcms_ApproximatelyEqualProfiles` never compares
+	/// with an RGB or Gray one.
+	func xyzD50(bytes pixels: [UInt8]) -> [UInt8] {
+		fatalError("not yet implemented")
+	}
+
+	/// `skcms_ApproximatelyEqualProfiles` (skcms.cc:1741-1796) for two
+	/// non-CMYK sources: the 252 bytes of `skcms_252_random_bytes` through
+	/// each, every output byte within 1 of the other's.
+	func isApproximatelyEqual(to other: ICCSource) -> Bool {
+		fatalError("not yet implemented")
+	}
+
+	/// skcms's `skcms_252_random_bytes` (skcms.cc:1722-1739).
+	static let randomBytes: [UInt8] = []
 }

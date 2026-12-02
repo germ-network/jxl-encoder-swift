@@ -942,4 +942,39 @@ extension ICCProfileTests {
 		xyz.setTag("A2B0", Self.matrixTable(columns: columns))
 		Self.expectRejected(xyz.bytes, .degeneratePrimaries)
 	}
+
+	@Test(
+		"a Gray kTRC with an XYZ connection space parses to that curve three times through the header illuminant diagonal (skcms.cc:1421-1437)",
+		.disabled("not yet implemented"))
+	func grayParsesToIlluminantDiagonal() {}
+
+	@Test(
+		"a PQ or HLG cicp with colorants selects skcms's HDR source ahead of A2B and TRCs (skcms.cc:2852-2858)",
+		.disabled("not yet implemented"))
+	func hdrCICPSelectsHighDynamicRangeSource() {}
+
+	@Test(
+		"a PQ or HLG cicp without colorants falls through to the A2B or the TRCs",
+		.disabled("not yet implemented"))
+	func hdrCICPWithoutColorantsFallsThrough() {}
+
+	@Test(
+		"a profile with both an A2B and TRCs selects the A2B and still reports its TRCs",
+		.disabled("not yet implemented"))
+	func lookupTableSelectedBeforeTRCs() {}
+
+	@Test(
+		"a profile libjxl detects as PQ or HLG from its curves is rejected as HDR",
+		.disabled("not yet implemented"))
+	func detectedHDRTransferRejected() {}
+
+	@Test(
+		"CMYK and Unknown data spaces detect no transfer function and keep their admission",
+		.disabled("not yet implemented"))
+	func cmykAndUnknownNeverDetected() {}
+
+	@Test(
+		"a profile whose SDR cicp ApplyCICP applies is admitted without detection, even with PQ curves (jxl_cms.cc:1034-1041)",
+		.disabled("not yet implemented"))
+	func appliedCICPSkipsDetection() {}
 }

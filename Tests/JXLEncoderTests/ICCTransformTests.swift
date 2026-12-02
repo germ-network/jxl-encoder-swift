@@ -700,4 +700,29 @@ struct ICCTransformTests {
 			)
 		}
 	}
+
+	@Test(
+		"RGB_888 loads multiply by 1/255 and stores clamp then truncate v·255 + 0.5 (Transform_inl.h:129, 871-894, 1324-1344)",
+		.disabled("not yet implemented"))
+	func rgb888LoadAndStore() {}
+
+	@Test(
+		"skcms's PQ source curve takes its 10000/203 scale through the scalar powf_, in the float and 8-bit pipelines (skcms.cc:2618-2632, Transform_inl.h:321-331)",
+		.disabled("not yet implemented"))
+	func pqSourceCurve() {}
+
+	@Test(
+		"skcms's HLG source applies its curve, the colorant matrix, hlg_ootf_scale and the identity matrix in that order, in the float and 8-bit pipelines (skcms.cc:2936-2950, Transform_inl.h:333-345, 1227-1246)",
+		.disabled("not yet implemented"))
+	func hlgSourceAndOOTF() {}
+
+	@Test(
+		"8-bit XYZD50 outputs of the PQ/HLG fixtures and libjxl's candidates match skcms_Transform without FP contraction, byte for byte",
+		.disabled("not yet implemented"))
+	func matchesRGB888Goldens() {}
+
+	@Test(
+		"sources are approximately equal exactly when all 252 output bytes are within 1 (skcms.cc:1790-1795)",
+		.disabled("not yet implemented"))
+	func approximatelyEqualWithinOneByte() {}
 }

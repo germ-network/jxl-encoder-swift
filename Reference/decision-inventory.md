@@ -126,6 +126,7 @@ The checker proves shape, not completeness of rows within a file: that one row p
 | `HT` | HuffmanTree.swift |
 | `ICC` | ICCProfile.swift |
 | `ICCC` | ICCCodec.swift |
+| `ICE` | ICCColorEncoding.swift |
 | `ICT` | ICCTransform.swift |
 | `IH` | ImageHeader.swift |
 | `JB` | JPEGReconstruction.swift |
