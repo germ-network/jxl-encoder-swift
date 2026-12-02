@@ -50,8 +50,8 @@ struct OneShotByteStabilityTests {
 	static let resampled =
 		"4f9e7e9f43c9802073386cec0fdc6af4b5e2caf441092eae172aa535a1509eb7"
 	static let jpeg = [
-		"bcf63e346ce4a02ad3f13fccdb894ebec56c9be4f24133b9cd6208ce147fb33c",
-		"cfef330b9ee009178dde82836a400209198bb7beaeb29d8c0c48abf170c7e4a3",
+		"af1508f818cb517307cb95cb92dd1896815b0c94efffbf6f5b190649719b45af",
+		"cb541f9dab9e73f7e0ed7823b5d2bc16c1aed49fc464b1d46264592e76835006",
 	]
 
 	static func sha256Hex(_ bytes: [UInt8]) -> String {

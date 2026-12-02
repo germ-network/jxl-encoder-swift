@@ -29,40 +29,30 @@ enum QuantMatrixWriter {
 	/// the 255 x 8 scale JXL works in.
 	static let denominator: Float = 1.0 / (8 * 255)
 
-	/// A modular tree of one split and two identical leaves, in pre-order.
-	///
-	/// A single leaf would be the obvious choice and is rejected: its property
-	/// context would carry one symbol, and `DecodeTree` refuses a degenerate
-	/// property code as an "infinite tree", since a code that can only produce
-	/// an inner node never terminates. Splitting once puts two distinct symbols
-	/// in that context — the split's property and the leaves' zero — at a cost
-	/// of a handful of bits.
-	///
-	/// The split is on property 0 against a value no channel index reaches, so
-	/// every pixel lands in the same leaf and the two behave as one. Both leaves
-	/// predict Zero, sending each value as itself: the table is 64 entries, too
-	/// few for a predictor to pay for itself.
-	static let leafTree: [Token] = [
-		// Inner node: property 0, split value 0.
-		Token(context: 1, value: 1),
-		Token(context: 0, value: packSigned(0)),
-		// Two leaves: property -1, predictor Zero, no offset, multiplier 1.
-		Token(context: 1, value: 0),
-		Token(context: 2, value: 0),
-		Token(context: 3, value: 0),
-		Token(context: 4, value: 0),
-		Token(context: 5, value: 0),
-		Token(context: 1, value: 0),
-		Token(context: 2, value: 0),
-		Token(context: 3, value: 0),
-		Token(context: 4, value: 0),
-		Token(context: 5, value: 0),
-	]
-
 	/// The QuantTable(0) stream's tokens against the frame's global tree, for the
 	/// global histograms (enc_modular.cc:1269-1277, 1300-1321).
 	static func tokens(tables: [[UInt16]], tree: ContextTree.Prepared) -> [Token] {
-		preconditionFailure("not implemented")
+		let streamID = 1 + 3 * tree.dcGroupCount
+		let image = TreeLearner.Image(
+			width: 8, height: 8,
+			channels: tables.map { $0.map(Int32.init) })
+		var tokens: [Token] = []
+		tokens.reserveCapacity(3 * 64)
+		TreeLearner.forEachPixel(of: image) { pixel in
+			// Stream 1+3n only traverses {0, 1, 9, 15} splits, so row/north/west are unread.
+			let leaf = tree.leaf(
+				streamID: streamID, channel: pixel.channel,
+				row: 0, north: 0, west: 0,
+				weightedProperty: pixel.weightedProperty,
+				gradientProperty: pixel.gradientProperty)
+			guard case .leaf(let predictor, let context) = leaf else {
+				preconditionFailure("expected leaf from global tree")
+			}
+			precondition(predictor == .gradient)
+			tokens.append(
+				Token(context: context, value: packSigned(pixel.residual)))
+		}
+		return tokens
 	}
 
 	/// Writes the quant matrices for a JPEG transcode.
@@ -72,51 +62,19 @@ enum QuantMatrixWriter {
 	/// entries. Those cost three bits each: the predefined index is written in
 	/// zero bits, there being only one predefined table.
 	static func writeCustom(
-		tables: [[UInt16]], writer: inout BitWriter
+		tokens: [Token], code: EntropyCode, writer: inout BitWriter
 	) throws {
 		writer.write(1, 0)  // not all default
 
 		// Slot 0 is DCT8, the only strategy this encoder emits.
 		writer.write(modeBits, modeRAW)
 		try Float16Coder.write(denominator, to: &writer)
-		writeTableStream(tables: tables, writer: &writer)
+		// GroupHeader: use_global_tree = 1, wp_default = 1, nb_transforms = 0.
+		writer.write(4, 3)
+		EntropyCodeWriter.writeTokens(tokens, code: code, writer: &writer)
 
 		for _ in 1..<tableCount {
 			writer.write(modeBits, modeLibrary)
 		}
-	}
-
-	/// The 8x8x3 modular image carrying the table.
-	static func writeTableStream(tables: [[UInt16]], writer: inout BitWriter) {
-		// Group header: a local tree rather than the frame's global one, so this
-		// stream stands alone. Bits are use_global_tree, weighted-predictor
-		// defaults, then the transform count.
-		writer.write(4, 2)
-
-		let treeCode = HistogramCluster.optimizeEntropyCode(
-			tokens: leafTree, contextCount: ContextTree.treeContextCount)
-		// No "has tree" bit here: inside a group stream `DecodeTree` is entered
-		// directly, and that flag belongs to the global-tree path the DC groups
-		// use. Writing it desynchronises everything after.
-		EntropyCodeWriter.write(treeCode, writer: &writer)
-		for token in leafTree { writer.write(token: token, code: treeCode) }
-
-		// The decoder sizes the data histograms as (tree.size() + 1) / 2, and a
-		// three-node tree gives two. Both leaves behave alike, so only the first
-		// context is ever used; the second still has to be transmitted.
-		var tokens: [Token] = []
-		tokens.reserveCapacity(3 * 64)
-		for channel in 0..<3 {
-			for index in 0..<64 {
-				tokens.append(
-					Token(
-						context: 0,
-						value: packSigned(Int32(tables[channel][index]))))
-			}
-		}
-		let dataCode = HistogramCluster.optimizeEntropyCode(
-			tokens: tokens, contextCount: 2)
-		EntropyCodeWriter.write(dataCode, writer: &writer)
-		for token in tokens { writer.write(token: token, code: dataCode) }
 	}
 }

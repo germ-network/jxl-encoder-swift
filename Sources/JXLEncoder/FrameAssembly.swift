@@ -230,16 +230,18 @@ enum FrameAssembly {
 
 	static func writeACGlobal(
 		groupCount: Int, code: EntropyCode,
-		/// A JPEG's own tables, already transposed. Nil on the pixel path, which
-		/// signals the built-in ones.
-		quantTables: [[UInt16]]? = nil,
+		/// A JPEG's quant-table stream (tokens and the global DC code). Nil on
+		/// the pixel path, which signals the built-in matrices.
+		quantTableStream: (tokens: [Token], code: EntropyCode)? = nil,
 		coeffOrder: CoeffOrder.Result = .identity,
 		/// `FramePlan.histogramSetCount`; JPEG frames are always one-shot.
 		histogramSetCount: Int = 1,
 		writer: inout BitWriter
 	) throws {
-		if let quantTables {
-			try QuantMatrixWriter.writeCustom(tables: quantTables, writer: &writer)
+		if let quantTableStream {
+			try QuantMatrixWriter.writeCustom(
+				tokens: quantTableStream.tokens, code: quantTableStream.code,
+				writer: &writer)
 		} else {
 			writer.write(1, 1)  // all default quant matrices
 		}

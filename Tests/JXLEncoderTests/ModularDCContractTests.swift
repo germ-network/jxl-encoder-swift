@@ -200,8 +200,9 @@ struct ModularDCContractTests {
 			quantDC: &quantDC, blockContextMap: .tinyEquivalent,
 			order: CoeffOrder.Result.identity.orders, writer: &writer)
 		writer.flush(
-			code: HistogramCluster.optimizeEntropyCode(
-				tokens: writer.staged, contextCount: ACContext.totalCount))
+			code: SectionOptimizer.modularCode(
+				tokenStreams: [writer.staged],
+				contextCount: ACContext.totalCount, extraDCPrecision: 0))
 		for channel in 0..<3 {
 			let width = transcode.subsampling.blocksAcross(
 				channel: channel, fullWidthInBlocks: dim.widthInBlocks)
