@@ -166,6 +166,7 @@ struct DecisionInventory {
 		"HT": "Sources/JXLEncoder/HuffmanTree.swift",
 		"ICC": "Sources/JXLEncoder/ICCProfile.swift",
 		"ICCC": "Sources/JXLEncoder/ICCCodec.swift",
+		"ICT": "Sources/JXLEncoder/ICCTransform.swift",
 		"IH": "Sources/JXLEncoder/ImageHeader.swift",
 		"JB": "Sources/JXLEncoder/JPEGReconstruction.swift",
 		"JH": "Sources/JXLEncoder/JPEGHuffman.swift",
@@ -673,7 +674,7 @@ enum SourceGroup: String, CaseIterable {
 				"JPEGCfL", "JPEGBlockContextMap", "JPEGHuffman", "JPEGOrientation",
 				"JPEGParser", "JPEGReconstruction",
 				"JPEGRecompression", "JPEGTranscode", "JXLContainer", "ICCProfile",
-				"ICCCodec",
+				"ICCCodec", "ICCTransform",
 			].map { "Sources/JXLEncoder/\($0).swift" }
 		case .orchestration:
 			return [

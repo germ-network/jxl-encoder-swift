@@ -48,3 +48,17 @@ target_link_libraries(jxl-ans-histogram-probe PRIVATE
   jxl-internal jxl_cms jxl_threads hwy)
 target_compile_definitions(jxl-ans-histogram-probe PRIVATE
   LIBJXL_COMMIT="${LIBJXL_COMMIT}")
+
+# skcms_Transform goldens for the ICC lookup-table evaluator. It compiles the
+# pinned skcms alone (no jxl_cms, so one skcms per binary) without
+# floating-point contraction: libjxl's x86-64 baseline and AVX2 builds do not
+# fuse multiply-adds, while its arm64 build does.
+set(SKCMS_DIR "${LIBJXL_DIR}/third_party/skcms")
+add_executable(jxl-skcms-goldens
+  "${CMAKE_CURRENT_SOURCE_DIR}/skcms_goldens.cc"
+  "${SKCMS_DIR}/skcms.cc"
+  "${SKCMS_DIR}/src/skcms_TransformBaseline.cc")
+target_include_directories(jxl-skcms-goldens PRIVATE "${SKCMS_DIR}")
+target_compile_options(jxl-skcms-goldens PRIVATE -ffp-contract=off -Wno-psabi)
+target_compile_definitions(jxl-skcms-goldens PRIVATE
+  SKCMS_DISABLE_HSW SKCMS_DISABLE_SKX)

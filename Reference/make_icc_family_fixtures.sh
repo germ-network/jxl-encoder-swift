@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Regenerates the ICC family fixtures: real profiles from each admitted family
-# embedded in libjpeg-turbo JPEGs, and the header prefixes pinned cjxl writes
-# for them.
+# embedded in libjpeg-turbo JPEGs, the header prefixes pinned cjxl writes
+# for them, and the skcms_Transform goldens for the lookup-table profiles.
 #
-#   Reference/make_icc_family_fixtures.sh <libjxl-build-dir> <libjxl-testdata-dir>
+#   Reference/make_icc_family_fixtures.sh <libjxl-build-dir> <libjxl-testdata-dir> \
+#       <harness-build-dir>
 #
 # <libjxl-build-dir> holds the pinned cjxl and djxl (tools/cjxl, tools/djxl);
 # <libjxl-testdata-dir> is the pinned testdata checkout (TESTDATA_COMMIT in
-# libjxl.pin), whose Compact-ICC-Profiles are CC0.
+# libjxl.pin), whose Compact-ICC-Profiles are CC0; <harness-build-dir> holds
+# jxl-skcms-goldens (Reference/build-harness.sh builds it).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$HERE/../Tests/JXLEncoderTests/Fixtures"
 BUILD="$1"
 PROFILES="$2/external/Compact-ICC-Profiles/profiles"
+HARNESS="$3"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 JPEG_PREFIX="${JPEG_PREFIX:-/opt/homebrew}"
@@ -46,6 +49,23 @@ for name in sRGB-v2-nano Rec2020-g24-v4 sGrey-v4 sGrey-v2-nano CGATS001Compat-v2
 		exit 1
 	}
 done
+
+# Synthetic lookup-table profiles, and what pinned skcms_Transform (built
+# without floating-point contraction) makes of every LUT profile.
+python3 -I "$HERE/make_icc_lut_profiles.py" profiles "$HERE/fixtures"
+LUT_PROFILES=(lut-mAB-lab lut-mAB-xyz-noclut lut-mft2-lab lut-mft1-xyz lut-rgb-4in
+	lut-2clr lut-gray-lab CGATS001Compat-v2-micro)
+PROFILE_FILES=()
+for name in "${LUT_PROFILES[@]}" b2a-matrix b2a-malformed; do
+	grep -q "$(shasum -a 256 "$HERE/fixtures/$name.icc" | cut -d' ' -f1)" "$HERE/fixtures/README.md" || {
+		echo "Error: $name.icc does not match the SHA-256 in fixtures/README.md" >&2
+		exit 1
+	}
+done
+for name in "${LUT_PROFILES[@]}"; do PROFILE_FILES+=("$HERE/fixtures/$name.icc"); done
+"$HARNESS/jxl-skcms-goldens" "${PROFILE_FILES[@]}" >"$WORK/skcms.json"
+python3 -I "$HERE/make_icc_lut_profiles.py" goldens "$HERE/fixtures" "$WORK/skcms.json" \
+	"$CORE/icc_skcms_goldens.json" "${LUT_PROFILES[@]}"
 
 # The SDR cicp profile libjxl writes for a colour-encoded image: RGB, v4 para
 # TRCs and a cicp tag, no lookup tables.
@@ -87,14 +107,34 @@ jpeg icc_sgrey_v2_curv_gray sGrey-v2-nano -grayscale
 jpeg icc_sgrey_v4_on_colour sGrey-v4
 jpeg icc_srgb_v2_on_gray sRGB-v2-nano -grayscale
 jpeg icc_cmyk_lut CGATS001Compat-v2-micro
+jpeg icc_lut_mab_lab lut-mAB-lab
+jpeg icc_lut_mab_xyz lut-mAB-xyz-noclut
+jpeg icc_lut_mft2_lab lut-mft2-lab
+jpeg icc_lut_mft1_xyz lut-mft1-xyz
+jpeg icc_lut_rgb_4in lut-rgb-4in
+jpeg icc_lut_2clr lut-2clr
+jpeg icc_lut_gray_lab lut-gray-lab -grayscale
+jpeg icc_b2a_matrix b2a-matrix
+jpeg icc_b2a_malformed b2a-malformed
 
-# The first 1024 codestream bytes cjxl -e 4 -j 1 writes for each admitted JPEG.
-# The image header and its coded ICC lie inside them; the tests compare only
-# those.
+# Pinned cjxl rejects a profile whose B2A0 fails skcms's checks.
+if "$BUILD/tools/cjxl" "$CORE/icc_b2a_malformed.jpg" "$WORK/malformed.jxl" -e 4 -j 1 --quiet 2>/dev/null; then
+	echo "Error: pinned cjxl accepts icc_b2a_malformed.jpg" >&2
+	exit 1
+fi
+
+# The first 1024 codestream bytes (8192 for the large CMYK profile) cjxl -e 4
+# -j 1 writes for each admitted JPEG (cjxl failing here means the profile is
+# not admitted). The image header and its coded ICC lie inside them; the tests
+# compare only those.
 for name in icc_srgb_v2_curv icc_rec2020_g24_v4 icc_cicp_srgb icc_sgrey_v4_gray \
-	icc_sgrey_v2_curv_gray icc_sgrey_v4_on_colour icc_srgb_v2_on_gray; do
+	icc_sgrey_v2_curv_gray icc_sgrey_v4_on_colour icc_srgb_v2_on_gray icc_cmyk_lut \
+	icc_lut_mab_lab icc_lut_mab_xyz icc_lut_mft2_lab icc_lut_mft1_xyz icc_lut_rgb_4in \
+	icc_lut_2clr icc_lut_gray_lab icc_b2a_matrix; do
 	"$BUILD/tools/cjxl" "$CORE/$name.jpg" "$WORK/$name.jxl" -e 4 -j 1 --quiet
-	python3 -I "$HERE/make_header_goldens.py" --jpeg-prefix "$WORK/$name.jxl" "$CORE/$name.header.bin"
+	length=1024
+	[ "$name" = icc_cmyk_lut ] && length=8192
+	python3 -I "$HERE/make_header_goldens.py" --jpeg-prefix "$WORK/$name.jxl" "$CORE/$name.header.bin" "$length"
 done
 # The ImageIO tests decode the profile-matched fixtures.
 APPLE="$HERE/../Tests/JXLEncoderAppleTests/Fixtures"
