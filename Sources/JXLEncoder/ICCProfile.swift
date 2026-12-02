@@ -213,27 +213,34 @@ public struct ICCProfile: Equatable, Sendable {
 		return inverse.joined().allSatisfy(\.isFinite) ? inverse : nil
 	}
 
+	static let bradfordMatrix: [[Float]] = [
+		[0.8951, 0.2664, -0.1614],
+		[-0.7502, 1.7135, 0.0367],
+		[0.0389, -0.0685, 1.0296],
+	]
+
+	static let bradfordInverseMatrix: [[Float]] = [
+		[0.9869929, -0.1470543, 0.1599627],
+		[0.4323053, 0.5183603, 0.0492912],
+		[-0.0085287, 0.0400428, 0.9684867],
+	]
+
+	/// `CIEXYZFromWhiteCIExy` (jxl_cms_internal.h:235-243).
+	static func whiteXYZ(_ white: (x: Double, y: Double)) -> [Float]? {
+		guard abs(white.y) >= 1e-12 else { return nil }
+		let factor = Double(Float(1 / white.y))
+		return [Float(white.x * factor), 1, Float((1 - white.x - white.y) * factor)]
+	}
+
 	/// The Bradford adaptation from D50 back to `white` that jxl_cms.cc:481-502
 	/// uses when there is no 'chad', or nil where `CIEXYZFromWhiteCIExy`
 	/// fails (jxl_cms_internal.h:235-243).
 	private static func bradford(toWhite white: (x: Double, y: Double)) -> [[Float]]? {
-		guard abs(white.y) >= 1e-12 else { return nil }
-		let factor = Double(Float(1 / white.y))
-		let whiteXYZ = [
-			Float(white.x * factor), 1, Float((1 - white.x - white.y) * factor),
-		]
-		let lmsFromXYZ: [[Float]] = [
-			[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367],
-			[0.0389, -0.0685, 1.0296],
-		]
-		let xyzFromLMS: [[Float]] = [
-			[0.9869929, -0.1470543, 0.1599627], [0.4323053, 0.5183603, 0.0492912],
-			[-0.0085287, 0.0400428, 0.9684867],
-		]
-		let d50 = product(lmsFromXYZ, [0.96420288, 1.0, 0.82490540])
-		let whiteLMS = product(lmsFromXYZ, whiteXYZ)
+		guard let whiteXYZ = whiteXYZ(white) else { return nil }
+		let d50 = product(bradfordMatrix, [0.96420288, 1.0, 0.82490540])
+		let whiteLMS = product(bradfordMatrix, whiteXYZ)
 		let scale = (0..<3).map { r in (0..<3).map { r == $0 ? whiteLMS[r] / d50[r] : 0 } }
-		return concat(concat(xyzFromLMS, scale), lmsFromXYZ)
+		return concat(concat(bradfordInverseMatrix, scale), bradfordMatrix)
 	}
 
 	/// `MatrixProduct` (jxl_cms.cc:437-445), in its float arithmetic.

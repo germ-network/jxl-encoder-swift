@@ -298,6 +298,63 @@ def build():
     return profiles
 
 
+def custom_matrix_profile(wp_xy, primaries_xy, trc):
+    """Matrix/TRC profile with an identity chad whose colorants and wtpt are the given xy; SetFieldsFromICC reads back xy within s15.16 quantization."""
+    wx, wy = wp_xy
+    wtpt = xyz_tag(wx / wy, 1.0, (1.0 - wx - wy) / wy)
+    chad = sig("sf32") + b"\0" * 4 + b"".join(s15(v) for v in (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    cols = [xyz_tag(px, py, 1.0 - px - py) for (px, py) in primaries_xy]
+    tags = [
+        ("wtpt", wtpt),
+        ("chad", chad),
+        ("rXYZ", cols[0]),
+        ("gXYZ", cols[1]),
+        ("bXYZ", cols[2]),
+        ("rTRC", trc),
+        ("gTRC", trc),
+        ("bTRC", trc),
+    ]
+    count = len(tags)
+    offset = 132 + 12 * count
+    table_bytes, blocks = be32(count), b""
+    for name, data in tags:
+        table_bytes += sig(name) + be32(offset + len(blocks)) + be32(len(data))
+        blocks += pad4(data)
+    header = be32(0) + b"\0" * 4 + be32(0x02400000) + sig("mntr") + sig("RGB ") + sig("XYZ ")
+    header += struct.pack(">6H", 2026, 12, 1, 0, 0, 0) + sig("acsp") + b"\0" * 28
+    header += s15(D50[0]) + s15(D50[1]) + s15(D50[2])
+    header += b"\0" * (128 - len(header))
+    data = header + table_bytes + blocks
+    return be32(len(data)) + data[4:]
+
+
+def custom_detect_profiles():
+    g22 = para(0, 2.2)
+    return {
+        "custom-adobe98": custom_matrix_profile(
+            (0.3127, 0.3290), [(0.64, 0.33), (0.21, 0.71), (0.15, 0.06)], para(0, 563 / 256)
+        ),
+        "custom-prophoto": custom_matrix_profile(
+            (0.345700, 0.358500), [(0.734699, 0.265301), (0.159597, 0.840403), (0.036598, 0.000105)], para(0, 1.8)
+        ),
+        "custom-matvec-tie": custom_matrix_profile(
+            (0.420424, 0.440421), [(0.603006, 0.29362), (0.27676, 0.763462), (0.193012, 0.062264)], g22
+        ),
+        "custom-adapt-tie": custom_matrix_profile(
+            (0.410957, 0.362571), [(0.677932, 0.294412), (0.326539, 0.780907), (0.166768, 0.032407)], g22
+        ),
+        "custom-matmul-tie": custom_matrix_profile(
+            (0.3437, 0.349013), [(0.681348, 0.335629), (0.254188, 0.664044), (0.159175, 0.031774)], g22
+        ),
+        "custom-inv-tie": custom_matrix_profile(
+            (0.432125, 0.436565), [(0.719936, 0.309261), (0.302736, 0.750259), (0.178563, 0.049845)], g22
+        ),
+        "custom-wx-over1": custom_matrix_profile(
+            (1.05, 0.33), [(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)], g22
+        ),
+    }
+
+
 def strip_cicp_and_optionally_scale(data, scale_xyz=False):
     count = struct.unpack(">I", data[128:132])[0]
     tags = []
@@ -367,6 +424,10 @@ def main():
         )
         e_pq = open(f"{directory}/pq-rgb-e-srgb.icc", "rb").read()
         open(f"{directory}/pq-rgb-e-srgb-perturbed.icc", "wb").write(perturb_trc_entry(e_pq))
+    elif mode == "detect-custom":
+        directory = sys.argv[2]
+        for name, data in custom_detect_profiles().items():
+            open(f"{directory}/{name}.icc", "wb").write(data)
     elif mode == "goldens":
         directory = sys.argv[2]
         result = json.load(open(sys.argv[3]))

@@ -176,22 +176,28 @@ jpeg icc_pq_hlg_rec2020_pq_unscaled pq-rec2020-nocicp-unscaled
 jpeg icc_pq_hlg_rgb_e_srgb_pq_perturbed pq-rgb-e-srgb-perturbed
 
 DETECT_SPECS=()
-add_detect() { # <name> <jpeg_or_dash> <icc_name> <expected_tf_or_dash>
-	local name=$1 jpeg_name=$2 icc_name=$3 expected_tf=$4
-	"$HARNESS/jxl-icc-detect" detect "$FX/$icc_name.icc" >"$WORK/detect_$name.json"
-	DETECT_SPECS+=("$name:$jpeg_name:$FX/$icc_name.icc:$WORK/detect_$name.json:$expected_tf")
+add_detect() { # <name> <jpeg_or_dash> <icc_path_without_ext> <expected_tf_or_dash>
+	local name=$1 jpeg_name=$2 icc_base=$3 expected_tf=$4
+	"$HARNESS/jxl-icc-detect" detect "$icc_base.icc" >"$WORK/detect_$name.json"
+	DETECT_SPECS+=("$name:$jpeg_name:$icc_base.icc:$WORK/detect_$name.json:$expected_tf")
 }
-add_detect icc_pq_hlg_rgb_e_srgb_pq icc_pq_hlg_rgb_e_srgb_pq pq-rgb-e-srgb pq
-add_detect icc_pq_hlg_rgb_e_srgb_hlg icc_pq_hlg_rgb_e_srgb_hlg hlg-rgb-e-srgb hlg
-add_detect icc_pq_hlg_rgb_dci_2100_pq icc_pq_hlg_rgb_dci_2100_pq pq-rgb-dci-2100 pq
-add_detect icc_pq_hlg_gray_pq icc_pq_hlg_gray_pq pq-gray-d65 pq
-add_detect icc_pq_hlg_rec2020_pq_scaled icc_pq_hlg_rec2020_pq_scaled pq-rec2020-nocicp-scaled pq
-add_detect icc_pq_hlg_rec2020_pq_unscaled icc_pq_hlg_rec2020_pq_unscaled pq-rec2020-nocicp-unscaled unknown
-add_detect icc_pq_hlg_rgb_e_srgb_pq_perturbed icc_pq_hlg_rgb_e_srgb_pq_perturbed pq-rgb-e-srgb-perturbed unknown
-add_detect display_p3 - Display-P3 -
-add_detect icc_rec2020_g24_v4 icc_rec2020_g24_v4 Rec2020-g24-v4 -
-add_detect icc_srgb_v2_curv icc_srgb_v2_curv sRGB-v2-nano -
-add_detect icc_sgrey_v4_gray icc_sgrey_v4_gray sGrey-v4 -
+add_detect icc_pq_hlg_rgb_e_srgb_pq icc_pq_hlg_rgb_e_srgb_pq "$FX/pq-rgb-e-srgb" pq
+add_detect icc_pq_hlg_rgb_e_srgb_hlg icc_pq_hlg_rgb_e_srgb_hlg "$FX/hlg-rgb-e-srgb" hlg
+add_detect icc_pq_hlg_rgb_dci_2100_pq icc_pq_hlg_rgb_dci_2100_pq "$FX/pq-rgb-dci-2100" pq
+add_detect icc_pq_hlg_gray_pq icc_pq_hlg_gray_pq "$FX/pq-gray-d65" pq
+add_detect icc_pq_hlg_rec2020_pq_scaled icc_pq_hlg_rec2020_pq_scaled "$FX/pq-rec2020-nocicp-scaled" pq
+add_detect icc_pq_hlg_rec2020_pq_unscaled icc_pq_hlg_rec2020_pq_unscaled "$FX/pq-rec2020-nocicp-unscaled" unknown
+add_detect icc_pq_hlg_rgb_e_srgb_pq_perturbed icc_pq_hlg_rgb_e_srgb_pq_perturbed "$FX/pq-rgb-e-srgb-perturbed" unknown
+add_detect display_p3 - "$FX/Display-P3" -
+add_detect icc_rec2020_g24_v4 icc_rec2020_g24_v4 "$FX/Rec2020-g24-v4" -
+add_detect icc_srgb_v2_curv icc_srgb_v2_curv "$FX/sRGB-v2-nano" -
+add_detect icc_sgrey_v4_gray icc_sgrey_v4_gray "$FX/sGrey-v4" -
+
+python3 -I "$HERE/make_icc_lut_profiles.py" detect-custom "$WORK"
+for icc_file in "$WORK"/custom-*.icc; do
+	custom="$(basename "$icc_file" .icc)"
+	add_detect "$custom" - "$WORK/$custom" -
+done
 
 python3 -I "$HERE/make_icc_lut_profiles.py" detect-goldens "$CORE/icc_detect_goldens.json" "${DETECT_SPECS[@]}"
 

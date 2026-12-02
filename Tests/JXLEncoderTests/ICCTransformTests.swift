@@ -847,7 +847,7 @@ struct ICCTransformTests {
 			from: Data(JPEGParserTests.fixture("icc_skcms_888_goldens", "json")))
 		#expect(goldens.inputs == ICCSource.randomBytes)
 		#expect(goldens.inputs.count == 252)
-		#expect(goldens.profiles.count == 52)
+		#expect(goldens.profiles.count == 94)
 
 		for golden in goldens.profiles {
 			let bytes = [UInt8](try #require(Data(base64Encoded: golden.profile)))
