@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import JXLEncoder
@@ -505,27 +506,198 @@ struct ICCTransformTests {
 	}
 
 	@Test(
-		"the CLUT varies its last input fastest and weights corners in skcms's order (Transform_inl.h:685-770)",
-		.disabled("not yet implemented"))
-	func clutInterpolatesInSkcmsOrder() {}
+		"the CLUT varies its last input fastest and weights corners in skcms's order (Transform_inl.h:685-770)"
+	)
+	func clutInterpolatesInSkcmsOrder() throws {
+		typealias Tags = ICCLookupTableTags
+		for (inputs, points) in [(3, [2, 3, 4]), (4, [2, 3, 2, 3])] {
+			let mab = Tags.MAB.clutOnly(inputs: inputs, gridPoints: points)
+			let table = try #require(
+				ICCLookupTable(a2b: mab.bytes[...], pcsIsLab: false))
+			for x: [Float] in [
+				[0.3, 0.7, 0.55, 0.15], [0, 1, 0.5, 1], [1, 1, 1, 1],
+				[0.99, 0.01, 0.2, 0.8],
+			] {
+				let expected = Self.interpolated(mab, x)
+				let actual = table(x)
+				for channel in 0..<3 {
+					#expect(
+						abs(Double(actual[channel]) - expected[channel])
+							< 1e-6)
+				}
+			}
+			let outside: [Float] = [-0.2, 1.3, 0.5, 1.7]
+			let expected = Self.interpolated(mab, outside.map { max(0, min($0, 1)) })
+			let actual = table(outside)
+			for channel in 0..<3 {
+				#expect(abs(Double(actual[channel]) - expected[channel]) < 1e-6)
+			}
+		}
+	}
 
 	@Test(
-		"one- and two-input CLUTs, as Unknown data spaces carry, interpolate like skcms",
-		.disabled("not yet implemented"))
-	func fewerInputCLUTsInterpolate() {}
+		"one- and two-input CLUTs, as Unknown data spaces carry, interpolate like skcms")
+	func fewerInputCLUTsInterpolate() throws {
+		typealias Tags = ICCLookupTableTags
+		for (inputs, points) in [(1, [5]), (2, [3, 4])] {
+			let mab = Tags.MAB.clutOnly(inputs: inputs, gridPoints: points)
+			let table = try #require(
+				ICCLookupTable(a2b: mab.bytes[...], pcsIsLab: false))
+			for x: [Float] in [
+				[0.3, 0.7, 0.55, 0.15], [0.9, 0.2, 0.1, 1], [0.5, 0.5, 0.9, 0],
+			] {
+				let expected = Self.interpolated(mab, x)
+				let actual = table(x)
+				for channel in 0..<3 {
+					#expect(
+						abs(Double(actual[channel]) - expected[channel])
+							< 1e-6)
+				}
+				#expect(
+					table(
+						Array(x.prefix(inputs))
+							+ [0.77, 0.66, 0.11].prefix(4 - inputs))
+						== actual)
+			}
+		}
+	}
 
 	@Test(
-		"a Lab connection space converts the table output to XYZ (Transform_inl.h:1143-1162)",
-		.disabled("not yet implemented"))
-	func labConnectionSpaceConvertedToXYZ() {}
+		"a Lab connection space converts the table output to XYZ (Transform_inl.h:1143-1162)"
+	)
+	func labConnectionSpaceConvertedToXYZ() throws {
+		typealias Tags = ICCLookupTableTags
+		let corners = Tags.MAB.clutOnly(
+			inputs: 3, gridPoints: [2, 2, 2],
+			gridValues: {
+				[($0 / 3) / 4 % 2, ($0 / 3) / 2 % 2, ($0 / 3) % 2][$0 % 3] * 0xFFFF
+			})
+		let lab = try #require(ICCLookupTable(a2b: corners.bytes[...], pcsIsLab: true))
+		let xyz = try #require(ICCLookupTable(a2b: corners.bytes[...], pcsIsLab: false))
+		for input: [Float] in [
+			[0.5, 128 / 255, 128 / 255], [0.9, 0.7, 0.3], [0.02, 0.5, 0.52],
+			[1, 0.1, 0.9],
+			[0, 0.5, 0.5],
+		] {
+			#expect(zip(xyz(input + [1]), input).allSatisfy { abs($0 - $1) < 1e-6 })
+			let (l, a, b) = (
+				Double(input[0]) * 100, Double(input[1]) * 255 - 128,
+				Double(input[2]) * 255 - 128
+			)
+			let fy = (l + 16) / 116
+			let f = { (t: Double) in
+				t * t * t > 0.008856 ? t * t * t : (t - 16 / 116) / 7.787
+			}
+			let expected = [0.9642 * f(fy + a / 500), f(fy), 0.8249 * f(fy - b / 200)]
+			let actual = lab(input + [1])
+			for channel in 0..<3 {
+				#expect(abs(Double(actual[channel]) - expected[channel]) < 1e-5)
+			}
+		}
+	}
 
 	@Test(
-		"a CMYK source samples inverted inputs with K = 0; another four-input source samples K = 1 (skcms.cc:2819-2828)",
-		.disabled("not yet implemented"))
-	func fourthChannelFollowsDataSpace() {}
+		"a CMYK source samples inverted inputs with K = 0; another four-input source samples K = 1 (skcms.cc:2819-2828)"
+	)
+	func fourthChannelFollowsDataSpace() throws {
+		typealias Tags = ICCLookupTableTags
+		let corners = Tags.MAB.clutOnly(
+			inputs: 4, gridPoints: [2, 2, 2, 2],
+			gridValues: { sample in
+				let corner = sample / 3
+				let (c, m, k) = (corner / 8 % 2, corner / 4 % 2, corner % 2)
+				return [k, c, m][sample % 3] * 0xFFFF
+			})
+		let source = ICCSource.lookupTable(
+			try #require(ICCLookupTable(a2b: corners.bytes[...], pcsIsLab: false)))
+		let rgb: [Float] = [0.2, 0.7, 0.4]
+		let cmyk = source.xyzD50(rgb, cmyk: true)
+		let other = source.xyzD50(rgb, cmyk: false)
+		#expect(zip(cmyk, [0, 0.8, 0.3]).allSatisfy { abs($0 - $1) < 1e-6 })
+		#expect(zip(other, [1, 0.2, 0.7]).allSatisfy { abs($0 - $1) < 1e-6 })
+	}
+
+	/// The A2B0 tag, else A2B1, of an ICC profile read as skcms reads it for
+	/// libjxl, or nil where there is none or it is malformed.
+	static func a2b(_ profile: [UInt8]) -> ICCLookupTable? {
+		let slice = profile[...]
+		let pcsIsLab = profile[20..<24].elementsEqual("Lab ".utf8)
+		for name in ["A2B0", "A2B1"] {
+			for entry in stride(
+				from: 132, to: 132 + 12 * Int(ICCProfile.be32(slice, 128)), by: 12)
+			where ICCProfile.be32(slice, entry) == ICCProfile.signature(name) {
+				let offset = Int(ICCProfile.be32(slice, entry + 4))
+				let length = Int(ICCProfile.be32(slice, entry + 8))
+				return ICCLookupTable(
+					a2b: profile[offset..<offset + length], pcsIsLab: pcsIsLab)
+			}
+		}
+		return nil
+	}
+
+	/// The multilinear interpolation of `table`'s CLUT at `x` in double
+	/// precision, the first input varying slowest.
+	static func interpolated(_ table: ICCLookupTableTags.MAB, _ x: [Float]) -> [Double] {
+		let points = Array(table.gridPoints.prefix(table.inputs))
+		var result = [0.0, 0.0, 0.0]
+		for corner in 0..<(1 << points.count) {
+			var weight = 1.0
+			var index = 0
+			for (axis, count) in points.enumerated() {
+				let position = Double(x[axis]) * Double(count - 1)
+				let low = min(Int(position), count - 2)
+				let high = (corner >> axis) & 1
+				weight *=
+					high == 1
+					? position - Double(low) : 1 - (position - Double(low))
+				index = index * count + low + high
+			}
+			for channel in 0..<3 {
+				result[channel] +=
+					weight * Double(table.gridValue(3 * index + channel))
+					/ 65535
+			}
+		}
+		return result
+	}
 
 	@Test(
-		"unit and interior inputs through every committed LUT profile match skcms_Transform without FP contraction, bit for bit",
-		.disabled("not yet implemented"))
-	func matchesSkcmsGoldens() {}
+		"unit and interior inputs through every committed LUT profile match skcms_Transform without FP contraction, bit for bit"
+	)
+	func matchesSkcmsGoldens() throws {
+		struct Goldens: Decodable {
+			struct Profile: Decodable {
+				let name: String
+				let profile: String
+				let outputs: [UInt32]
+			}
+			let inputs: [UInt32]
+			let profiles: [Profile]
+		}
+		let goldens = try JSONDecoder().decode(
+			Goldens.self,
+			from: Data(JPEGParserTests.fixture("icc_skcms_goldens", "json")))
+		#expect(goldens.profiles.count == 8)
+		#expect(goldens.inputs.count == 3 * 87)
+
+		for golden in goldens.profiles {
+			let bytes = [UInt8](try #require(Data(base64Encoded: golden.profile)))
+			let table = try #require(Self.a2b(bytes), "\(golden.name)")
+			let source = ICCSource.lookupTable(table)
+			let cmyk = bytes[16..<20].elementsEqual("CMYK".utf8)
+			var mismatches = 0
+			for pixel in 0..<87 {
+				let rgb = (0..<3).map {
+					Float(bitPattern: goldens.inputs[3 * pixel + $0])
+				}
+				let actual = source.xyzD50(rgb, cmyk: cmyk).map(\.bitPattern)
+				if actual != Array(golden.outputs[3 * pixel..<3 * pixel + 3]) {
+					mismatches += 1
+				}
+			}
+			#expect(
+				mismatches == 0, "\(golden.name): \(mismatches) of 87 inputs differ"
+			)
+		}
+	}
 }

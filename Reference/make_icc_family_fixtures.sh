@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Regenerates the ICC family fixtures: real profiles from each admitted family
-# embedded in libjpeg-turbo JPEGs, and the header prefixes pinned cjxl writes
-# for them.
+# embedded in libjpeg-turbo JPEGs, the header prefixes pinned cjxl writes
+# for them, and the skcms_Transform goldens for the lookup-table profiles.
 #
-#   Reference/make_icc_family_fixtures.sh <libjxl-build-dir> <libjxl-testdata-dir>
+#   Reference/make_icc_family_fixtures.sh <libjxl-build-dir> <libjxl-testdata-dir> \
+#       <harness-build-dir>
 #
 # <libjxl-build-dir> holds the pinned cjxl and djxl (tools/cjxl, tools/djxl);
 # <libjxl-testdata-dir> is the pinned testdata checkout (TESTDATA_COMMIT in
-# libjxl.pin), whose Compact-ICC-Profiles are CC0.
+# libjxl.pin), whose Compact-ICC-Profiles are CC0; <harness-build-dir> holds
+# jxl-skcms-goldens (Reference/build-harness.sh builds it).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$HERE/../Tests/JXLEncoderTests/Fixtures"
 BUILD="$1"
 PROFILES="$2/external/Compact-ICC-Profiles/profiles"
+HARNESS="$3"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 JPEG_PREFIX="${JPEG_PREFIX:-/opt/homebrew}"
@@ -46,6 +49,23 @@ for name in sRGB-v2-nano Rec2020-g24-v4 sGrey-v4 sGrey-v2-nano CGATS001Compat-v2
 		exit 1
 	}
 done
+
+# Synthetic lookup-table profiles, and what pinned skcms_Transform (built
+# without floating-point contraction) makes of every LUT profile.
+python3 -I "$HERE/make_icc_lut_profiles.py" profiles "$HERE/fixtures"
+LUT_PROFILES=(lut-mAB-lab lut-mAB-xyz-noclut lut-mft2-lab lut-mft1-xyz lut-rgb-4in
+	lut-2clr lut-gray-lab CGATS001Compat-v2-micro)
+PROFILE_FILES=()
+for name in "${LUT_PROFILES[@]}"; do
+	grep -q "$(shasum -a 256 "$HERE/fixtures/$name.icc" | cut -d' ' -f1)" "$HERE/fixtures/README.md" || {
+		echo "Error: $name.icc does not match the SHA-256 in fixtures/README.md" >&2
+		exit 1
+	}
+	PROFILE_FILES+=("$HERE/fixtures/$name.icc")
+done
+"$HARNESS/jxl-skcms-goldens" "${PROFILE_FILES[@]}" >"$WORK/skcms.json"
+python3 -I "$HERE/make_icc_lut_profiles.py" goldens "$HERE/fixtures" "$WORK/skcms.json" \
+	"$CORE/icc_skcms_goldens.json" "${LUT_PROFILES[@]}"
 
 # The SDR cicp profile libjxl writes for a colour-encoded image: RGB, v4 para
 # TRCs and a cicp tag, no lookup tables.

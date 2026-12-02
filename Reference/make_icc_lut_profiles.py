@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Synthetic lookup-table ICC profiles and the skcms goldens that go with them.
+
+  make_icc_lut_profiles.py profiles <fixtures-dir>
+      writes the synthetic profiles as <fixtures-dir>/<name>.icc
+  make_icc_lut_profiles.py goldens <fixtures-dir> <harness-output.json> <out.json> <name>...
+      merges the jxl-skcms-goldens output, which lists the named profiles in
+      order, with each profile's bytes
+
+Every profile is built from fixed formulas, so the output is deterministic.
+Colour content follows a gamma-2.2 sRGB model through the profile's own
+encoding so that unit inputs map to plausible, distinct primaries.
+"""
+import base64
+import json
+import struct
+import sys
+
+D50 = (0.9642, 1.0, 0.8249)
+SRGB_D50 = ((0.4360, 0.3851, 0.1431), (0.2225, 0.7169, 0.0606), (0.0139, 0.0971, 0.7141))
+
+
+def be16(v):
+    return struct.pack(">H", v)
+
+
+def be32(v):
+    return struct.pack(">I", v)
+
+
+def s15(v):
+    return struct.pack(">i", round(v * 65536))
+
+
+def sig(text):
+    return text.encode("ascii")
+
+
+def pad4(data):
+    return data + b"\0" * (-len(data) % 4)
+
+
+def xyz_tag(x, y, z):
+    return sig("XYZ ") + b"\0" * 4 + s15(x) + s15(y) + s15(z)
+
+
+def curv(entries):
+    return sig("curv") + b"\0" * 4 + be32(len(entries)) + b"".join(be16(e) for e in entries)
+
+
+def para(kind, *params):
+    return sig("para") + b"\0" * 4 + be16(kind) + b"\0" * 2 + b"".join(s15(p) for p in params)
+
+
+def gamma(g):
+    return curv([round(g * 256)])
+
+
+def clamp(v, low=0.0, high=1.0):
+    return max(low, min(high, v))
+
+
+def srgb_xyz(r, g, b):
+    lin = [clamp(c) ** 2.2 for c in (r, g, b)]
+    return [sum(SRGB_D50[row][col] * lin[col] for col in range(3)) for row in range(3)]
+
+
+def lab_normalised(xyz):
+    def f(t):
+        return t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+
+    fx, fy, fz = (f(xyz[i] / D50[i]) for i in range(3))
+    lightness, a, b = 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+    return [clamp(lightness / 100), clamp((a + 128) / 255), clamp((b + 128) / 255)]
+
+
+def sample(value, width):
+    scale = 255 if width == 1 else 65535
+    return bytes([round(value * scale)]) if width == 1 else be16(round(value * scale))
+
+
+def grid_bytes(points, width, colour):
+    """CLUT samples, the first input varying slowest."""
+    out = b""
+
+    def walk(prefix):
+        nonlocal out
+        if len(prefix) == len(points):
+            out += b"".join(sample(v, width) for v in colour(*prefix))
+            return
+        axis = len(prefix)
+        for i in range(points[axis]):
+            walk(prefix + [i / (points[axis] - 1)])
+
+    walk([])
+    return out
+
+
+def mft(wide, inputs, grid, input_tables, colour, output_tables):
+    entries_in, entries_out = len(input_tables[0]), len(output_tables[0])
+    width = 2 if wide else 1
+    head = sig("mft2" if wide else "mft1") + b"\0" * 4 + bytes([inputs, 3, grid, 0])
+    head += b"".join(s15(v) for v in (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    if wide:
+        head += be16(entries_in) + be16(entries_out)
+    body = b"".join(sample(v, width) for table in input_tables for v in table)
+    body += grid_bytes([grid] * inputs, width, colour)
+    body += b"".join(sample(v, width) for table in output_tables for v in table)
+    return head + body
+
+
+def table(entries, shape):
+    return [shape(i / (entries - 1)) for i in range(entries)]
+
+
+def mab(inputs, b_curves, m_curves=None, matrix=None, a_curves=None, clut=None, type_="mAB "):
+    """`clut` is (points, width, colour). Sections follow the 32-byte header."""
+    body, offsets = b"", [0] * 5
+
+    def place(slot, data):
+        nonlocal body
+        offsets[slot] = 32 + len(body)
+        body += pad4(data)
+
+    place(0, b"".join(pad4(c) for c in b_curves))
+    if matrix is not None:
+        place(1, b"".join(s15(v) for v in matrix))
+    if m_curves is not None:
+        place(2, b"".join(pad4(c) for c in m_curves))
+    if a_curves is not None:
+        place(4, b"".join(pad4(c) for c in a_curves))
+    if clut is not None:
+        points, width, colour = clut
+        data = bytes(points) + b"\0" * (16 - len(points)) + bytes([width, 0, 0, 0])
+        place(3, data + grid_bytes(points, width, colour))
+    head = sig(type_) + b"\0" * 4 + bytes([inputs, 3, 0, 0]) + b"".join(be32(o) for o in offsets)
+    return head + body
+
+
+def profile(data_space, pcs, a2b, version=0x04300000, device_class="mntr", extra=()):
+    tags = [("wtpt", xyz_tag(*D50)), ("A2B0", a2b), *extra]
+    count = len(tags)
+    offset = 132 + 12 * count
+    table_bytes, blocks = be32(count), b""
+    for name, data in tags:
+        table_bytes += sig(name) + be32(offset + len(blocks)) + be32(len(data))
+        blocks += pad4(data)
+    header = be32(0) + b"\0" * 4 + be32(version) + sig(device_class) + sig(data_space) + sig(pcs)
+    header += struct.pack(">6H", 2026, 12, 1, 0, 0, 0) + sig("acsp") + b"\0" * 28
+    header += s15(D50[0]) + s15(D50[1]) + s15(D50[2])
+    header += b"\0" * (128 - len(header))
+    data = header + table_bytes + blocks
+    return be32(len(data)) + data[4:]
+
+
+def lab_colour(r, g, b):
+    return lab_normalised(srgb_xyz(r, g, b))
+
+
+def build():
+    profiles = {}
+
+    # RGB data, Lab PCS: A curves (one that leaves 0...1 at both ends, so the
+    # clamp before the CLUT matters), a 16-bit CLUT with unequal axes, M
+    # curves, matrix, B curves.
+    profiles["lut-mAB-lab"] = profile(
+        "RGB ",
+        "Lab ",
+        mab(
+            3,
+            b_curves=[curv([0, 0x4000, 0xB000, 0xFFFF]), para(1, 0.9, 1, 0), gamma(0.9)],
+            m_curves=[para(0, 1.1), curv([0, 0x7000, 0xFFFF]), para(3, 2.4, 0.9479, 0.0521, 0.0774, 0.0405)],
+            matrix=[0.9, 0.05, 0, 0, 0.95, 0.03, 0.02, 0, 0.97, 0.02, 0.01, 0],
+            a_curves=[
+                para(4, 1.2, 0.9, 0.05, 0.1, 0.04, 0.1, -0.03),
+                curv([0, 0x3000, 0x9000, 0xD000, 0xFFFF]),
+                curv([]),
+            ],
+            clut=([5, 4, 3], 2, lab_colour),
+        ),
+    )
+
+    # XYZ PCS with no CLUT: M curves, matrix and B curves only. The matrix is
+    # pre-scaled by 32768/65535 because skcms scales an mAB matrix by the
+    # inverse for an XYZ connection space.
+    scale = 32768 / 65535
+    profiles["lut-mAB-xyz-noclut"] = profile(
+        "RGB ",
+        "XYZ ",
+        mab(
+            3,
+            b_curves=[curv([0, 0xFFFF]), curv([]), para(0, 1.0)],
+            m_curves=[para(3, 2.4, 0.9479, 0.0521, 0.0774, 0.0405)] * 3,
+            matrix=[v * scale for row in SRGB_D50 for v in row] + [0, 0, 0],
+        ),
+    )
+
+    # Legacy 16-bit table with Lab PCS; one output table is the identity line.
+    profiles["lut-mft2-lab"] = profile(
+        "RGB ",
+        "Lab ",
+        mft(
+            True,
+            3,
+            5,
+            [table(7, lambda x, g=g: x ** (1 / g)) for g in (1.8, 2.2, 2.6)],
+            lab_colour,
+            [table(5, lambda x: x), table(5, lambda x: x ** 0.9), table(5, lambda x: x ** 1.1)],
+        ),
+        version=0x02400000,
+    )
+
+    # Legacy 8-bit table with XYZ PCS: catches an mAB scale applied to an mft.
+    profiles["lut-mft1-xyz"] = profile(
+        "RGB ",
+        "XYZ ",
+        mft(
+            False,
+            3,
+            4,
+            [table(256, lambda x: x), table(256, lambda x: x ** 0.9), table(256, lambda x: x)],
+            lambda r, g, b: [clamp(v) for v in srgb_xyz(r, g, b)],
+            [table(256, lambda x: x)] * 3,
+        ),
+        version=0x02400000,
+    )
+
+    # RGB data with a fourth CLUT input, which skcms sets to 1. An 8-bit CLUT.
+    def four_input(r, g, b, k):
+        return lab_normalised([v * (0.5 + 0.5 * k) for v in srgb_xyz(r, g, b)])
+
+    profiles["lut-rgb-4in"] = profile(
+        "RGB ",
+        "Lab ",
+        mab(
+            4,
+            b_curves=[curv([]), curv([0, 0x8000, 0xFFFF]), curv([])],
+            a_curves=[curv([]), curv([]), curv([0, 0x6000, 0xFFFF]), curv([])],
+            clut=([3, 3, 3, 2], 1, four_input),
+        ),
+    )
+
+    # An Unknown data space with two inputs.
+    def two_colour(u, v):
+        x, y, z = (
+            SRGB_D50[row][0] * u ** 2.2 + SRGB_D50[row][1] * v ** 2.2 + 0.5 * SRGB_D50[row][2]
+            for row in range(3)
+        )
+        return lab_normalised([x, y, z])
+
+    profiles["lut-2clr"] = profile(
+        "2CLR",
+        "Lab ",
+        mab(
+            2,
+            b_curves=[curv([]), curv([]), curv([])],
+            a_curves=[curv([0, 0x5000, 0xFFFF]), para(0, 1.5)],
+            clut=([4, 5], 2, two_colour),
+        ),
+    )
+
+    # Gray with an A2B and no kTRC.
+    profiles["lut-gray-lab"] = profile(
+        "GRAY",
+        "Lab ",
+        mab(
+            1,
+            b_curves=[curv([]), curv([]), curv([])],
+            a_curves=[para(3, 2.2, 1, 0, 0.0, 0.0)],
+            clut=([9], 2, lambda v: [clamp(v ** 0.9), 128 / 255, 128 / 255]),
+        ),
+    )
+    return profiles
+
+
+def main():
+    mode, directory = sys.argv[1], sys.argv[2]
+    if mode == "profiles":
+        for name, data in build().items():
+            open(f"{directory}/{name}.icc", "wb").write(data)
+    elif mode == "goldens":
+        result = json.load(open(sys.argv[3]))
+        out = {"inputs": result["inputs"], "profiles": []}
+        names = sys.argv[5:]
+        assert len(names) == len(result["profiles"]), "profile count differs from the harness's"
+        for name, outputs in zip(names, result["profiles"]):
+            icc = open(f"{directory}/{name}.icc", "rb").read()
+            out["profiles"].append(
+                {"name": name, "profile": base64.b64encode(icc).decode("ascii"), "outputs": outputs}
+            )
+        with open(sys.argv[4], "w") as f:
+            f.write('{"inputs":' + json.dumps(out["inputs"], separators=(",", ":")) + ',"profiles":[\n')
+            f.write(",\n".join(json.dumps(p, separators=(",", ":")) for p in out["profiles"]))
+            f.write("\n]}\n")
+    else:
+        raise SystemExit(__doc__)
+
+
+main()

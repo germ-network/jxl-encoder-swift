@@ -88,7 +88,29 @@ enum ICCLookupTableTags {
 			outputs * gridPoints.prefix(inputs).reduce(1, *)
 		}
 
-		func gridValue(_ index: Int) -> Int { (index * 11 + 5) % modulus }
+		/// Replaces the generated CLUT contents when set.
+		var gridValues: ((Int) -> Int)?
+
+		func gridValue(_ index: Int) -> Int {
+			gridValues?(index) ?? (index * 11 + 5) % modulus
+		}
+
+		/// A table with identity curves, no matrix and the given grid: it
+		/// evaluates to the CLUT's multilinear interpolation alone.
+		static func clutOnly(
+			inputs: Int, gridPoints: [Int], outputs: Int = 3,
+			gridValues: ((Int) -> Int)? = nil
+		) -> MAB {
+			let identity = Builder.curv([0, 0xFFFF])
+			var table = MAB(
+				inputs: inputs, outputs: outputs,
+				bCurves: [[UInt8]](repeating: identity, count: 3), mCurves: nil,
+				matrix: nil,
+				aCurves: [[UInt8]](repeating: identity, count: inputs),
+				gridPoints: gridPoints)
+			table.gridValues = gridValues
+			return table
+		}
 
 		var bytes: [UInt8] {
 			var body: [UInt8] = []

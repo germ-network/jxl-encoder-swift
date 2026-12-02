@@ -416,7 +416,82 @@ struct ICCLookupTable: Equatable, Sendable {
 	/// channels: A curves, a clamp, the CLUT, M curves, the matrix, B curves,
 	/// then Lab to XYZ for a Lab connection space (Transform_inl.h:1143-1162).
 	func callAsFunction(_ channels: [Float]) -> [Float] {
-		fatalError("not yet implemented")
+		var (r, g, b) = (channels[0], channels[1], channels[2])
+		if !inputCurves.isEmpty {
+			var inputs = (0..<inputCurves.count).map { inputCurves[$0](channels[$0]) }
+			inputs += channels[inputCurves.count...]
+			inputs = inputs.map { max(0, min($0, 1)) }
+			(r, g, b) = interpolate(inputs)
+		}
+		if !matrixCurves.isEmpty {
+			(r, g, b) = (matrixCurves[0](r), matrixCurves[1](g), matrixCurves[2](b))
+			if matrix.map({ $0.map(\.bitPattern) }) != Self.identity {
+				let m = matrix
+				(r, g, b) = (
+					m[0][0] * r + m[0][1] * g + m[0][2] * b + m[0][3],
+					m[1][0] * r + m[1][1] * g + m[1][2] * b + m[1][3],
+					m[2][0] * r + m[2][1] * g + m[2][2] * b + m[2][3]
+				)
+			}
+		}
+		(r, g, b) = (outputCurves[0](r), outputCurves[1](g), outputCurves[2](b))
+		guard pcsIsLab else { return [r, g, b] }
+
+		let lightness = r * 100
+		let chromaA = g * 255 - 128
+		let chromaB = b * 255 - 128
+		let y = (lightness + 16) * (1 / 116)
+		let x = y + chromaA * (1 / 500)
+		let z = y - chromaB * (1 / 200)
+		func f(_ t: Float) -> Float {
+			t * t * t > 0.008856 ? t * t * t : (t - 16 / 116) * (1 / 7.787)
+		}
+		return [f(x) * 0.9642, f(y), f(z) * 0.8249]
+	}
+
+	private static let identity: [[UInt32]] = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
+		.map { $0.map { Float($0).bitPattern } }
+
+	/// The `clut` stage of skcms_Transform (Transform_inl.h:685-770): multilinear
+	/// interpolation with the last input varying fastest, summing the corners of
+	/// the cell from the origin in skcms's weight-multiplication order.
+	private func interpolate(_ inputs: [Float]) -> (Float, Float, Float) {
+		let dimensions = gridPoints.count
+		var index = [Int](repeating: 0, count: 8)
+		var weight = [Float](repeating: 0, count: 8)
+		var stride = 1
+		for i in (0..<dimensions).reversed() {
+			let x = inputs[i] * Float(gridPoints[i] - 1)
+			let low = Int(x)
+			let high = Int(Float(bitPattern: (x + 1).bitPattern - 1))
+			index[i] = low * stride
+			index[i + 4] = high * stride
+			stride *= gridPoints[i]
+			let t = x - Float(low)
+			weight[i] = 1 - t
+			weight[i + 4] = t
+		}
+		var (r, g, b): (Float, Float, Float) = (0, 0, 0)
+		for corner in 0..<(1 << dimensions) {
+			var at = index[(corner & 1) * 4]
+			var w = weight[(corner & 1) * 4]
+			if dimensions > 3 {
+				at += index[3 + (corner & 8) / 2]
+				w *= weight[3 + (corner & 8) / 2]
+			}
+			if dimensions > 2 {
+				at += index[2 + (corner & 4)]
+				w *= weight[2 + (corner & 4)]
+			}
+			if dimensions > 1 {
+				at += index[1 + (corner & 2) * 2]
+				w *= weight[1 + (corner & 2) * 2]
+			}
+			r += w * grid[3 * at]
+			g += w * grid[3 * at + 1]
+			b += w * grid[3 * at + 2]
+		}
+		return (r, g, b)
 	}
 }
 
@@ -426,12 +501,28 @@ enum ICCSource: Equatable, Sendable {
 	case matrixTRC(curves: [ICCCurve], toXYZD50: [[Float]])
 	case lookupTable(ICCLookupTable)
 
+	/// The inverse skcms computes of the XYZD50 destination's identity matrix.
+	private static let destinationFromXYZ = ICCProfile.invert([
+		[1, 0, 0], [0, 1, 0], [0, 0, 1],
+	])!
+
 	/// The XYZD50 value skcms_Transform produces from one RGB_fff opaque pixel
 	/// to the XYZD50 profile in RGB_fff: CMYK inputs inverted with K = 0, other
 	/// inputs with the fourth channel 1, then the identity XYZD50 matrix skcms
 	/// still multiplies through after an A2B, and no final clamp
 	/// (skcms.cc:2819-2828, 2953-2986).
 	func xyzD50(_ rgb: [Float], cmyk: Bool) -> [Float] {
-		fatalError("not yet implemented")
+		let channels: [Float] = cmyk ? rgb.map { 1 - $0 } + [0] : rgb + [1]
+		switch self {
+		case .matrixTRC(let curves, let toXYZD50):
+			return ICCProfile.product(
+				toXYZD50, (0..<3).map { curves[$0](channels[$0]) })
+		case .lookupTable(let table):
+			let xyz = table(channels)
+			let m = Self.destinationFromXYZ
+			return (0..<3).map {
+				m[$0][0] * xyz[0] + m[$0][1] * xyz[1] + m[$0][2] * xyz[2]
+			}
+		}
 	}
 }

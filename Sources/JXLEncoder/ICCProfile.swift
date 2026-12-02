@@ -268,7 +268,7 @@ public struct ICCProfile: Equatable, Sendable {
 
 	/// `skcms_Matrix3x3_invert` (skcms.cc:1912-1967), including its rejection
 	/// of a zero determinant or a non-float reciprocal.
-	private static func invert(_ m: [[Float]]) -> [[Float]]? {
+	static func invert(_ m: [[Float]]) -> [[Float]]? {
 		let (a00, a01, a02) = (Double(m[0][0]), Double(m[1][0]), Double(m[2][0]))
 		let (a10, a11, a12) = (Double(m[0][1]), Double(m[1][1]), Double(m[2][1]))
 		let (a20, a21, a22) = (Double(m[0][2]), Double(m[1][2]), Double(m[2][2]))
@@ -320,7 +320,7 @@ public struct ICCProfile: Equatable, Sendable {
 	}
 
 	/// `MatrixProduct` (jxl_cms.cc:437-445), in its float arithmetic.
-	private static func product(_ m: [[Float]], _ v: [Float]) -> [Float] {
+	static func product(_ m: [[Float]], _ v: [Float]) -> [Float] {
 		m.map { row in (0..<3).reduce(Float(0)) { $0 + row[$1] * v[$1] } }
 	}
 
