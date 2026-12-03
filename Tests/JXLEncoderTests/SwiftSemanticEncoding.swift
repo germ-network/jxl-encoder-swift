@@ -71,7 +71,7 @@ enum SwiftSemanticEncoding {
 			width: linear.width, height: linear.height, distance: distance,
 			transfer: .linear, sampleFormat: .float32,
 			stripeAt: {
-				PlaneBuffer.copyAndPad(source: pixels, sourceWidth: width, rect: $0)
+				paddedFloatStripe(source: pixels, sourceWidth: width, rect: $0)
 			}, altering: altering)
 	}
 	private static func compose(
@@ -88,7 +88,8 @@ enum SwiftSemanticEncoding {
 		var writer = BitWriter()
 		try ImageHeader.write(
 			width: width, height: height, transferFunction: transfer,
-			sampleFormat: sampleFormat, to: &writer)
+			xybEncoded: true, isGrayscale: false, sampleFormat: sampleFormat,
+			to: &writer)
 		var dcCode: EntropyCode? = nil
 		var sections = Array(
 			repeating: SectionWriter(),

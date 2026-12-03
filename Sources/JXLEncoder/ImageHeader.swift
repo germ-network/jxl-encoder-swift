@@ -8,12 +8,12 @@
 //
 
 /// How the decoder should interpret the sample values it reconstructs.
-public enum TransferFunction: Sendable {
-	/// What libjxl-tiny hardcodes. Kept so output stays byte-comparable with
-	/// the reference encoder during differential testing.
+enum TransferFunction: Sendable {
+	/// Serves the full-libjxl linear crosscheck, whose input is already linear
+	/// (Reference/harness/src/cmd_encode.cc:57). Production never signals it.
 	case linear
-	/// Production default: input arrives as 8-bit sRGB, so the decoder should
-	/// hand back sRGB rather than 16-bit linear.
+	/// What production always signals: input arrives as 8-bit sRGB, so the
+	/// decoder should hand back sRGB rather than 16-bit linear.
 	case sRGB
 
 	var enumValue: UInt64 {
@@ -43,13 +43,13 @@ public enum ImageHeader {
 	static let maxDimension = 1 << 30
 	static let maxArea: UInt64 = 1 << 40
 
+	/// Writes the codestream signature and image metadata. The colour encoding
+	/// is always sRGB. `xybEncoded` is false when the frame carries a JPEG's own
+	/// YCbCr coefficients rather than XYB; it also decides whether the frame
+	/// header carries a colour-transform field at all, so the two must agree.
 	public static func write(
 		width: Int,
 		height: Int,
-		transferFunction: TransferFunction,
-		/// False when the frame carries a JPEG's own YCbCr coefficients rather
-		/// than XYB. It also decides whether the frame header carries a
-		/// colour-transform field at all, so the two must agree.
 		xybEncoded: Bool = true,
 		/// The sample type the input arrives in; the header declares it, as
 		/// libjxl copies the input's bit depth (encode.cc:1316-1333).
@@ -57,7 +57,7 @@ public enum ImageHeader {
 		to writer: inout BitWriter
 	) throws {
 		try write(
-			width: width, height: height, transferFunction: transferFunction,
+			width: width, height: height, transferFunction: .sRGB,
 			xybEncoded: xybEncoded, isGrayscale: false, sampleFormat: sampleFormat,
 			to: &writer)
 	}

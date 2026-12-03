@@ -55,30 +55,4 @@ enum Quantizer {
 		}
 		return out
 	}
-
-	/// Quantizes every block of a plane laid out in block-raster order, as
-	/// produced by `DCT.forwardBlocks`.
-	static func quantizePlane(
-		coefficients: [Float],
-		channel: Int,
-		quant: Int32,
-		scale: Float,
-		matrixMultiplier: Float = 1.0
-	) -> [Int32] {
-		let matrix = QuantMatrices.inverseMatrix(channel: channel)
-		var out = [Int32](repeating: 0, count: coefficients.count)
-		for block in 0..<(coefficients.count / DCT.blockSize) {
-			let base = block * DCT.blockSize
-			let quantized = quantizeBlockAC(
-				coefficients: coefficients[base..<base + DCT.blockSize],
-				channel: channel,
-				inverseMatrix: matrix,
-				quant: quant,
-				scale: scale,
-				matrixMultiplier: matrixMultiplier
-			)
-			for i in 0..<DCT.blockSize { out[base + i] = quantized[i] }
-		}
-		return out
-	}
 }

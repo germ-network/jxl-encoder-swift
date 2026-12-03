@@ -483,8 +483,7 @@ public enum Encoder {
 	/// from the original value. Lower targets mean higher quality; this VarDCT encoder is lossy.
 	public static func encode(
 		_ image: ImageBuffer,
-		distance: Float,
-		transferFunction: TransferFunction = .sRGB
+		distance: Float
 	) throws -> [UInt8] {
 		let params = try DistanceParams(distance: distance)
 		let pixelFrame = preparePixelFrame(
@@ -493,8 +492,7 @@ public enum Encoder {
 
 		var writer = BitWriter()
 		try ImageHeader.write(
-			width: image.width, height: image.height,
-			transferFunction: transferFunction, to: &writer)
+			width: image.width, height: image.height, to: &writer)
 		try encodeFrame(
 			pixelFrame: pixelFrame,
 			params: params, writer: &writer)
@@ -520,8 +518,7 @@ extension Encoder {
 	/// single group and there is nothing to overlap.
 	public static func encodeConcurrently(
 		_ image: ImageBuffer,
-		distance: Float,
-		transferFunction: TransferFunction = .sRGB
+		distance: Float
 	) async throws -> [UInt8] {
 		let params = try DistanceParams(distance: distance)
 		let pixelFrame = preparePixelFrame(
@@ -531,8 +528,7 @@ extension Encoder {
 
 		var writer = BitWriter()
 		try ImageHeader.write(
-			width: image.width, height: image.height,
-			transferFunction: transferFunction, to: &writer)
+			width: image.width, height: image.height, to: &writer)
 
 		var sections = initialPixelSections(dim: dim)
 

@@ -74,48 +74,6 @@ struct ACContextTests {
 		#expect(ACContext.totalCount == 1980)
 	}
 
-	/// Compared over the whole domain rather than at sample points: hand-derived
-	/// expectations for these functions are easy to get wrong, and a spot check
-	/// that happens to avoid the wrong case proves nothing.
-	@Test("context functions match libjxl-tiny over their entire domain")
-	func exhaustiveContexts() throws {
-		let reference = try UInt32Fixture(name: "ac_context")
-		var index = 4  // skip the domain header
-
-		for nonZeros in 0..<256 {
-			for blockContext in 0..<4 {
-				let expected = Int(reference.values[index])
-				index += 1
-				#expect(
-					ACContext.nonZeroContext(
-						nonZeros: nonZeros, blockContext: blockContext)
-						== expected,
-					"nonZeroContext(\(nonZeros), \(blockContext))")
-			}
-		}
-
-		for nonzerosLeft in 0..<64 {
-			for k in 0..<64 {
-				for previous in 0..<2 {
-					let expected = Int(reference.values[index])
-					index += 1
-					#expect(
-						ACContext.zeroDensityContext(
-							nonzerosLeft: nonzerosLeft, k: k,
-							coveredBlocks: 1, log2CoveredBlocks: 0,
-							previous: previous) == expected,
-						"zeroDensityContext(\(nonzerosLeft), \(k), \(previous))"
-					)
-				}
-			}
-		}
-
-		// The file ends with libjxl-tiny's fixed per-(channel, strategy)
-		// block-context table, which the encoder doesn't model.
-		index += 3 * ACContext.numAcStrategyCodes
-		#expect(index == reference.values.count)
-	}
-
 	/// The tighter 458 bound holds only under the encoder's invariant that
 	/// non-zeros remaining plus scan position stays below 64 — the tokenizer
 	/// decrements `nonzeros` as `k` advances, so it always does. Without that

@@ -205,14 +205,15 @@ struct SemanticFixtureTests {
 			let params = try DistanceParams(distance: entry.distance)
 			let pixelFrame = Encoder.preparePixelFrame(
 				stripeAt: {
-					PlaneBuffer.copyAndPad(
+					paddedFloatStripe(
 						source: pixels, sourceWidth: width, rect: $0)
 				},
 				width: input.width, height: input.height, params: params)
 			var writer = BitWriter()
 			try ImageHeader.write(
 				width: input.width, height: input.height, transferFunction: .linear,
-				sampleFormat: .float32, to: &writer)
+				xybEncoded: true, isGrayscale: false, sampleFormat: .float32,
+				to: &writer)
 			try Encoder.encodeFrame(
 				pixelFrame: pixelFrame, params: params,
 				writer: &writer)
@@ -327,7 +328,7 @@ struct SemanticMutationTests {
 		let params = try DistanceParams(distance: 1)
 		let pixelFrame = Encoder.preparePixelFrame(
 			stripeAt: {
-				PlaneBuffer.copyAndPad(
+				paddedFloatStripe(
 					source: pixels, sourceWidth: width, rect: $0)
 			},
 			width: input.width, height: input.height, params: params)

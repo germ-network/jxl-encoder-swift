@@ -88,7 +88,7 @@ struct FixtureProvenanceTests {
 	}
 
 	@Test(
-		"full-libjxl rows cite the pinned commit; inherited-tiny rows say unpinned",
+		"full-libjxl rows cite the pinned commit",
 		.enabled(if: PackageCheckout.isAvailable))
 	func upstreamMatchesOrigin() throws {
 		let pin = try PinRecord(contentsOf: RepositoryLayout.pinRecord)
@@ -103,11 +103,6 @@ struct FixtureProvenanceTests {
 					#expect(
 						row.upstream.contains(pinnedCommit),
 						"full-libjxl row \(row.path) must cite \(pinnedCommit): \(row.upstream)"
-					)
-				case .inheritedTiny:
-					#expect(
-						row.upstream.contains("unpinned"),
-						"inherited-tiny row \(row.path) must cite 'unpinned': \(row.upstream)"
 					)
 				default:
 					break
@@ -130,12 +125,17 @@ struct FixtureProvenanceTests {
 	func malformedRowThrows() throws {
 		// Wrong column count (9 columns)
 		let wrongCols =
-			"path\tfixture\t\(String(repeating: "a", count: 64))\tinherited-tiny\tgen\tinv\tin\tupstream\tconfig"
+			"path\tfixture\t\(String(repeating: "a", count: 64))\thand-supplied\tgen\tinv\tin\tupstream\tconfig"
 		#expect(throws: Error.self) { try ProvenanceManifest(text: wrongCols) }
 
 		// Bad kind
-		let badKind = "path\tnotakind\t-\tinherited-tiny\tgen\tinv\tin\tupstream\tconfig\t-"
+		let badKind = "path\tnotakind\t-\thand-supplied\tgen\tinv\tin\tupstream\tconfig\t-"
 		#expect(throws: Error.self) { try ProvenanceManifest(text: badKind) }
+
+		// The retired libjxl-tiny origin
+		let retiredOrigin =
+			"path\tinline\t-\tinherited-tiny\tgen\tinv\tin\tupstream\tconfig\t-"
+		#expect(throws: Error.self) { try ProvenanceManifest(text: retiredOrigin) }
 
 		// Bad origin
 		let badOrigin = "path\tinline\t-\tnotanorigin\tgen\tinv\tin\tupstream\tconfig\t-"
@@ -143,22 +143,22 @@ struct FixtureProvenanceTests {
 
 		// SHA present on inline row
 		let shaOnInline =
-			"path\tinline\t\(String(repeating: "a", count: 64))\tinherited-tiny\tgen\tinv\tin\tupstream\tconfig\t-"
+			"path\tinline\t\(String(repeating: "a", count: 64))\thand-supplied\tgen\tinv\tin\tupstream\tconfig\t-"
 		#expect(throws: Error.self) { try ProvenanceManifest(text: shaOnInline) }
 
 		// SHA missing on fixture row
 		let shaMissing =
-			"path\tfixture\t-\tinherited-tiny\tgen\tinv\tin\tupstream\tconfig\t-"
+			"path\tfixture\t-\thand-supplied\tgen\tinv\tin\tupstream\tconfig\t-"
 		#expect(throws: Error.self) { try ProvenanceManifest(text: shaMissing) }
 
 		// Bad SHA format (uppercase)
 		let badSha =
-			"path\tfixture\t\(String(repeating: "A", count: 64))\tinherited-tiny\tgen\tinv\tin\tupstream\tconfig\t-"
+			"path\tfixture\t\(String(repeating: "A", count: 64))\thand-supplied\tgen\tinv\tin\tupstream\tconfig\t-"
 		#expect(throws: Error.self) { try ProvenanceManifest(text: badSha) }
 
 		// Empty required field (e.g. empty generator)
 		let emptyGenerator =
-			"path\tinline\t-\tinherited-tiny\t\tinv\tin\tupstream\tconfig\t-"
+			"path\tinline\t-\thand-supplied\t\tinv\tin\tupstream\tconfig\t-"
 		#expect(throws: Error.self) { try ProvenanceManifest(text: emptyGenerator) }
 	}
 
@@ -196,11 +196,9 @@ struct FixtureProvenanceTests {
 		let paths = inlineRows.map(\.path)
 		#expect(Set(paths).count == paths.count, "Inline rows must have unique paths")
 
-		// Expected inline tests from plan.md
+		// Inline rows that must stay in the manifest
 		let expectedInlineTests = [
-			"Tests/JXLEncoderTests/EntropyTests.swift",
-			"Tests/JXLEncoderTests/ImageHeaderTests.swift",
-			"Tests/JXLEncoderTests/DistanceParamsTests.swift",
+			"Tests/JXLEncoderTests/DistanceParamsTests.swift"
 		]
 		for expected in expectedInlineTests {
 			#expect(

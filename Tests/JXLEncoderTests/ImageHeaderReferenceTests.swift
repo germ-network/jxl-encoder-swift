@@ -141,7 +141,7 @@ struct ImageHeaderReferenceTests {
 		func write(_ width: Int, _ height: Int) throws {
 			var writer = BitWriter()
 			try ImageHeader.write(
-				width: width, height: height, transferFunction: .sRGB, to: &writer)
+				width: width, height: height, to: &writer)
 		}
 		let side = 1 << 30
 		try write(side, 1)
@@ -269,8 +269,7 @@ struct ImageHeaderReferenceTests {
 	func jpegHeaderMatchesCjxl() throws {
 		var writer = BitWriter()
 		try ImageHeader.write(
-			width: 513, height: 267, transferFunction: .sRGB, xybEncoded: false,
-			to: &writer)
+			width: 513, height: 267, xybEncoded: false, to: &writer)
 		let header = writer.take()
 		let fixture = try JPEGParserTests.fixture("ac_entropy_jpeg_2x1", "jxl")
 		#expect(Array(fixture.prefix(header.count)) == header)

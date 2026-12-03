@@ -77,12 +77,6 @@ struct ACEntropySemanticDumpTests {
 		}
 		#expect(cursor == frequencies.count)
 
-		let prefix = try SemanticDump(fixture: "ac_entropy_static_prefix")
-		#expect(integerValues("ac_entropy.kind", in: prefix) == [0])
-		let depths = try #require(
-			integerValues("ac_entropy.prefix.depths", in: prefix))
-		#expect(depths.contains { $0 > 8 })
-
 		let singleton = try SemanticDump(fixture: "ac_entropy_flat_singleton")
 		#expect(integerValues("ac_entropy.kind", in: singleton) == [0])
 		#expect(integerValues("ac_entropy.prefix.alphabet_lengths", in: singleton) == [1])

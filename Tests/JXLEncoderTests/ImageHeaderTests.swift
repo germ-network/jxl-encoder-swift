@@ -2,11 +2,9 @@ import Testing
 
 @testable import JXLEncoder
 
-/// Expected bytes are the leading header of real `cjxl_tiny` output, so these
-/// are differential tests against the reference encoder rather than against our
-/// own reading of the spec. Header length is 11 bytes when a dimension needs
-/// the 13-bit size selector (600) and 10 bytes when 9 bits suffice (200, 512).
-/// The unprofiled 64×64 goldens were captured from the writer before ICC support.
+/// Header-writer tests that read the written bits back field by field, following
+/// libjxl's field coders; byte-exact comparison against full-libjxl output is in
+/// `ImageHeaderReferenceTests`.
 @Suite("ImageHeader")
 struct ImageHeaderTests {
 	struct HeaderBits {
@@ -85,7 +83,8 @@ struct ImageHeaderTests {
 	) throws -> [UInt8] {
 		var w = BitWriter()
 		try ImageHeader.write(
-			width: width, height: height, transferFunction: transferFunction, to: &w)
+			width: width, height: height, transferFunction: transferFunction,
+			xybEncoded: true, isGrayscale: false, to: &w)
 		return w.take()
 	}
 

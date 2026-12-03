@@ -52,7 +52,6 @@ extension Encoder {
 	public static func encode(
 		_ image: ImageBuffer,
 		distance: Float,
-		transferFunction: TransferFunction = .sRGB,
 		runner: any ParallelRunner
 	) throws -> [UInt8] {
 		let maximumWorkers = runner.maximumWorkers
@@ -67,8 +66,7 @@ extension Encoder {
 
 		var writer = BitWriter()
 		try ImageHeader.write(
-			width: image.width, height: image.height,
-			transferFunction: transferFunction, to: &writer)
+			width: image.width, height: image.height, to: &writer)
 		var sections = initialPixelSections(dim: dim)
 		let computes = Self.computePixelGroups(
 			pixelFrame: pixelFrame, params: params, runner: runner,

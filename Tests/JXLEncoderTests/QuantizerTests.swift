@@ -32,11 +32,20 @@ struct QuantizerTests {
 				Issue.record("missing channel \(channel) reference")
 				continue
 			}
-			let actual = Quantizer.quantizePlane(
-				coefficients: input.planes[channel], channel: channel,
-				quant: Self.quant, scale: Self.scale,
-				matrixMultiplier: multipliers[channel])
-			#expect(actual.map(Int64.init) == field, "channel \(channel)")
+			let matrix = QuantMatrices.inverseMatrix(channel: channel)
+			var actual = [Int64]()
+			for base in stride(
+				from: 0, to: input.planes[channel].count, by: DCT.blockSize)
+			{
+				actual += Quantizer.quantizeBlockAC(
+					coefficients: input.planes[channel][
+						base..<base + DCT.blockSize],
+					channel: channel, inverseMatrix: matrix,
+					quant: Self.quant, scale: Self.scale,
+					matrixMultiplier: multipliers[channel]
+				).map(Int64.init)
+			}
+			#expect(actual == field, "channel \(channel)")
 		}
 	}
 
@@ -90,9 +99,10 @@ struct QuantizerTests {
 		// a large DC coefficient still quantizes to nothing
 		var coefficients = [Float](repeating: 0, count: DCT.blockSize)
 		coefficients[0] = 1000
-		let out = Quantizer.quantizePlane(
-			coefficients: coefficients, channel: 1, quant: Self.quant, scale: Self.scale
-		)
+		let out = Quantizer.quantizeBlockAC(
+			coefficients: coefficients[...], channel: 1,
+			inverseMatrix: QuantMatrices.inverseMatrix(channel: 1),
+			quant: Self.quant, scale: Self.scale)
 		#expect(out[0] == 0)
 	}
 
