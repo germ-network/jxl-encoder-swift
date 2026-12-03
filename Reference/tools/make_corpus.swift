@@ -47,7 +47,8 @@ case "normalize":
 	let inPath = CommandLine.arguments[2]
 	let outDir = CommandLine.arguments[3]
 	let name = CommandLine.arguments[4]
-	var (w, h, rgba) = redraw(inPath)
+	let (w, h, pixels) = redraw(inPath)
+	var rgba = pixels
 	let rebuilt = rgba.withUnsafeMutableBytes { buffer -> CGImage in
 		CGContext(
 			data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,

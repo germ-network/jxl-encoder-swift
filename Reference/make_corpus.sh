@@ -16,7 +16,7 @@
 # and 3, decodes with $DJXL_REFERENCE (never found on PATH), and prints bytes,
 # bits per pixel and mean absolute error (0-255). With $CJXL_REFERENCE set it
 # also prints cjxl -e 4 at the same distances (both CLIs need --quiet support,
-# libjxl 0.8 or later). The report is a diagnostic: it
+# libjxl 0.7 or later). The report is a diagnostic: it
 # exits 0 whatever the numbers are.
 set -euo pipefail
 
