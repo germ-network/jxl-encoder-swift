@@ -285,50 +285,39 @@
 			#expect(decoded.samples.count * MemoryLayout<Float>.size > 32 * 32 * 3)
 		}
 
-		@Test("PFM parsing keeps byte order, scale and top-down rows")
-		func pfmParsing() throws {
-			// Two rows of one pixel, stored bottom row first: (1, 2, 3) is the bottom row.
+		@Test("NumPy parsing keeps shape, byte order and row order")
+		func npyParsing() throws {
 			let values: [Float] = [1, 2, 3, 4, 5, 6]
-			let topDown: [Float] = [4, 5, 6, 1, 2, 3]
-			func pfm(
-				magic: String = "PF", scale: String, bigEndian: Bool, count: Int = 6
+			func npy(
+				descr: String = "<f4", shape: String = "1, 2, 1, 3", count: Int = 6
 			) -> Data {
-				var data = Data("\(magic)\n1 2\n\(scale)\n".utf8)
+				let header =
+					"{'descr': '\(descr)', 'fortran_order': False, 'shape': (\(shape)), }\n"
+				var data = Data([0x93, 0x4E, 0x55, 0x4D, 0x50, 0x59, 1, 0])
+				data.append(contentsOf: [
+					UInt8(header.utf8.count % 256),
+					UInt8(header.utf8.count / 256),
+				])
+				data.append(contentsOf: header.utf8)
 				for value in values.prefix(count) {
-					let bits =
-						bigEndian
-						? value.bitPattern.bigEndian
-						: value.bitPattern.littleEndian
-					withUnsafeBytes(of: bits) { data.append(contentsOf: $0) }
+					withUnsafeBytes(of: value.bitPattern.littleEndian) {
+						data.append(contentsOf: $0)
+					}
 				}
 				return data
 			}
-			#expect(
-				try ExternalDecoder.DecodedPixels(
-					pfm: pfm(scale: "-1.0", bigEndian: false)
-				)
-				.samples == topDown)
-			#expect(
-				try ExternalDecoder.DecodedPixels(
-					pfm: pfm(scale: "1.0", bigEndian: true)
-				)
-				.samples == topDown)
-			#expect(
-				try ExternalDecoder.DecodedPixels(
-					pfm: pfm(scale: "-2.0", bigEndian: false)
-				)
-				.samples == topDown.map { $0 * 2 })
-			#expect(throws: ExternalDecoder.DecodedPixels.MalformedPFM.self) {
-				try ExternalDecoder.DecodedPixels(
-					pfm: pfm(magic: "Pf", scale: "-1.0", bigEndian: false))
-			}
-			#expect(throws: ExternalDecoder.DecodedPixels.MalformedPFM.self) {
-				try ExternalDecoder.DecodedPixels(
-					pfm: pfm(scale: "-1.0", bigEndian: false, count: 5))
-			}
-			#expect(throws: ExternalDecoder.DecodedPixels.MalformedPFM.self) {
-				try ExternalDecoder.DecodedPixels(
-					pfm: pfm(scale: "-1.0", bigEndian: false) + Data([0]))
+			let decoded = try ExternalDecoder.DecodedPixels(npy: npy())
+			#expect(decoded.width == 1)
+			#expect(decoded.height == 2)
+			#expect(decoded.samples == values)
+			for malformed in [
+				npy(descr: ">f4"), npy(shape: "1, 2, 1, 1"),
+				npy(shape: "2, 1, 1, 3"),
+				npy(count: 5), npy() + Data([0]),
+			] {
+				#expect(throws: ExternalDecoder.DecodedPixels.MalformedNPY.self) {
+					try ExternalDecoder.DecodedPixels(npy: malformed)
+				}
 			}
 		}
 

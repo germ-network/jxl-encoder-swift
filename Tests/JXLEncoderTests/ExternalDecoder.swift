@@ -44,65 +44,55 @@
 
 		/// Three-channel samples in the image's colour encoding, top row first.
 		struct DecodedPixels {
-			struct MalformedPFM: Error {}
+			struct MalformedNPY: Error {}
 
 			var width: Int
 			var height: Int
 			var samples: [Float]
 
-			/// Parses a three-channel `PF` PFM, flipping it to top-down rows.
-			/// Grey `Pf` is rejected.
-			init(pfm: Data) throws {
-				let bytes = [UInt8](pfm)
-				var offset = 0
-				func token() throws -> String {
-					while offset < bytes.count && bytes[offset] <= 32 {
-						offset += 1
-					}
-					let start = offset
-					while offset < bytes.count && bytes[offset] > 32 {
-						offset += 1
-					}
-					guard start < offset else { throw MalformedPFM() }
-					return String(
-						decoding: bytes[start..<offset], as: UTF8.self)
+			/// Parses djxl's NumPy output: version 1.0, little-endian float32,
+			/// C order, shape (1, height, width, 3). Anything else is rejected.
+			init(npy: Data) throws {
+				let bytes = [UInt8](npy)
+				let magic: [UInt8] = [0x93, 0x4E, 0x55, 0x4D, 0x50, 0x59, 1, 0]
+				guard bytes.count >= 10, Array(bytes[0..<8]) == magic else {
+					throw MalformedNPY()
 				}
-				guard try token() == "PF", let width = Int(try token()),
-					let height = Int(try token()),
-					let scale = Float(try token()),
-					scale != 0
-				else { throw MalformedPFM() }
-				offset += 1
-				let pixelCount = width * height * 3
-				guard bytes.count - offset == pixelCount * MemoryLayout<Float>.size
-				else {
-					throw MalformedPFM()
-				}
-				let output = (0..<pixelCount).map { index -> Float in
-					let byte = offset + index * 4
-					let word =
-						UInt32(bytes[byte]) | UInt32(bytes[byte + 1]) << 8
-						| UInt32(bytes[byte + 2]) << 16 | UInt32(
-							bytes[byte + 3]) << 24
-					let bits = scale < 0 ? word : word.byteSwapped
-					return Float(bitPattern: bits) * abs(scale)
-				}
-				var topDown = [Float](repeating: 0, count: pixelCount)
-				for y in 0..<height {
-					let sourceY = height - y - 1
-					topDown.replaceSubrange(
-						y * width * 3..<(y + 1) * width * 3,
-						with: output[
-							sourceY * width * 3..<(sourceY + 1) * width
-								* 3])
-				}
+				let headerLength = Int(bytes[8]) | Int(bytes[9]) << 8
+				let dataStart = 10 + headerLength
+				guard bytes.count >= dataStart else { throw MalformedNPY() }
+				let header = String(decoding: bytes[10..<dataStart], as: UTF8.self)
+				guard header.contains("'descr': '<f4'"),
+					header.contains("'fortran_order': False"),
+					let open = header.range(of: "'shape': ("),
+					let close = header[open.upperBound...].firstIndex(of: ")")
+				else { throw MalformedNPY() }
+				let shape = header[open.upperBound..<close]
+					.split(separator: ",")
+					.map { Int($0.trimmingCharacters(in: .whitespaces)) }
+				guard shape.count == 4, shape[0] == 1, shape[3] == 3,
+					let height = shape[1], let width = shape[2]
+				else { throw MalformedNPY() }
+				let sampleCount = width * height * 3
+				guard
+					bytes.count - dataStart == sampleCount
+						* MemoryLayout<Float>.size
+				else { throw MalformedNPY() }
 				self.width = width
 				self.height = height
-				self.samples = topDown
+				self.samples = (0..<sampleCount).map { index in
+					let byte = dataStart + index * 4
+					return Float(
+						bitPattern: UInt32(bytes[byte]) | UInt32(
+							bytes[byte + 1]) << 8
+							| UInt32(bytes[byte + 2]) << 16
+							| UInt32(bytes[byte + 3]) << 24)
+				}
 			}
 		}
 
-		/// Decodes a codestream with djxl to PFM.
+		/// Decodes a codestream with djxl to NumPy float32. djxl 0.7's PFM
+		/// writer rejects 8-bit images (it packs float16, then demands 32 bits).
 		static func decodePixels(_ codestream: [UInt8], binary: String) throws
 			-> DecodedPixels
 		{
@@ -112,7 +102,7 @@
 				at: directory, withIntermediateDirectories: true)
 			defer { try? FileManager.default.removeItem(at: directory) }
 			let input = directory.appendingPathComponent("input.jxl")
-			let output = directory.appendingPathComponent("output.pfm")
+			let output = directory.appendingPathComponent("output.npy")
 			try Data(codestream).write(to: input)
 
 			let process = Process()
@@ -124,7 +114,7 @@
 			guard process.terminationStatus == 0 else {
 				throw DecoderFailure(status: process.terminationStatus)
 			}
-			return try DecodedPixels(pfm: Data(contentsOf: output))
+			return try DecodedPixels(npy: Data(contentsOf: output))
 		}
 	}
 #endif
