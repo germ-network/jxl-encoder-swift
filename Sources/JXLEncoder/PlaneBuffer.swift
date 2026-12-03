@@ -144,4 +144,18 @@ public enum PlaneBuffer {
 
 		return PaddedStripe(width: paddedWidth, height: paddedHeight, planes: planes)
 	}
+
+	/// Pads a plane whose top-left `width`×`height` samples are filled, in
+	/// place, by repeating the last real column, then the last real row.
+	/// Rows first, so the bottom-right corner comes from the last real pixel
+	/// (libjxl image_ops.cc PadImageToBlockMultipleInPlace).
+	static func replicateEdges(
+		_ plane: inout [Float],
+		width: Int,
+		height: Int,
+		paddedWidth: Int,
+		paddedHeight: Int
+	) {
+		fatalError("contract: implemented in S2")
+	}
 }
