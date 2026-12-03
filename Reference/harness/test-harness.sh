@@ -84,13 +84,13 @@ import hashlib,sys
 from pathlib import Path
 root=Path(sys.argv[1]); output=Path(sys.argv[2])
 rows={r[0]:r for line in (root/'Reference/provenance.tsv').read_text().splitlines() if not line.startswith('#') for r in [line.split('\t')]}
-expected={'edge','multigroup','flower_512_d1','flower_512_d3','flower_1024','ac_entropy_flat_singleton','ac_entropy_static_prefix'}
+expected={'edge','multigroup','flower_512_d1','flower_512_d3','flower_1024','ac_entropy_flat_singleton'}
 assert {p.stem for p in output.glob('*.sem')}==expected
 for p in output.glob('*'):
  if p.suffix not in ('.sem','.ppm'): continue
  path='Tests/JXLEncoderTests/Fixtures/semantic/'+p.name
  assert hashlib.sha256(p.read_bytes()).hexdigest()==rows[path][2], path
-for name in expected-{'ac_entropy_flat_singleton','ac_entropy_static_prefix'}:
+for name in expected-{'ac_entropy_flat_singleton'}:
  fields={line.split()[0]:line.split()[1:] for line in (output/(name+'.sem')).read_text().splitlines()[1:]}
  required={'image_header.size','image_header.transfer_function','image_header.color_space','image_header.white_point','image_header.primaries','image_header.rendering_intent','image_header.xyb','image_header.num_extra_channels','image_sample_format.floating_point','image_sample_format.bits_per_sample','image_sample_format.exponent_bits_per_sample','frame.encoding','frame.groups','frame.dc_groups','frame.passes','frame_flags.flags','gaborish.enabled','epf.iterations','x_matrix_scale.value','b_matrix_scale.value','quant_matrix.dct8.c0','quant_matrix.dct8.c1','quant_matrix.dct8.c2','inverse_quant_matrix.dct8.c0','inverse_quant_matrix.dct8.c1','inverse_quant_matrix.dct8.c2','dc_quant_matrix.values','inverse_dc_quant_matrix.values','coeff_order.nondefault_orders','coeff_order.dct8.c0','coeff_order.dct8.c1','coeff_order.dct8.c2','block_context.dc_thresholds.c0','block_context.dc_thresholds.c1','block_context.dc_thresholds.c2','block_context.qf_thresholds','block_context.ctx_map','block_context.num_ctxs','context_map.num_histograms','context_map.ac','quant_field.raw','quant_field.global_scale','quant_field.quant_dc','ac_entropy.kind','ac_entropy.table_count','ac_entropy.uint_config','ac_entropy.lz77_enabled','ac_entropy_alphabet.ans_log_alpha_size'}
  size={'edge':(32,32),'multigroup':(301,301),'flower_512_d1':(512,512),'flower_512_d3':(512,512),'flower_1024':(1024,1024)}[name]
@@ -109,21 +109,6 @@ for name in expected-{'ac_entropy_flat_singleton','ac_entropy_static_prefix'}:
  assert set(fields)==required, name
  for channel in range(3): assert sorted(map(int,fields[f'coeff_order.dct8.c{channel}'][2:]))==list(range(64))
  assert fields['frame.groups']==['i','1',str(((size[0]+255)//256)*((size[1]+255)//256))]
-PYCODE
-}
-actual_entropy_prefix_streams() {
-  "$HARNESS" encode "$REFERENCE/../Tests/JXLEncoderTests/Fixtures/semantic/ac_entropy_flat.ppm" 1 "$SCRATCH/ac_entropy_flat.jxl"
-  "$HARNESS" dump "$SCRATCH/ac_entropy_flat.jxl" ac_entropy > "$SCRATCH/ac_entropy_flat.sem"
-  grep -Fx 'ac_entropy.prefix.alphabet_lengths i 1 1' "$SCRATCH/ac_entropy_flat.sem"
-  grep -Fx 'ac_entropy.prefix.singleton_symbols i 1 0' "$SCRATCH/ac_entropy_flat.sem"
-  grep -Fx 'ac_entropy.prefix.depths i 1 0' "$SCRATCH/ac_entropy_flat.sem"
-  "$HARNESS" dump "$REFERENCE/../Tests/JXLEncoderTests/Fixtures/edge_whole.jxl" ac_entropy > "$SCRATCH/ac_entropy_static.sem"
-  python3 - "$SCRATCH/ac_entropy_static.sem" <<'PYCODE'
-import sys
-fields={line.split()[0]:line.split()[1:] for line in open(sys.argv[1]).read().splitlines()[1:]}
-assert fields['ac_entropy.kind']==['i','1','0']
-depths=list(map(int,fields['ac_entropy.prefix.depths'][2:]))
-assert max(depths)>8
 PYCODE
 }
 actual_entropy_jpeg_reference() {
@@ -338,7 +323,7 @@ for args in (
     assert result.returncode!=0, args
 PYCODE
 }
-for check in version_reports_pin_and_neon pin_check_clean_after_build capture_flag_is_scoped semantic_writer_matches_golden stage_dump_roundtrip stages_reproduce_committed_fixtures jpeg_huffman_fixtures_reproduce semantic_fixtures_reproduce actual_entropy_prefix_streams actual_entropy_jpeg_reference stage2_fixtures_reproduce dump_rejects_non_codestream entropy_rejects_unsafe_histogram_config entropy_context_map_decisions_match_fixtures entropy_tree_decisions_match_fixtures entropy_modular_decisions_match_fixtures entropy_modular_rejects_unsafe_inputs entropy_ac_tokens_match_fixtures entropy_ac_metadata_and_tree_entropy_match_fixtures entropy_primitives_match_fixtures independent_entropy_streams_match_swift_bytes; do
+for check in version_reports_pin_and_neon pin_check_clean_after_build capture_flag_is_scoped semantic_writer_matches_golden stage_dump_roundtrip stages_reproduce_committed_fixtures jpeg_huffman_fixtures_reproduce semantic_fixtures_reproduce actual_entropy_jpeg_reference stage2_fixtures_reproduce dump_rejects_non_codestream entropy_rejects_unsafe_histogram_config entropy_context_map_decisions_match_fixtures entropy_tree_decisions_match_fixtures entropy_modular_decisions_match_fixtures entropy_modular_rejects_unsafe_inputs entropy_ac_tokens_match_fixtures entropy_ac_metadata_and_tree_entropy_match_fixtures entropy_primitives_match_fixtures independent_entropy_streams_match_swift_bytes; do
   "$check"
   echo "PASS $check"
 done

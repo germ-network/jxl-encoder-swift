@@ -131,25 +131,4 @@ enum DCT {
 		for i in 0..<blockSize { transposed[i] *= scale }
 		return transposed
 	}
-
-	/// Forward DCT of every 8x8 block, emitted in block-raster order so block
-	/// (bx, by) occupies 64 consecutive coefficients.
-	static func forwardBlocks(plane: [Float], width: Int, height: Int) -> [Float] {
-		precondition(
-			width % blockDim == 0 && height % blockDim == 0,
-			"image dimensions must be a multiple of \(blockDim)")
-		let blocksX = width / blockDim
-		let blocksY = height / blockDim
-		var out = [Float](repeating: 0, count: width * height)
-		for by in 0..<blocksY {
-			for bx in 0..<blocksX {
-				let block = forward8x8(
-					pixels: plane, stride: width,
-					originX: bx * blockDim, originY: by * blockDim)
-				let base = (by * blocksX + bx) * blockSize
-				for i in 0..<blockSize { out[base + i] = block[i] }
-			}
-		}
-		return out
-	}
 }

@@ -74,8 +74,6 @@ struct PinRecord {
 enum ProvenanceOrigin: String, CaseIterable {
 	/// Produced by the pinned full libjxl recorded in `libjxl.pin`.
 	case fullLibjxl = "full-libjxl"
-	/// Produced by libjxl-tiny, which is not pinned; frozen until retargeted.
-	case inheritedTiny = "inherited-tiny"
 	/// Produced by libjpeg-turbo's tools at the version the row records.
 	case libjpegTurbo = "libjpeg-turbo"
 	/// Captured from a CPU instruction on the host; only regenerable on that

@@ -103,7 +103,7 @@ struct YCbCrHeaderTests {
 	func xybEncodedBit(xyb: Bool) throws {
 		var writer = BitWriter()
 		try ImageHeader.write(
-			width: 64, height: 64, transferFunction: .sRGB, xybEncoded: xyb,
+			width: 64, height: 64, xybEncoded: xyb,
 			to: &writer)
 		var reader = BitReader(bytes: writer.take())
 

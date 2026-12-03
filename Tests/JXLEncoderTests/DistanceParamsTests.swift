@@ -123,7 +123,7 @@ struct DistanceParamsTests {
 			x0: 0, y0: 0, maxWidth: Geometry.groupDim,
 			maxHeight: Geometry.groupDim, xEnd: input.width, yEnd: input.height)
 		let xyb = AdaptiveQuantPipeline.toXYB(
-			PlaneBuffer.copyAndPad(
+			paddedFloatStripe(
 				source: input.interleaved, sourceWidth: input.width, rect: rect))
 		let boundarySamples: [(Float, UInt32)] = [
 			(Float(2.5).nextDown, 3), (2.5, 3), (Float(2.5).nextUp, 4),

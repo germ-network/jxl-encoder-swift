@@ -37,14 +37,12 @@ struct ConcurrentEncodeTests {
 	}
 
 	@Test(
-		"distance and transfer function carry through",
+		"distance carries through",
 		arguments: [0.5, 1.0, 3.0] as [Float])
-	func parametersCarry(distance: Float) async throws {
+	func distanceCarries(distance: Float) async throws {
 		let image = try Self.image(width: 300, height: 200)
-		let sequential = try Encoder.encode(
-			image, distance: distance, transferFunction: .linear)
-		let concurrent = try await Encoder.encodeConcurrently(
-			image, distance: distance, transferFunction: .linear)
+		let sequential = try Encoder.encode(image, distance: distance)
+		let concurrent = try await Encoder.encodeConcurrently(image, distance: distance)
 		#expect(sequential == concurrent)
 	}
 }

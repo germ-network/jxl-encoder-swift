@@ -641,6 +641,7 @@ extension ImageHeaderTests {
 			try ImageHeader.write(
 				width: result.decisions.width, height: result.decisions.height,
 				transferFunction: result.decisions.transferFunction,
+				xybEncoded: true, isGrayscale: false,
 				sampleFormat: result.decisions.sampleFormat, to: &written)
 			#expect(
 				Array(result.codestream.prefix(written.bytes.count))

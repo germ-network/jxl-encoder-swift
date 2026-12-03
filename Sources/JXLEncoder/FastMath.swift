@@ -2,10 +2,10 @@
 //  FastMath.swift
 //  JXLEncoder
 //
-//  `log2` and `pow2` follow libjxl's lib/jxl/base/fast_math-inl.h; the ratio
-//  helpers below them are libjxl-tiny's. These are deliberately *not* libm: the
-//  quantization weights and entropy cost estimates are built with these exact
-//  approximations, and substituting accurate versions changes them.
+//  `log2`, `pow2` and `pow` follow libjxl's lib/jxl/base/fast_math-inl.h. These
+//  are deliberately *not* libm: the quantization weights and entropy cost
+//  estimates are built with these exact approximations, and substituting
+//  accurate versions changes them.
 //
 
 enum FastMath {
@@ -58,38 +58,5 @@ enum FastMath {
 	/// interpolation uses in place of libm's `pow`.
 	static func pow(_ base: Float, _ exponent: Float) -> Float {
 		pow2(log2(base) * exponent)
-	}
-
-	// Scaling difference between jxl's opsin space and butteraugli's.
-	static let sgMul: Float = 226.048_044_670_588_3
-	static let sgMul2: Float = 1.0 / 73.377_132_366_608_819
-	static let log2Constant: Float = 0.693_147_181
-	/// Includes the correction from `std::log` to log2.
-	static let sgRetMul: Float = sgMul2 * 18.658_093_213_5 * log2Constant
-	static let sgVOffset: Float = 7.146_724_700_03
-
-	/// Ratio of the derivative of jxl's cubic-root opsin space to butteraugli's
-	/// simple-gamma space, letting quantization move between the two.
-	static func ratioOfDerivativesOfCubicRootToSimpleGamma(
-		_ value: Float, invert: Bool
-	) -> Float {
-		let epsilon: Float = 1e-2
-		let v = max(value, 0)
-		let numMul = sgRetMul * 3 * sgMul
-		let vOffset = sgVOffset * log2Constant + epsilon
-		let denMul = log2Constant * sgMul
-
-		let v2 = v * v
-		let num = epsilon.addingProduct(numMul, v2)
-		let den = vOffset.addingProduct(denMul * v, v2)
-		return invert ? num / den : den / num
-	}
-
-	static func maskingSqrt(_ v: Float) -> Float {
-		let logOffset: Float = 26.481_471_032_459_346
-		let mul: Float = 211.507_598_996_380_12
-		// `kMul * 1e8` promotes to double in the reference before narrowing.
-		let mulV = Float(Double(mul) * 1e8)
-		return 0.25 * logOffset.addingProduct(v, mulV.squareRoot()).squareRoot()
 	}
 }
