@@ -115,24 +115,22 @@ struct SynchronousParallelEncodeTests {
 		guard #available(iOS 18, macOS 15, *) else { return }
 		let cases:
 			[(
-				Int, Int, Int, Bool, Float, TransferFunction
+				Int, Int, Int, Bool, Float
 			)] = [
-				(64, 64, 3, false, 1, .sRGB),
-				(256, 256, 3, false, 1, .linear),
-				(301, 301, 3, false, 0.5, .linear),
-				(257, 257, 4, false, 3, .sRGB),
-				(257, 257, 3, true, 10, .linear),
+				(64, 64, 3, false, 1),
+				(256, 256, 3, false, 1),
+				(301, 301, 3, false, 0.5),
+				(257, 257, 4, false, 3),
+				(257, 257, 3, true, 10),
 			]
-		for (width, height, channels, grayscale, distance, transferFunction) in cases {
+		for (width, height, channels, grayscale, distance) in cases {
 			let source = try image(
 				width: width, height: height, channels: channels,
 				grayscale: grayscale)
 			let runner = InlineRunner(maximumWorkers: 3)
-			let serial = try Encoder.encode(
-				source, distance: distance, transferFunction: transferFunction)
+			let serial = try Encoder.encode(source, distance: distance)
 			let parallel = try Encoder.encode(
-				source, distance: distance, transferFunction: transferFunction,
-				runner: runner)
+				source, distance: distance, runner: runner)
 			#expect(parallel == serial)
 			#expect(runner.metrics.state.withLock { $0.calls.count } == 2)
 		}

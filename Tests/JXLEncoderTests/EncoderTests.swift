@@ -21,13 +21,14 @@ struct EncoderTests {
 		var writer = BitWriter()
 		try ImageHeader.write(
 			width: linear.width, height: linear.height,
-			transferFunction: .linear, sampleFormat: .float32, to: &writer)
+			transferFunction: .linear, xybEncoded: true, isGrayscale: false,
+			sampleFormat: .float32, to: &writer)
 		//the fixture is already-linear float data, so feed it straight through
 		//the float stripe reader, bypassing the production 8-bit linearize step
 		let interleaved = linear.interleaved
 		let width = linear.width
 		let stripeAt: @Sendable (Rect) -> PaddedStripe = { rect in
-			PlaneBuffer.copyAndPad(
+			paddedFloatStripe(
 				source: interleaved, sourceWidth: width, rect: rect)
 		}
 		let pixelFrame = Encoder.preparePixelFrame(

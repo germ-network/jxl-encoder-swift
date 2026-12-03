@@ -90,7 +90,7 @@ struct PixelResamplingTests {
 		let singleton = Encoder.preparePixelFrame(
 			stripeAt: { rect in
 				singletonCounter.increment()
-				return PlaneBuffer.copyAndPad(
+				return paddedFloatStripe(
 					source: [Float](repeating: 0.5, count: 3),
 					sourceWidth: 1, rect: rect)
 			},
@@ -108,7 +108,7 @@ struct PixelResamplingTests {
 		let prepared = Encoder.preparePixelFrame(
 			stripeAt: { rect in
 				calls.increment()
-				return PlaneBuffer.copyAndPad(
+				return paddedFloatStripe(
 					source: pixels, sourceWidth: width, rect: rect)
 			},
 			width: width, height: height, params: try DistanceParams(distance: 10))
@@ -119,7 +119,7 @@ struct PixelResamplingTests {
 		#expect(calls.count == 1)
 
 		let originalRect = Rect(x0: 0, y0: 0, width: width, height: height)
-		let padded = PlaneBuffer.copyAndPad(
+		let padded = paddedFloatStripe(
 			source: pixels, sourceWidth: width, rect: originalRect)
 		let expected = PixelDownsampler.downsample2(
 			AdaptiveQuantPipeline.toXYB(padded))
@@ -129,7 +129,7 @@ struct PixelResamplingTests {
 		let lazy = Encoder.preparePixelFrame(
 			stripeAt: { rect in
 				lazyCalls.increment()
-				return PlaneBuffer.copyAndPad(
+				return paddedFloatStripe(
 					source: pixels, sourceWidth: width, rect: rect)
 			},
 			width: width, height: height,

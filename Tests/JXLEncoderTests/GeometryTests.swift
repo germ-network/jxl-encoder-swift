@@ -75,27 +75,24 @@ struct StripePipelineTests {
 		for gx in 0..<dim.widthInGroups {
 			for ty in 0..<dim.heightInTiles {
 				let rect = dim.stripeRect(groupX: gx, tileY: ty)
-				let padded = PlaneBuffer.copyAndPad(
+				let padded = paddedFloatStripe(
 					source: source, sourceWidth: input.width, rect: rect)
 				let xyb = XYB.toXYB(
 					linearRGB: interleaved(padded),
 					pixelCount: padded.width * padded.height)
 				for (c, plane) in [xyb.x, xyb.y, xyb.b].enumerated() {
-					let coefficients = DCT.forwardBlocks(
-						plane: plane, width: padded.width,
-						height: padded.height)
 					for by in 0..<(padded.height / 8) {
 						for bx in 0..<(padded.width / 8) {
-							let local =
-								(by * (padded.width / 8) + bx) * 64
+							let coefficients = DCT.forward8x8(
+								pixels: plane, stride: padded.width,
+								originX: bx * 8, originY: by * 8)
 							let frame =
 								((rect.y0 / 8 + by)
 									* dim.widthInBlocks + rect
 									.x0 / 8 + bx) * 64
 							actual[c].replaceSubrange(
 								frame..<(frame + 64),
-								with: coefficients[
-									local..<(local + 64)])
+								with: coefficients)
 						}
 					}
 				}
@@ -120,7 +117,7 @@ struct StripePipelineTests {
 			1, 1, 1, 2, 2, 2, 3, 3, 3,
 			4, 4, 4, 5, 5, 5, 6, 6, 6,
 		]
-		let padded = PlaneBuffer.copyAndPad(
+		let padded = paddedFloatStripe(
 			source: source, sourceWidth: 3,
 			rect: Rect(x0: 0, y0: 0, width: 3, height: 2))
 

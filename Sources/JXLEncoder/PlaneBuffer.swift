@@ -52,60 +52,17 @@ public struct ChannelPlanes: Sendable {
 }
 
 public enum PlaneBuffer {
-	/// Copies `rect` out of an interleaved source and pads it up to whole
-	/// blocks by repeating the last real column, then the last real row.
+	/// Copies `rect` out of an interleaved 8-bit sRGB source, linearizing on the
+	/// way in, and pads it up to whole blocks by repeating the last real column,
+	/// then the last real row. The whole-image linear plane never has to be
+	/// materialised — the encoder holds only one stripe's worth of floats at a
+	/// time.
 	///
-	/// Order matters: rows are padded first (each row extended to the padded
-	/// width), then whole padded rows are duplicated downward — so the
-	/// bottom-right corner comes from the last real pixel, matching the
-	/// reference.
-	public static func copyAndPad(
-		source: [Float],
-		sourceWidth: Int,
-		channels: Int = 3,
-		rect: Rect
-	) -> PaddedStripe {
-		let paddedWidth = Geometry.roundUp(rect.width, to: Geometry.blockDim)
-		let paddedHeight = Geometry.roundUp(rect.height, to: Geometry.blockDim)
-
-		var planes = [[Float]](
-			repeating: [Float](repeating: 0, count: paddedWidth * paddedHeight),
-			count: channels)
-
-		for c in 0..<channels {
-			for y in 0..<rect.height {
-				let sourceRow = (rect.y0 + y) * sourceWidth + rect.x0
-				let destRow = y * paddedWidth
-				for x in 0..<rect.width {
-					planes[c][destRow + x] =
-						source[(sourceRow + x) * channels + c]
-				}
-				let last = planes[c][destRow + rect.width - 1]
-				for x in rect.width..<paddedWidth {
-					planes[c][destRow + x] = last
-				}
-			}
-			let lastRow = (rect.height - 1) * paddedWidth
-			for y in rect.height..<paddedHeight {
-				let destRow = y * paddedWidth
-				for x in 0..<paddedWidth {
-					planes[c][destRow + x] = planes[c][lastRow + x]
-				}
-			}
-		}
-
-		return PaddedStripe(width: paddedWidth, height: paddedHeight, planes: planes)
-	}
-
-	/// As `copyAndPad`, but linearizes 8-bit sRGB samples on the way in, so the
-	/// whole-image linear plane never has to be materialised — the encoder holds
-	/// only one stripe's worth of floats at a time.
-	///
-	/// Byte-identical to linearizing the whole image first and calling
-	/// `copyAndPad`: `SRGBTransfer.linearize` is a pure lookup, and padding
-	/// replicates values that are already linearized, so the order does not
-	/// matter. `channels` is the source read-stride only (input may be RGB or
-	/// RGBA); exactly three planes are always produced, matching the pixel path.
+	/// Byte-identical to linearizing the whole image first and then padding:
+	/// `SRGBTransfer.linearize` is a pure lookup, and padding replicates values
+	/// that are already linearized, so the order does not matter. `channels` is
+	/// the source read-stride only (input may be RGB or RGBA); exactly three
+	/// planes are always produced, matching the pixel path.
 	public static func copyAndPadLinearizing(
 		source: [UInt8],
 		sourceWidth: Int,
@@ -128,18 +85,10 @@ public enum PlaneBuffer {
 						SRGBTransfer.linearize(
 							source[(sourceRow + x) * channels + c])
 				}
-				let last = planes[c][destRow + rect.width - 1]
-				for x in rect.width..<paddedWidth {
-					planes[c][destRow + x] = last
-				}
 			}
-			let lastRow = (rect.height - 1) * paddedWidth
-			for y in rect.height..<paddedHeight {
-				let destRow = y * paddedWidth
-				for x in 0..<paddedWidth {
-					planes[c][destRow + x] = planes[c][lastRow + x]
-				}
-			}
+			replicateEdges(
+				&planes[c], width: rect.width, height: rect.height,
+				paddedWidth: paddedWidth, paddedHeight: paddedHeight)
 		}
 
 		return PaddedStripe(width: paddedWidth, height: paddedHeight, planes: planes)
@@ -156,6 +105,19 @@ public enum PlaneBuffer {
 		paddedWidth: Int,
 		paddedHeight: Int
 	) {
-		fatalError("contract: implemented in S2")
+		for y in 0..<height {
+			let row = y * paddedWidth
+			let last = plane[row + width - 1]
+			for x in width..<paddedWidth {
+				plane[row + x] = last
+			}
+		}
+		let lastRow = (height - 1) * paddedWidth
+		for y in height..<paddedHeight {
+			let row = y * paddedWidth
+			for x in 0..<paddedWidth {
+				plane[row + x] = plane[lastRow + x]
+			}
+		}
 	}
 }

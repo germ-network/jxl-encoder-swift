@@ -83,7 +83,8 @@ struct ImageHeaderTests {
 	) throws -> [UInt8] {
 		var w = BitWriter()
 		try ImageHeader.write(
-			width: width, height: height, transferFunction: transferFunction, to: &w)
+			width: width, height: height, transferFunction: transferFunction,
+			xybEncoded: true, isGrayscale: false, to: &w)
 		return w.take()
 	}
 
