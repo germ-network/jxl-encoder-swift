@@ -3,7 +3,8 @@ import Testing
 
 /// Every production encoder decision is recorded in
 /// `Reference/decision-inventory.tsv` with its upstream libjxl source and
-/// classification, and every deviation names an issue that replaces it.
+/// classification, and every row that still needs work names its owner: an
+/// open replacement or the issue that accepted it.
 @Suite("Decision inventory")
 struct DecisionInventoryTests {
 	typealias Rule = DecisionInventory.Rule
@@ -197,7 +198,7 @@ struct DecisionInventoryTests {
 			[
 				"upstream_function": "lib/jxl/enc_ans.cc:X",
 				"classification": "original",
-				"replacement": "GER-3386",
+				"replacement": "GER-3389",
 			])
 		#expect(Self.rules(dangling).contains(.upstreamConsistency))
 	}
@@ -234,7 +235,7 @@ struct DecisionInventoryTests {
 	}
 
 	static let absent = [
-		"swift_symbol": "(absent)", "classification": "original", "replacement": "GER-3386",
+		"swift_symbol": "(absent)", "classification": "original", "replacement": "GER-3389",
 		"evidence": "lib/jxl/enc_ans.cc:120",
 	]
 
@@ -258,7 +259,7 @@ struct DecisionInventoryTests {
 
 	@Test("inherited-tiny rows name their libjxl-tiny source")
 	func rejectsInheritedTinyWithoutTinySource() {
-		let tiny = ["classification": "inherited-tiny", "replacement": "GER-3386"]
+		let tiny = ["classification": "inherited-tiny", "replacement": "GER-3389"]
 		#expect(Self.rules(tiny).contains(.tinySource))
 		let bare = Self.merged(
 			tiny,
@@ -311,7 +312,7 @@ struct DecisionInventoryTests {
 	}
 
 	@Test(
-		"every deviation and every unproven claim names a replacement issue",
+		"every unsettled row names an owner, and any one accepted issue suffices",
 		arguments: settledCases)
 	func requiresReplacementUnlessSettled(_ settledCase: SettledCase) {
 		#expect(
@@ -329,42 +330,9 @@ struct DecisionInventoryTests {
 				"tiny:x.cc:F lib/jxl/enc_ans.h:40 Sources/JXLEncoder/ANSCoder.swift:12"
 		}
 		#expect(Self.rules(fields).contains(.replacementRequired) == !settledCase.settled)
-		fields["replacement"] = "GER-3386,GER-3392"
-		#expect(!Self.rules(fields).contains(.replacementRequired))
-	}
-
-	@Test(
-		"unproven faithful and adapted claims name GER-3392 as their verifier")
-	func requiresVerifierForUnprovenClaims() {
-		for classification in ["faithful", "adapted"] {
-			for verification in ["cited", "assumed"] {
-				var fields = [
-					"classification": classification,
-					"verification": verification,
-					"notes": "argument", "replacement": "GER-3386",
-				]
-				#expect(
-					Self.rules(fields).contains(.replacementRequired),
-					"\(fields)")
-				fields["replacement"] = "GER-3386,GER-3392"
-				#expect(Self.check([Self.row(fields)]).isEmpty, "\(fields)")
-			}
-		}
-	}
-
-	@Test("deviations name an area issue, not only the verifier")
-	func requiresAreaIssueForDeviations() {
-		for classification in ["inherited-tiny", "original"] {
-			var fields = [
-				"classification": classification, "replacement": "GER-3392",
-				"evidence":
-					"tiny:x.cc:F lib/jxl/enc_ans.h:40 Sources/JXLEncoder/ANSCoder.swift:12",
-			]
-			#expect(
-				Self.rules(fields).contains(.replacementRequired),
-				"\(classification)")
-			fields["replacement"] = "GER-3386,GER-3392"
-			#expect(Self.check([Self.row(fields)]).isEmpty, "\(classification)")
+		for owner in DecisionInventory.replacementIssues.sorted() + ["GER-3389,GER-3617"] {
+			fields["replacement"] = owner
+			#expect(Self.check([Self.row(fields)]).isEmpty, "\(owner)")
 		}
 	}
 
@@ -374,12 +342,12 @@ struct DecisionInventoryTests {
 		let deviation = ["classification": "original"]
 		for bad in [
 			"3386", "GER-", "GER-3389;GER-3392", "GER-3389, GER-3392", "GER-3391",
-			"GER-1",
+			"GER-1", "GER-3386", "GER-3418", "GER-3419", "GER-3389,GER-3386",
 		] {
 			let fields = Self.merged(deviation, ["replacement": bad])
 			#expect(Self.rules(fields).contains(.replacementIssue), "\(bad)")
 		}
-		let list = Self.merged(deviation, ["replacement": "GER-3386,GER-3392"])
+		let list = Self.merged(deviation, ["replacement": "GER-3389,GER-3617"])
 		#expect(Self.check([Self.row(list)]).isEmpty)
 	}
 
