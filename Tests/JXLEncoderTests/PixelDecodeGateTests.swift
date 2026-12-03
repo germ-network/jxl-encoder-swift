@@ -83,7 +83,7 @@
 
 		/// Every 256-px group carries its own high-frequency texture, so a group
 		/// decoded with another group's AC shows up as one group's error far above
-		/// the rest. With at least three full groups, each group's MAE must stay
+		/// the rest. With at least three full groups, each full group's MAE must stay
 		/// under 2x the lower median full-group MAE + 4 on 0-255: the constants of
 		/// the ModularDC seam bound, with the median group in place of the overall
 		/// MAE. Smaller frames check dimensions and finiteness only.
