@@ -93,9 +93,8 @@ struct DecisionInventory {
 		case tinySource
 		/// `adapted` row whose `notes` lacks its boundary/specification rationale.
 		case adaptationRationale
-		/// Row that still needs work has no replacement issue, or an unproven
-		/// `faithful`/`adapted` claim doesn't name GER-3392 as its verifier, or
-		/// an `inherited-tiny`/`original` row names only GER-3392.
+		/// Row that isn't settled names no owner issue: an open replacement or
+		/// the issue that accepted the decision.
 		case replacementRequired
 		/// `replacement` is neither `-` nor a comma list of ids in `replacementIssues`.
 		case replacementIssue
@@ -126,11 +125,12 @@ struct DecisionInventory {
 		}
 	}
 
-	/// Issues a deviation may name as its replacement or verifier. An issue the
-	/// planner files for this audit is added here in the same change.
+	/// Issues a row may name as the owner of its decision: an open replacement
+	/// or the issue that accepted the decision. An issue the planner files for
+	/// this audit is added here in the same change.
 	static let replacementIssues: Set<String> = [
-		"GER-3386", "GER-3388", "GER-3389", "GER-3392", "GER-3418",
-		"GER-3404", "GER-3419", "GER-3617", "GER-3640", "GER-3703", "GER-3766",
+		"GER-3388", "GER-3389", "GER-3392", "GER-3404", "GER-3617", "GER-3640",
+		"GER-3703", "GER-3766",
 	]
 
 	/// Id prefix for each inventoried source file; mirrors the table in
@@ -575,22 +575,15 @@ struct DecisionInventory {
 		_ classification: Classification, _ verification: Verification, hasFixture: Bool,
 		named: Set<String>
 	) -> String? {
-		let verifier = "GER-3392"
 		if isSettled(
 			classification: classification, verification: verification,
 			hasFixture: hasFixture)
 		{
 			return nil
 		}
-		switch classification {
-		case .faithful, .adapted:
-			return named.contains(verifier)
-				? nil
-				: "unproven \(classification.rawValue) source claim must name \(verifier)"
-		case .inheritedTiny, .original:
-			return named.subtracting([verifier]).isEmpty
-				? "\(classification.rawValue) rows must name an area issue" : nil
-		}
+		return named.isEmpty
+			? "unsettled \(classification.rawValue)/\(verification.rawValue) row must name an owner issue"
+			: nil
 	}
 
 	/// The files among `sourceFiles` that have neither a row nor an exemption.
