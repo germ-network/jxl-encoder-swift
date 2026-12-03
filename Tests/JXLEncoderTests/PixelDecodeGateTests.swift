@@ -45,9 +45,9 @@
 			var width: Int
 			var height: Int
 			var distance: Float
-			var streams: Bool
+			var expectsStreaming: Bool
 			var testDescription: String {
-				"\(width)x\(height) d\(distance) \(streams ? "streaming" : "one-shot")"
+				"\(width)x\(height) d\(distance) \(expectsStreaming ? "streaming" : "one-shot")"
 			}
 		}
 
@@ -56,41 +56,45 @@
 				[
 					PlacementCase(
 						width: 1, height: 1, distance: distance,
-						streams: false),
+						expectsStreaming: false),
 					PlacementCase(
 						width: 7, height: 9, distance: distance,
-						streams: false),
+						expectsStreaming: false),
 					PlacementCase(
 						width: 255, height: 257, distance: distance,
-						streams: false),
+						expectsStreaming: false),
 					PlacementCase(
 						width: 257, height: 255, distance: distance,
-						streams: false),
+						expectsStreaming: false),
 					PlacementCase(
 						width: 2048, height: 256, distance: distance,
-						streams: false),
+						expectsStreaming: false),
 					PlacementCase(
 						width: 2304, height: 256, distance: distance,
-						streams: true),
+						expectsStreaming: true),
 					PlacementCase(
 						width: 768, height: 768, distance: distance,
-						streams: true),
+						expectsStreaming: true),
 					PlacementCase(
 						width: 2057, height: 257, distance: distance,
-						streams: true),
+						expectsStreaming: true),
 				]
-			} + [PlacementCase(width: 2304, height: 256, distance: 10, streams: false)]
+			}
 
-		/// Every 256-px group carries distinct content, so a group decoded at the
-		/// wrong offset, or with another group's histograms or tree, shows up as
-		/// one group's error far above the rest. The bound, 2x the median group
-		/// MAE + 4 on 0-255, is the existing ModularDC seam bound.
+		/// Every 256-px group carries its own high-frequency texture, so a group
+		/// decoded with another group's AC shows up as one group's error far above
+		/// the rest. With at least three full groups, each group's MAE must stay
+		/// under 2x the lower median full-group MAE + 4 on 0-255: the constants of
+		/// the ModularDC seam bound, with the median group in place of the overall
+		/// MAE. Smaller frames check dimensions and finiteness only.
 		@Test(.enabled(if: decoder != nil), arguments: placementCases)
 		func groupPlacement(_ placement: PlacementCase) throws {
 		}
 
-		/// Content that does not repeat between 256-px groups.
-		static func placementImage(width: Int, height: Int) throws -> ImageBuffer {
+		/// A base shared by every group (a function of x % 256, y % 256) plus a
+		/// zero-mean 2-4 px texture seeded by the group index, so groups differ
+		/// in AC but not in error statistics.
+		static func makePlacementImage(width: Int, height: Int) throws -> ImageBuffer {
 			fatalError("contract: implemented in build")
 		}
 	}

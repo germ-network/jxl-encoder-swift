@@ -13,7 +13,7 @@
 			_ stream: [UInt8], binary: String, arguments: (String) -> [String]
 		) throws -> [UInt8] {
 			let file = FileManager.default.temporaryDirectory
-				.appendingPathComponent("brotli-\(UUID().uuidString).br")
+				.appendingPathComponent("external-decoder-\(UUID().uuidString)")
 			try Data(stream).write(to: file)
 			defer { try? FileManager.default.removeItem(at: file) }
 
@@ -47,17 +47,18 @@
 			var width: Int
 			var height: Int
 			var samples: [Float]
+
+			/// Parses a three-channel `PF` PFM, flipping it to top-down rows.
+			/// Grey `Pf` is rejected.
+			init(pfm: Data) throws {
+				fatalError("contract: implemented in build")
+			}
 		}
 
 		/// Decodes a codestream with djxl to PFM.
-		static func djxlPixels(_ codestream: [UInt8], binary: String) throws
+		static func decodePixels(_ codestream: [UInt8], binary: String) throws
 			-> DecodedPixels
 		{
-			fatalError("contract: implemented in build")
-		}
-
-		/// Parses a three-channel PFM, flipping it to top-down rows.
-		static func readPFM(_ data: Data) throws -> DecodedPixels {
 			fatalError("contract: implemented in build")
 		}
 	}
