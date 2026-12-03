@@ -21,7 +21,7 @@ public enum Geometry {
 	/// A loop-chunking constant only, with no reference counterpart to match:
 	/// full libjxl's own tile sizes (`kEncTileDim`/`kColorTileDim`, both 64)
 	/// are unconditional. The padding this size drives
-	/// (`PlaneBuffer.replicateEdges`) is pointwise per stripe regardless of
+	/// (`PlaneBuffer.copyAndPadLinearizing`) is pointwise per stripe regardless of
 	/// how many blocks tall a stripe is, so any value that stays a multiple
 	/// of `blockDim` is emission-neutral here.
 	public static let tileDim = 16

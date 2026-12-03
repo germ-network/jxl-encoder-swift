@@ -6,20 +6,18 @@
 func paddedFloatStripe(
 	source: [Float],
 	sourceWidth: Int,
-	channels: Int = 3,
 	rect: Rect
 ) -> PaddedStripe {
 	let paddedWidth = Geometry.roundUp(rect.width, to: Geometry.blockDim)
 	let paddedHeight = Geometry.roundUp(rect.height, to: Geometry.blockDim)
 	var planes = [[Float]](
 		repeating: [Float](repeating: 0, count: paddedWidth * paddedHeight),
-		count: channels)
-	for c in 0..<channels {
+		count: 3)
+	for c in 0..<3 {
 		for y in 0..<rect.height {
 			let sourceRow = (rect.y0 + y) * sourceWidth + rect.x0
 			for x in 0..<rect.width {
-				planes[c][y * paddedWidth + x] =
-					source[(sourceRow + x) * channels + c]
+				planes[c][y * paddedWidth + x] = source[(sourceRow + x) * 3 + c]
 			}
 		}
 		PlaneBuffer.replicateEdges(

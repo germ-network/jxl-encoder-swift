@@ -59,7 +59,7 @@ public enum PlaneBuffer {
 	/// time.
 	///
 	/// Byte-identical to linearizing the whole image first and then padding:
-	/// `SRGBTransfer.linearize` is a pure lookup, and padding replicates values
+	/// linearization is a pure per-sample lookup, and padding replicates values
 	/// that are already linearized, so the order does not matter. `channels` is
 	/// the source read-stride only (input may be RGB or RGBA); exactly three
 	/// planes are always produced, matching the pixel path.
