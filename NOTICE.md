@@ -65,8 +65,8 @@ is vendored in this repository.
 
 ## What is not
 
-Written against published specifications or original to this project, with no
-libjxl counterpart:
+Written against published specifications or original to this project, not
+transliterated from libjxl:
 
 - `JPEGParser.swift`, `JPEGHuffman.swift` — baseline JPEG parsing, written to
   ISO/IEC 10918-1 Annex F.

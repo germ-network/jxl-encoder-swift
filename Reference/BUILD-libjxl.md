@@ -62,8 +62,9 @@ exits with code 1.
 
 The pin and its manifest references are also verified by Swift Testing suites:
 - `PinRecordTests`: verifies pin file syntax, submodule SHAs, and sha256 digests.
-- `FixtureProvenanceTests`: verifies that all committed fixtures and tests match
-  the pinned commit.
+- `FixtureProvenanceTests`: verifies that every committed fixture has exactly
+  one provenance row naming its origin, and that its bytes match the recorded
+  sha256.
 
 ### 3. Building Reference Binaries
 
