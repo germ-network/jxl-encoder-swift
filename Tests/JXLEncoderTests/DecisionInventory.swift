@@ -129,7 +129,7 @@ struct DecisionInventory {
 	/// this audit is added here in the same change.
 	static let replacementIssues: Set<String> = [
 		"GER-3388", "GER-3389", "GER-3392", "GER-3404", "GER-3409", "GER-3617",
-		"GER-3640", "GER-3703", "GER-3766",
+		"GER-3640", "GER-3703", "GER-3766", "GER-3835",
 	]
 
 	/// Id prefix for each inventoried source file; mirrors the table in
