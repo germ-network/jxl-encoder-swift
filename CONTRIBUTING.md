@@ -4,22 +4,16 @@ Contributions are welcomed and encouraged, within a deliberately narrow scope.
 
 ## Scope
 
-**This package is a reimplementation, not a new encoder.** It follows Google's
-reference implementation — [libjxl-tiny](https://github.com/libjxl/libjxl-tiny)
-— for stages not yet retargeted, and full
-[libjxl](https://github.com/libjxl/libjxl) at one pinned configuration
-(`cjxl -e 4`) for stages that have been: entropy coding, quantization
-calibration, chroma-from-luma, and JPEG recompression's context modeling, not
-just the recompression path as a whole. Either way it reproduces published
-algorithms and bitstream decisions in Swift, making **no novel contributions**
-to the JPEG XL format or to the coding techniques it uses.
+**This package is a reimplementation, not a new encoder.** It follows
+[libjxl](https://github.com/libjxl/libjxl) at one pinned version (`v0.12.0`)
+and configuration (`cjxl -e 4`), reproducing published algorithms and bitstream
+decisions in Swift and making **no novel contributions** to the JPEG XL format
+or to the coding techniques it uses.
 
-Where this port and its actual reference for that stage disagree, the
-reference is right and this is a bug. Retargeted stages are gated against the
-pinned libjxl `cjxl -e 4` binary (decode-exactness, size corridor, quality
-metrics — see `docs/gap-closure-plan.md`), while fixtures inherited from
-libjxl-tiny are preserved as frozen reference goldens (see `Reference/provenance.tsv`
-and `Reference/legacy-tiny/`). Either way nothing here invents anything.
+Where this port and libjxl disagree, libjxl is right and this is a bug. Gates
+run against the pinned `cjxl -e 4` binary (decode-exactness, size corridor,
+quality metrics) and against committed fixtures whose origin is recorded in
+`Reference/provenance.tsv`.
 
 So the contributions that fit are:
 

@@ -63,7 +63,7 @@ exits with code 1.
 The pin and its manifest references are also verified by Swift Testing suites:
 - `PinRecordTests`: verifies pin file syntax, submodule SHAs, and sha256 digests.
 - `FixtureProvenanceTests`: verifies that all committed fixtures and tests match
-  the pinned commit or legacy records.
+  the pinned commit.
 
 ### 3. Building Reference Binaries
 
@@ -74,7 +74,7 @@ Reference/build.sh [DIR]
 ```
 
 This builds three binaries and generates the revision report into `Reference/build/`:
-- **`cjxl`** (Release): the reference encoder used for gap-closure and corridor tests (`cjxl -e 4`).
+- **`cjxl`** (Release): the reference encoder used for corridor tests (`cjxl -e 4`).
 - **`djxl`** (Release): the release reference decoder.
 - **`djxl-dbg`** (Debug): the debug reference decoder with assertion logging enabled.
 - **`REVISION.txt`**: records the git commit, tag, date, compiler version, and build flags.
@@ -98,13 +98,6 @@ Reference/build/djxl-dbg output.jxl /tmp/out.png 2>&1 | grep FAILURE
 ---
 
 ## Configuration Knobs and Tool Provenance
-
-### `OPTIMIZE_CODE` is Tiny-Only
-
-The `OPTIMIZE_CODE` preprocessor macro (`0` or `1`) is specific to legacy
-libjxl-tiny (`Reference/legacy-tiny/`). Full libjxl does not expose this macro;
-its analogue is encoder effort (`cjxl -e 4`). Per-gate configuration settings
-and historical macros are cataloged in [`Reference/provenance.tsv`](provenance.tsv).
 
 ### `genrecip` is Host-arm64
 
