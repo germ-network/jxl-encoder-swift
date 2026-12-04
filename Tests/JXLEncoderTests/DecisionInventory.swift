@@ -33,7 +33,6 @@ struct DecisionInventory {
 		case pixel
 		case jpeg
 		case both
-		case staticCodes = "static"
 		case platform
 	}
 
