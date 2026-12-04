@@ -169,6 +169,7 @@ struct DecisionInventoryTests {
 		for field in ["path", "classification", "verification"] {
 			#expect(Self.rules([field: "maybe"]).contains(.unknownValue), "\(field)")
 		}
+		#expect(Self.rules(["path": "static"]).contains(.unknownValue))
 	}
 
 	static let noUpstream = ["upstream": "-", "upstream_function": "-", "config": "-"]
