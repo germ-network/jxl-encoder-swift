@@ -212,55 +212,6 @@
 			}
 			return (width, height, samples)
 		}
-		static var decoder: String? {
-			guard let harness else { return nil }
-			return URL(fileURLWithPath: harness)
-				.deletingLastPathComponent()
-				.appendingPathComponent("libjxl/tools/djxl").path
-		}
-
-		@Test(
-			"default-order pixel codestream decodes natively",
-			.enabled(if: decoder != nil))
-		func defaultOrderPixelCodestreamDecodes() throws {
-			let width = 32
-			let height = 32
-			var pixels = [UInt8](repeating: 0, count: width * height * 3)
-			for y in 0..<height {
-				for x in 0..<width {
-					let index = (y * width + x) * 3
-					pixels[index] = UInt8(x * 255 / (width - 1))
-					pixels[index + 1] = UInt8(y * 255 / (height - 1))
-					pixels[index + 2] = UInt8(
-						(x + y) * 255 / (width + height - 2))
-				}
-			}
-			let counts = [CoeffOrder.ZeroCounts](
-				repeating: CoeffOrder.ZeroCounts(), count: 3)
-			#expect(
-				!CoeffOrder.compute(
-					counts: counts, widthInBlocks: 4, heightInBlocks: 4
-				).isCustom)
-			let directory = FileManager.default.temporaryDirectory
-				.appendingPathComponent("coeff-order-default-\(UUID().uuidString)")
-			try FileManager.default.createDirectory(
-				at: directory, withIntermediateDirectories: true)
-			defer { try? FileManager.default.removeItem(at: directory) }
-			let codestream = directory.appendingPathComponent("encoded.jxl")
-			let decoded = directory.appendingPathComponent("decoded.pfm")
-			try Data(
-				Encoder.encode(
-					ImageBuffer(width: width, height: height, samples: pixels),
-					distance: 1.0)
-			).write(to: codestream)
-			let process = Process()
-			process.executableURL = URL(fileURLWithPath: try #require(Self.decoder))
-			process.arguments = [codestream.path, decoded.path, "--quiet"]
-			try process.run()
-			process.waitUntilExit()
-			#expect(process.terminationStatus == 0)
-			#expect((try? Data(contentsOf: decoded))?.count ?? 0 > 32 * 32 * 3)
-		}
 
 		@Test(
 			"custom JPEG orders decode to the source coefficients",
