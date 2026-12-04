@@ -2,7 +2,7 @@
 //  ACContext.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/ac_context.h: the context model that selects
+//  Follows libjxl's lib/jxl/ac_context.h: the context model that selects
 //  which prefix code encodes each AC coefficient.
 //
 //  Contexts are derived from how many non-zero coefficients remain and where in
@@ -21,7 +21,6 @@ public enum ACContext {
 	/// invariant is what keeps the context map correctly sized.
 	public static let zeroDensityLimit = 474
 	public static let numBlockCategories = 4
-	public static let numAcStrategyCodes = 27
 
 	public static let totalCount =
 		numBlockCategories * (nonZeroBuckets + zeroDensityCount)

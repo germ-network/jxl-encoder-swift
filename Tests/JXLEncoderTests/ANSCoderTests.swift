@@ -4,7 +4,7 @@
 //
 //  Hand-computed cases for the alias table construction, in isolation,
 //  before it is wired into any encoder path — same discipline as
-//  JPEGBlockContextMapTests. See docs/gap-closure-plan.md, Phase B.
+//  JPEGBlockContextMapTests.
 //
 
 import Testing

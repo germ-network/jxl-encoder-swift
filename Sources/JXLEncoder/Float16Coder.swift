@@ -3,8 +3,8 @@
 //  JXLEncoder
 //
 //  Port of `F16Coder::Write` from libjxl's lib/jxl/enc_fields.cc. Half floats
-//  carry the quantization values a JPEG transcode has to transmit, which
-//  libjxl-tiny never needs because it only ever signals the default tables.
+//  carry the quantization values a JPEG transcode has to transmit; the pixel
+//  path only ever signals the default tables, so it never needs them.
 //
 //  The mantissa is truncated rather than rounded — `mantissa32 >> 13`, with no
 //  round-to-nearest. Rounding here would be more accurate and would disagree

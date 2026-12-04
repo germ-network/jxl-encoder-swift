@@ -107,9 +107,9 @@ let bytes = try Encoder.encode(image, distance: 1.0)
 
 ## Status
 
-Working. Gated against the actual `cjxl -e 4` binary, not just against
-`libjxl-tiny`: decode-exactness, corridor-bounded size, and quality metrics
-across a real-photo corpus, not byte-identity — `-e 4` and this port make
+Working. Gated against the actual `cjxl -e 4` binary: decode-exactness,
+corridor-bounded size, and quality metrics across a real-photo corpus, not
+byte-identity — `-e 4` and this port make
 different, independently-arrived-at coding choices in places (ANS vs. prefix
 selection per section, ordering) that land on the same output size without
 matching bit for bit. 200 tests, CI on macOS, Mac Catalyst, iOS Simulator,
@@ -193,17 +193,17 @@ encode latency ever matters more than it does now.
 
 ### Known limits
 
-- **Use `distance` ≤ 1.0.** Above roughly 1.0 the inherited
-  distance-to-quality mapping falls apart: a 600×600 photograph scores 82.3 at
-  d = 1.0 and 64.0 at d = 1.5, where libjxl moves 89.3 → 87.3 over the same
-  step. This is inherited from libjxl-tiny, not introduced by the port.
+- **Use `distance` ≤ 1.0.** Above roughly 1.0 the distance-to-quality mapping
+  falls apart: a 600×600 photograph scored 82.3 at d = 1.0 and 64.0 at d = 1.5,
+  where libjxl moved 89.3 → 87.3 over the same step. These numbers were
+  measured before quantization was retargeted to libjxl.
 - **Smooth synthetic content is the weak case.** On gradients libjxl stays near
   ssimulacra2 91–95 across the whole distance range while shrinking far below
   what this encoder reaches.
 - Output is deterministic on every architecture, which the reference is not:
-  `cjxl_tiny` emits different bytes at different SIMD widths because four
-  horizontal float reductions in adaptive quantization change summation order
-  with lane count.
+  libjxl's `AdjustQuantBias` (`lib/jxl/quantizer-inl.h`) uses Highway's
+  `ApproximateReciprocal`, whose result depends on the build target. This
+  encoder reproduces the arm64 result (`ReciprocalEstimate`) everywhere.
 
 ## Development
 
@@ -219,54 +219,58 @@ Reference/build.sh
 
 This builds the reference encoder `cjxl` (Release, evaluated at `-e 4`), `djxl` (Release), and debug decoder `djxl-dbg` into `Reference/build/`.
 
-Historical stages inherited from `libjxl-tiny` remain gated against committed
-fixtures documented in [`Reference/provenance.tsv`](Reference/provenance.tsv).
-Their unpinned legacy tools and patch recipes are preserved under
-[`Reference/legacy-tiny/`](Reference/legacy-tiny/).
-
-**Stages retargeted to full `libjxl`** — entropy coding (ANS, coefficient
-reordering, context clustering), quantization calibration, chroma-from-luma —
-are gated differently, since `libjxl-tiny` predates or diverges from what
-`cjxl -e 4` actually does there: against real corpus output from the pinned
-`cjxl`/`djxl` binaries directly (decode-exactness, size corridors, quality
-metrics), not byte-identical dumps. `docs/gap-closure-plan.md` records which
-gate applies to which stage and why.
+Gates run against the pinned `cjxl`/`djxl` binaries (decode-exactness, size
+corridors, quality metrics) and against committed fixtures, each with its origin
+recorded in [`Reference/provenance.tsv`](Reference/provenance.tsv).
 
 `djxl` and `ssimulacra2` (from `brew install jpeg-xl`) serve as the independent
-decoder and quality metric throughout, for both kinds of gate. Two traps when
-comparing against `libjxl-tiny` specifically:
-
-- Quality comparisons are only meaningful when both images carry the same
-  transfer function. `libjxl-tiny` hardcodes linear; this encoder signals sRGB
-  in production and can emit linear for byte-comparison.
-- `libjxl-tiny` takes linear float input, so a comparison is only valid if that
-  input is this encoder's own linearization. Converting through CoreGraphics
-  instead gives the reference different data and makes every byte comparison
-  meaningless.
+decoder and quality metric throughout.
 
 ## Scope
 
 **This is a reimplementation, not a new encoder.** It is deliberately narrow: a
-Swift transliteration of Google's reference implementation and, where that
-reference diverges from the pinned target, of full libjxl instead — following
-published algorithms and bitstream decisions either way, with no novel
-contributions to the format or to the coding techniques it uses. Where a
-stage's actual reference disagrees with this port, the reference is right and
-this is a bug — which reference that is varies by stage; see "Development"
-above and `docs/gap-closure-plan.md`.
+Swift transliteration of full libjxl at the pinned `v0.12.0` (`a7a9c787`)
+configuration `cjxl -e 4`, following published algorithms and bitstream
+decisions, with no novel contributions to the format or to the coding
+techniques it uses. Where libjxl disagrees with this port, libjxl is right and
+this is a bug.
 
-Retargeted stages are gated against the pinned libjxl `cjxl -e 4` binary per
-the corridor/decode/quality criteria in `docs/gap-closure-plan.md`. Inherited
-fixtures that predate the pin are frozen reference goldens documented in
-`Reference/provenance.tsv` and built with `Reference/legacy-tiny/build-tiny.sh`.
-Contributions are welcome within that scope; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Gates run against the pinned libjxl; fixture origins are in
+[`Reference/provenance.tsv`](Reference/provenance.tsv). Contributions are
+welcome within that scope; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Out of scope
+
+- **Alpha.** `JXLEncoderApple` composites transparency over a background
+  colour (white by default); `AlphaPolicy.preserve` throws. A fourth channel
+  passed to the core directly is ignored, not composited. No alpha channel is
+  encoded or signalled.
+- **Colour-managed pixel input.** The core treats samples as 8-bit sRGB with no
+  colour management; `JXLEncoderApple` draws every source into 8-bit sRGB
+  first, so wide-gamut and high-bit-depth input is reduced to it.
+- **Animation and multi-image sources.** Only the first image of a source is
+  encoded; further frames are dropped.
+- **EXIF orientation as metadata.** Orientation is baked into the pixels, not
+  recorded in the header.
+- **Resource control beyond a budget.** `maxPixelSize` caps the longest
+  edge during decode, and a source whose estimated encode memory exceeds the
+  budget (640 MB by default) is refused. A source that reports no pixel
+  dimensions bypasses the check.
+- **An effort setting.** There is one fixed behaviour targeting `cjxl -e 4`;
+  `distance` is the only quality control.
+- **Reporting why a JPEG could not be recompressed.** When a JPEG cannot be
+  recompressed losslessly (for example a parse failure or an unsupported ICC
+  profile), `recompressJPEG` returns `nil` and the caller falls back to
+  encoding decoded pixels.
+- **Re-encoding JPEG XL input.** `JXLSignature.matches` recognises input that
+  is already JPEG XL so the caller can keep it as it is; `encode(data:)` does
+  not check for it.
 
 ## License
 
-BSD-3-Clause, the same licence as both reference implementations — see
+BSD-3-Clause, the same licence as the reference implementation — see
 [LICENSE](LICENSE), which carries this project's copyright and the JPEG XL
-Project Authors', since the port is a derivative work of libjxl-tiny and, for
-the stages retargeted since, of full libjxl.
+Project Authors', since the port is a derivative work of libjxl v0.12.0.
 
 [NOTICE.md](NOTICE.md) records which files are transliterated from upstream,
 which hold generated upstream tables, and which were written against published

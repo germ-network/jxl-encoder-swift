@@ -2,8 +2,8 @@
 //  HuffmanTree.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/enc_huffman_tree.cc and the bit-depth to
-//  symbol conversion from encoder/enc_entropy_code.cc.
+//  Follows libjxl's `CreateHuffmanTree` and `ConvertBitDepthsToSymbols`
+//  (lib/jxl/enc_huffman_tree.cc).
 //
 //  Needed even with static prefix-code tables: the context map and the modular
 //  context tree build codes for their own token streams.

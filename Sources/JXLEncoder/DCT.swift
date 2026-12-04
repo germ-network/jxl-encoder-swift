@@ -2,8 +2,8 @@
 //  DCT.swift
 //  JXLEncoder
 //
-//  Port of the 8x8 forward DCT from libjxl-tiny's encoder/enc_transforms-inl.h
-//  (`ComputeScaledDCT<8, 8>`), plus the constants from encoder/dct_scales.h.
+//  Follows the 8x8 forward DCT in libjxl's lib/jxl/dct-inl.h
+//  (`ComputeScaledDCT<8, 8>`), plus the constants from lib/jxl/dct_scales.h.
 //
 //  "Scaled" refers to the reference's own convention: each 1-D pass divides by
 //  N in `StoreToBlockAndScale`, giving 1/64 over the two passes for an 8x8

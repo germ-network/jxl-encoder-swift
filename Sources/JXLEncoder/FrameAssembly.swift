@@ -2,9 +2,9 @@
 //  FrameAssembly.swift
 //  JXLEncoder
 //
-//  Port of the frame-level writers and section assembly from libjxl-tiny's
-//  encoder/enc_frame.cc: `WriteFrameHeader`, `WriteQuantScales`,
-//  `WriteDCGlobal`, `WriteACGlobal`, `WriteTOC` and `CombineSections`.
+//  Follows libjxl's frame-level writers: `MakeFrameHeader`, `EncodeGlobalACInfo`
+//  (lib/jxl/enc_frame.cc) and `WriteTocSizes` (lib/jxl/enc_toc.cc), with the
+//  sections assembled in the order below.
 //
 //  A frame is a header followed by a table of contents and then independently
 //  decodable sections: DC global, one per DC group, AC global, one per AC group.
@@ -196,8 +196,8 @@ enum FrameAssembly {
 
 	/// Port of `ColorCorrelationEncodeDC` (enc_chroma_from_luma.cc). Verified
 	/// against `cjxl -e 4` at the actual pinned v0.12.0 (not just a 0.13-dev
-	/// checkout — see docs/gap-closure-plan.md, "Quant calibration"'s version-
-	/// skew note): at e4, `CfLHeuristics::ComputeTile` never runs (both its
+	/// checkout): at e4, the colour-correlation search
+	/// `CfLHeuristics::ComputeTile` never runs (both its
 	/// gates — `speed_tier <= kSquirrel` and `<= kHare` — are stricter than
 	/// `kCheetah`), so the color-correlation map is exactly the default
 	/// `ColorCorrelation` the frame was constructed with — pixel path

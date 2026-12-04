@@ -2,8 +2,8 @@
 //  Encoder.swift
 //  JXLEncoder
 //
-//  Top level: ports `EncodeFrame` and `EncodeFile` from libjxl-tiny's
-//  encoder/enc_frame.cc and encoder/enc_file.cc.
+//  Top level: follows libjxl's `EncodeFrame` (lib/jxl/enc_frame.cc) and the
+//  codestream assembly in `JxlEncoder::ProcessOneEnqueuedInput` (lib/jxl/encode.cc).
 //
 //  Sections are laid out as DC global, one per DC group, AC global, one per AC
 //  group. DC groups are 2048 px and AC groups 256 px, so a DC group holds up to
@@ -124,8 +124,8 @@ public enum Encoder {
 			width: groupRect.width, height: groupRect.height)
 
 		// `-e 4`'s quant field is uniform — the same value for every block,
-		// not a per-tile computation. See docs/gap-closure-plan.md, "Quant
-		// calibration."
+		// not a per-tile computation, matching `cjxl -e 4`, which computes no
+		// adaptive quant field at this tier.
 		let quantField = [UInt8](
 			repeating: params.uniformQuant,
 			count: groupDim.widthInBlocks * groupDim.heightInBlocks)

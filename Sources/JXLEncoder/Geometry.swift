@@ -2,13 +2,13 @@
 //  Geometry.swift
 //  JXLEncoder
 //
-//  The tiling the reference encoder walks, from encoder/common.h and the
-//  `ImageDim` / `RectT` helpers in encoder/enc_frame.cc and encoder/image.h.
+//  The tiling the reference encoder walks: `FrameDimensions::Set`
+//  (lib/jxl/frame_dimensions.h) and the `RectT` helpers (lib/jxl/base/rect.h).
 //
 //  `tileDim` now only chunks the stripe-by-stripe XYB conversion loop
 //  (Encoder.swift) — the adaptive quant field it originally existed to divide
-//  is gone (see docs/gap-closure-plan.md, "Quant calibration": `-e 4`'s own
-//  quant field is a single uniform value, not per-tile).
+//  is gone (`-e 4`'s own quant field is a single uniform value, not
+//  per-tile).
 //
 
 public enum Geometry {

@@ -4,8 +4,8 @@
 //
 //  Port of full libjxl's rANS entropy back-end — `ans_common.cc`'s alias
 //  table, `enc_ans.h`'s `ANSCoder`, and `enc_ans.cc`'s reverse-order token
-//  writer. libjxl-tiny has no ANS at all (prefix codes only); no tiny
-//  counterpart. See docs/gap-closure-plan.md, Phase B.
+//  writer. The encoder's other entropy back-end, prefix codes, lives in
+//  `PrefixCodeWriter`.
 //
 //  `ANSCoder` uses plain integer division for alias table construction. This
 //  is bit-exact-equivalent to the reference's multiply-by-reciprocal form.

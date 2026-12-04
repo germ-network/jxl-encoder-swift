@@ -1,4 +1,4 @@
-// Dumps vrecpeq_f32 results as a fixture. libjxl-tiny's AdjustQuantBias uses
+// Dumps vrecpeq_f32 results as a fixture. libjxl's AdjustQuantBias uses
 // Highway's ApproximateReciprocal, which is this instruction on arm64 but an
 // exact division in the portable fallback — so the reference's own output
 // depends on the target, and the port must pick one and reproduce it.

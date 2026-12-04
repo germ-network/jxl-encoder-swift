@@ -4,8 +4,8 @@
 //
 //  Presents a parsed JPEG in the layout the VarDCT back-end expects, so its
 //  quantized coefficients can be re-coded without an inverse DCT. Mirrors the
-//  ingestion in libjxl's `enc_frame.cc` (`ComputeJPEGTranscodingData`);
-//  libjxl-tiny has no JPEG path, so this stage has no counterpart there.
+//  ingestion in libjxl's `enc_frame.cc` (`ComputeJPEGTranscodingData`) for
+//  the layout of channels, block order and chroma subsampling.
 //
 //  Nothing here requantizes. The coefficients are carried across exactly as
 //  the JPEG stored them, which is what makes the transcode lossless — the

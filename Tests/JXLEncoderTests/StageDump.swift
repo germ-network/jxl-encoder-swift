@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads the planar float32 stage format written by the reference harness
-/// and the frozen legacy-tiny fixtures.
+/// and the frozen fixtures.
 struct StageDump {
 	let width: Int
 	let height: Int
@@ -79,7 +79,7 @@ func ulpDistance(_ a: Float, _ b: Float) -> Int {
 }
 
 /// Flat array of uint32 reference values, for exhaustively comparing integer
-/// functions against libjxl-tiny.
+/// functions against libjxl.
 struct UInt32Fixture {
 	let values: [UInt32]
 

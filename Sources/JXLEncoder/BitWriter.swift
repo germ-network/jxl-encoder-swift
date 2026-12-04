@@ -2,7 +2,7 @@
 //  BitWriter.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/enc_bit_writer.{h,cc}. The reference uses an
+//  Follows libjxl's lib/jxl/enc_bit_writer.{h,cc}. The reference uses an
 //  Allotment type to pre-size storage for unaligned 64-bit stores; a growable
 //  Swift array makes that unnecessary, so only the bit-order semantics carry
 //  over.

@@ -2,8 +2,8 @@
 //  HistogramCluster.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/enc_cluster.cc and the histogram helpers from
-//  encoder/enc_entropy_code.cc.
+//  Follows libjxl's `ClusterHistograms` (lib/jxl/enc_cluster.cc) and the
+//  `Histogram` type (lib/jxl/enc_ans_params.h).
 //
 //  Contexts are clustered so that several of them can share one entropy code:
 //  every distinct code costs header bytes, so merging contexts with similar

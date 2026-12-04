@@ -2,7 +2,7 @@
 //  ACTokenizer.swift
 //  JXLEncoder
 //
-//  Port of the AC tokenization in libjxl-tiny's encoder/enc_group.cc: turns
+//  Follows libjxl's `TokenizeCoefficients` (lib/jxl/enc_entropy_coder.cc): turns
 //  quantized coefficients into entropy-coded tokens.
 //
 //  Each block emits a count of non-zero coefficients, then the coefficients

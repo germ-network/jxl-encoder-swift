@@ -2,8 +2,8 @@
 //  ImageHeader.swift
 //  JXLEncoder
 //
-//  Port of the codestream signature + image metadata written by libjxl-tiny's
-//  encoder/enc_file.cc. Bare codestream only — no ISOBMFF container, which
+//  Follows libjxl's `WriteCodestreamHeaders` (lib/jxl/enc_fields.cc): signature +
+//  image metadata. Bare codestream only — no ISOBMFF container, which
 //  ImageIO on macOS/iOS accepts directly.
 //
 

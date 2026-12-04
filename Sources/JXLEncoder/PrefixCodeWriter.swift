@@ -2,9 +2,9 @@
 //  PrefixCodeWriter.swift
 //  JXLEncoder
 //
-//  Port of the prefix-code serialization in libjxl-tiny's
-//  encoder/enc_entropy_code.cc: `WriteHuffmanTree`, `StoreHuffmanTree`,
-//  `StoreSimpleHuffmanTree`, `WritePrefixCode` and `WritePrefixCodes`.
+//  Follows the prefix-code serialization in libjxl: `WriteHuffmanTree`
+//  (lib/jxl/enc_huffman_tree.cc), `StoreHuffmanTree` and
+//  `BuildAndStoreHuffmanTree` (lib/jxl/enc_huffman.cc).
 //
 //  A code is transmitted as its depth table, which is itself run-length coded
 //  and then Huffman coded again — hence "the Huffman tree of the Huffman tree".

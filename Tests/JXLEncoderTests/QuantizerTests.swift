@@ -7,7 +7,7 @@ import Testing
 /// `PixelContractTests` keeps a separate bounded primitive check.
 @Suite("Quantizer")
 struct QuantizerTests {
-	/// Matches the constants baked into the `quant` stage of dump_stages.cc.
+	/// Matches the quantizer the reference harness's `quantized_ac` command checks.
 	static let scale: Float = 0.112_075_805_664_062_5
 	static let quant: Int32 = 5
 

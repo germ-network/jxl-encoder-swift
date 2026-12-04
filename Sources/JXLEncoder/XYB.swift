@@ -2,7 +2,7 @@
 //  XYB.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/enc_xyb.cc: linear sRGB to the XYB opsin
+//  Follows libjxl's lib/jxl/enc_xyb.cc: linear sRGB to the XYB opsin
 //  colorspace, in place.
 //
 //  The multiply-accumulate structure mirrors the reference exactly — Highway's
@@ -26,7 +26,7 @@ enum XYB {
 
 	/// Cube root via Newton-Raphson on the *reciprocal* cube root, then scaled
 	/// back — `x^(-2/3) * x == x^(1/3)`. Reproduces `CubeRootAndAdd` from
-	/// encoder/fast_math-inl.h rather than calling libm's `cbrt`, whose results
+	/// lib/jxl/base/fast_math-inl.h rather than calling libm's `cbrt`, whose results
 	/// differ in the low bits.
 	static func cubeRootAndAdd(_ x: Float, _ add: Float) -> Float {
 		let bits = Int32(bitPattern: x.bitPattern)

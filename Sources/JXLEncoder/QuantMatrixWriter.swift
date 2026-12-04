@@ -3,9 +3,9 @@
 //  JXLEncoder
 //
 //  Transmits a JPEG's own quantization tables, which a transcode must carry
-//  because the coefficients were quantized with them. libjxl-tiny always
-//  signals the built-in tables, so this has no counterpart there; the format is
-//  `DequantMatricesEncode` and `EncodeQuantTable` from libjxl.
+//  because the coefficients were quantized with them. The pixel path always
+//  signals the built-in tables; the format is `DequantMatricesEncode`
+//  (lib/jxl/enc_quant_weights.cc) and `EncodeQuantTable` (lib/jxl/enc_modular.cc).
 //
 //  The table does not ride as a plain array. `kQuantModeRAW` sends a half-float
 //  denominator and then an 8x8x3 image through the modular sub-bitstream, so
