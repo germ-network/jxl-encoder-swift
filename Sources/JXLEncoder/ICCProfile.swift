@@ -283,7 +283,7 @@ public struct ICCProfile: Equatable, Sendable {
 
 	/// Whether `SetWhitePoint`/`SetPrimaries`, then `FromExternal`, accept the
 	/// chromaticity: a nonzero, in-range `Customxy` (color_encoding_cms.h:128-136,
-	/// 589-636). The named shortcuts lie inside that range, so they change nothing.
+	/// 589-615). The named shortcuts lie inside that range, so they change nothing.
 	private static func isStorable(_ xy: (x: Double, y: Double)) -> Bool {
 		let range: ClosedRange<Float> = -0x20_0000...0x1F_FFFF
 		return [xy.x, xy.y].allSatisfy { (v: Double) -> Bool in
