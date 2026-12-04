@@ -1,5 +1,21 @@
 # @germ-network/jxl-encoder-swift
 
+## 0.6.0
+
+### Minor Changes
+
+- [#90](https://github.com/germ-network/jxl-encoder-swift/pull/90) [`6758690`](https://github.com/germ-network/jxl-encoder-swift/commit/6758690e0208647a43d235781bdfe5ccb4145f85) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the public `ACContext.numAcStrategyCodes`, which nothing read. Encoder output bytes are unchanged.
+
+- [#79](https://github.com/germ-network/jxl-encoder-swift/pull/79) [`bef29a4`](https://github.com/germ-network/jxl-encoder-swift/commit/bef29a46e05488444bbca0db0d589a1a92eb6ea4) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the static entropy code tables (`StaticEntropyCodes`, `EntropyCode.staticDC`, and `EntropyCode.staticAC`), narrow `SectionWriter` and `ACTokenizer.writeBlockAdaptive` from `public` to `internal`, and remove the `ansInfoTables:` parameter from the public `EntropyCode.init(contextMap:prefixCodes:originalContextMap:)` initializer. Encoder output bytes are unchanged.
+
+- [#84](https://github.com/germ-network/jxl-encoder-swift/pull/84) [`6a43c2d`](https://github.com/germ-network/jxl-encoder-swift/commit/6a43c2db5062b0f92b44f52f514cd80389303962) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the public `PlaneBuffer.copyAndPad(source:sourceWidth:channels:rect:)`, narrow `TransferFunction` from `public` to `internal`, and remove the `transferFunction:` parameter from the public `Encoder.encode(_:distance:)`, `Encoder.encodeConcurrently`, the runner overload of `Encoder.encode` and `ImageHeader.write(width:height:xybEncoded:sampleFormat:to:)`. The encoder always signals sRGB; callers passing `transferFunction:` must drop the argument. Encoder output bytes for the default call are unchanged.
+
+### Patch Changes
+
+- [#76](https://github.com/germ-network/jxl-encoder-swift/pull/76) [`ea5f49c`](https://github.com/germ-network/jxl-encoder-swift/commit/ea5f49c4bfccd67e2a669173c7c42b824d7a19a5) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - JPEG recompression carries more embedded ICC profiles: v2 to v4 matrix/TRC profiles with parametric or sampled curves, Gray profiles, SDR cicp profiles and profiles with A2B lookup tables (mft1, mft2, mAB), on any component count. The header colour space follows the profile. A profile with a malformed lookup-table tag or a PQ/HLG cicp still falls back to pixel encoding.
+
+- [#78](https://github.com/germ-network/jxl-encoder-swift/pull/78) [`79d42ac`](https://github.com/germ-network/jxl-encoder-swift/commit/79d42ac6a6c11600ac40a7cefcc883cc33b7d6a0) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - One-shot (non-streaming) frames now code AC with `log_alpha_size` 7, matching libjxl at effort 4. Output bytes of `Encoder.encode` and JPEG recompression change; the public API is unchanged.
+
 ## 0.5.0
 
 ### Minor Changes
