@@ -428,9 +428,7 @@ struct DecisionInventoryTests {
 		#expect(ih04.swiftSymbol == "ImageHeader.write")
 		#expect(ih04.path == "both")
 		#expect(ih04.classification == "original")
-		#expect(
-			Set(ih04.replacement.split(separator: ",").map(String.init))
-				== ["GER-3388", "GER-3389"])
+		#expect(ih04.replacement == "GER-3409")
 
 		for id in ["JR-03", "JR-04"] {
 			let row = try #require(rows.first { $0.id == id })
