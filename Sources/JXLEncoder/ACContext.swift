@@ -21,7 +21,6 @@ public enum ACContext {
 	/// invariant is what keeps the context map correctly sized.
 	public static let zeroDensityLimit = 474
 	public static let numBlockCategories = 4
-	public static let numAcStrategyCodes = 27
 
 	public static let totalCount =
 		numBlockCategories * (nonZeroBuckets + zeroDensityCount)
