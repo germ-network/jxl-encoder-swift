@@ -2,7 +2,7 @@
 //  EntropyDiagnostics.swift
 //  JXLEncoder
 //
-//  Measurement hook for docs/gap-closure-plan.md: reports what the emitted
+//  Measurement hook: reports what the emitted
 //  prefix codes spend on token symbols against the Shannon bound of the same
 //  clustered histograms (extra bits and raw bits excluded — they cost the
 //  same under any coder). The difference is what a fractional-bit coder

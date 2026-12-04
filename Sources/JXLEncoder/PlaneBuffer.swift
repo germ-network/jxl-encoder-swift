@@ -3,7 +3,7 @@
 //  JXLEncoder
 //
 //  Interleaved-to-planar extraction with the edge replication the reference
-//  applies in `CopyAndPadImage` (encoder/enc_frame.cc).
+//  applies in `PadImageToBlockMultipleInPlace` (lib/jxl/image_ops.cc).
 //
 //  Padding matters for correctness, not just tidiness: the encoder transforms
 //  whole 8x8 blocks, so any image whose dimensions are not a multiple of 8 has

@@ -6,8 +6,8 @@
 //  transcode model below buckets each block by its own luma DC value against
 //  per-image thresholds. The optimized DCT8 pixel model is implemented in
 //  PixelBlockEntropyModel and stores its qf thresholds in the same result.
-//  Neither adaptive map has a libjxl-tiny counterpart; see
-//  docs/gap-closure-plan.md for the JPEG history.
+//  JPEG thresholds follow libjxl's `ComputeJPEGTranscodingData` (enc_frame.cc);
+//  the wire mapping follows `EncodeBlockCtxMap` (lib/jxl/enc_context_map.cc).
 //
 //  On the JPEG path, chroma carries no thresholds of its own — every channel's
 //  context at a block position reads the same full-resolution luma bucket.

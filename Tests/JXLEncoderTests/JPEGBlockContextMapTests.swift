@@ -3,8 +3,8 @@
 //  JXLEncoderTests
 //
 //  Hand-computed cases for the threshold-placement algorithm in isolation,
-//  before it is wired into any encoder path — see
-//  docs/gap-closure-plan.md's gating plan for this stage.
+//  before it is wired into any encoder path, so a failure points at the
+//  algorithm rather than at the pipeline.
 //
 
 import Testing

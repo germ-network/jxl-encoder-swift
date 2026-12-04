@@ -5,10 +5,10 @@
 //  Port of the DCT8 subset of `enc_coeff_order.cc`/`coeff_order.cc`: a
 //  per-frame, per-channel permutation of the AC scan order, computed from
 //  the frame's own zero/nonzero statistics per coefficient position and
-//  transmitted as a Lehmer (factorial-base) code. No tiny counterpart —
-//  active at the named target (`-e 4` is `SpeedTier::kCheetah`, whose own
-//  source comment reads "enables coefficient reordering"). See
-//  docs/gap-closure-plan.md's "Scoped: coefficient reordering" section.
+//  transmitted as a Lehmer (factorial-base) code. Active at the named target
+//  (`-e 4` is `SpeedTier::kCheetah`, whose own source comment in
+//  lib/jxl/common.h reads "enables coefficient reordering"); the reference
+//  computes the order in `ComputeCoeffOrder` (lib/jxl/enc_coeff_order.cc).
 //
 //  Narrowed from the reference by DCT8-only content: one order bucket
 //  instead of 13, so `used_orders` is only ever 0 or 1, and the natural

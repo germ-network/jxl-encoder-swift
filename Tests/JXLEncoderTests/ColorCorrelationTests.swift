@@ -7,8 +7,8 @@ import Testing
 /// story: `-e 4` never computes a non-default map (both `CfLHeuristics`
 /// gates are stricter than `kCheetah`), so what's on the wire is always
 /// exactly the reference's own default `ColorCorrelation` — see
-/// `writeColorCorrelationDC`'s doc comment and docs/gap-closure-plan.md,
-/// "CfL-default alignment check."
+/// `writeColorCorrelationDC`'s doc comment, which records the `-e 4`
+/// alignment check.
 ///
 /// Nothing previously asserted the color-correlation bits or factors
 /// directly — coverage was indirect (decode succeeds, token counts match).

@@ -2,8 +2,8 @@
 //  EntropyCodeWriter.swift
 //  JXLEncoder
 //
-//  Port of `WriteContextMap` and `WriteEntropyCode` from libjxl-tiny's
-//  encoder/enc_entropy_code.cc.
+//  Follows libjxl's `EncodeContextMap` (lib/jxl/enc_context_map.cc) and
+//  `BuildAndEncodeHistograms` (lib/jxl/enc_ans.cc).
 //
 //  An entropy code is transmitted as its context map followed by its prefix
 //  codes. The context map is itself entropy coded, with a code built from the

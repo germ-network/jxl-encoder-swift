@@ -2,8 +2,8 @@
 //  ACGroupEncoder.swift
 //  JXLEncoder
 //
-//  Port of the per-block body of `WriteACGroup` from
-//  libjxl-tiny's encoder/enc_group.cc, for the 8x8-only path.
+//  Follows the per-block body of libjxl's `ComputeCoefficients`
+//  (lib/jxl/enc_group.cc), for the 8x8-only path.
 //
 //  Only tokens reach the bit writer; DC is carried separately by the DC image.
 //

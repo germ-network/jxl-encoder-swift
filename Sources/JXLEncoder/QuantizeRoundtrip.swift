@@ -2,8 +2,8 @@
 //  QuantizeRoundtrip.swift
 //  JXLEncoder
 //
-//  Port of `AdjustQuantBias` and `QuantizeRoundtripYBlockAC` from
-//  libjxl-tiny's encoder/enc_group.cc.
+//  Follows libjxl's `AdjustQuantBias` (lib/jxl/quantizer-inl.h) and
+//  `QuantizeRoundtripYBlockAC` (lib/jxl/enc_group.cc).
 //
 //  The Y channel is quantized and then dequantized again, because the X and B
 //  channels are decorrelated against the *reconstructed* Y rather than the

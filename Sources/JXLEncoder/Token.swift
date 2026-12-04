@@ -2,8 +2,8 @@
 //  Token.swift
 //  JXLEncoder
 //
-//  Port of libjxl-tiny's encoder/token.h and the signed packing from
-//  encoder/common.h.
+//  Follows libjxl's `HybridUintConfig::Encode` (lib/jxl/dec_ans.h) and the
+//  signed packing in `PackSigned` (lib/jxl/pack_signed.h).
 //
 
 /// One integer to be entropy coded, tagged with the context that selects its

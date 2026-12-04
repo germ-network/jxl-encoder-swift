@@ -39,9 +39,9 @@
 		///
 		/// Deliberately unimplemented. Carrying alpha means modular extra
 		/// channels — header signalling, a global declaration, and a
-		/// `ModularAC` stream appended to every AC group — and libjxl-tiny has
-		/// no alpha at all, so unlike every other stage there would be no
-		/// reference to diff against. Callers composite over a background
+		/// `ModularAC` stream appended to every AC group — and alpha input is
+		/// outside this encoder's scope (opaque RGB is the supported input).
+		/// Callers composite over a background
 		/// instead, which is what the app intends to do anyway. Throws
 		/// `alphaNotSupported` rather than silently degrading.
 		case preserve

@@ -2,7 +2,7 @@
 //  ReciprocalEstimate.swift
 //  JXLEncoder
 //
-//  libjxl-tiny's `AdjustQuantBias` calls Highway's `ApproximateReciprocal`,
+//  libjxl's `AdjustQuantBias` calls Highway's `ApproximateReciprocal`,
 //  which lowers to `vrecpeq_f32` on arm64 but to an exact division in the
 //  portable fallback. Those disagree by ~1e-3 relative, and the result feeds the
 //  dequantized Y used to decorrelate the B channel — so the reference's own

@@ -4,13 +4,13 @@
 //
 //  Turns a butteraugli distance into the frame-level quantizer settings.
 //  `globalScale`/`scale`/`quantDC` follow the same shape as full libjxl's
-//  `Quantizer::ComputeGlobalScaleAndQuant` (`quantizer.cc`) — inherited from
-//  libjxl-tiny's own `ComputeDistanceParams`, which already assumed no
+//  `Quantizer::ComputeGlobalScaleAndQuant` (`quantizer.cc`), assuming no
 //  per-block deviation (`quant_median_absd = 0`), exactly matching what
 //  `-e 4`'s own uniform quant field does. `quantDC`'s constants and
-//  `uniformQuant` are retargeted to `InitialQuantDC`/the uniform branch's
-//  own literals (`enc_adaptive_quantization.cc`, `enc_heuristics.cc`), not
-//  tiny's — see docs/gap-closure-plan.md, "Quant calibration."
+//  `uniformQuant` are `InitialQuantDC`/the uniform branch's own literals
+//  (`enc_adaptive_quantization.cc`, `enc_heuristics.cc`), so the
+//  settings are those `cjxl -e 4` derives for the same
+//  distance.
 //
 
 import RealModule
@@ -94,9 +94,9 @@ public struct DistanceParams: Equatable, Sendable {
 		epfIterations = iterations
 	}
 
-	/// `InitialQuantDC` (`enc_adaptive_quantization.cc`), not libjxl-tiny's
-	/// own `QuantDC` — same clamp structure, historically-diverged
-	/// constants (`kDcQuantPow`/`kDcQuant`/`kDcMul`).
+	/// `InitialQuantDC` (`enc_adaptive_quantization.cc`): the same clamp
+	/// structure and constants (`kDcQuantPow`/`kDcQuant`/`kDcMul`) as the
+	/// reference.
 	static func quantDC(distance: Float) -> Float {
 		let dcQuantPow: Float = 0.83
 		let dcQuant: Float = 1.095_924_047_623_553

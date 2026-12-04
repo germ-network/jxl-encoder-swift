@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the gap-measurement corpus (docs/gap-closure-plan.md, Phase A).
+# Regenerates the gap-measurement corpus.
 #
 # Five real photos, one synthetic gradient, and two real JPEGs for the
 # recompression path. Inputs are libjxl's pinned testdata ($LIBJXL_DIR/testdata,

@@ -4,11 +4,11 @@ import Testing
 @testable import JXLEncoder
 
 /// `singleGroup`/`multiGroup` used to be whole-file byte-exact gates against
-/// `cjxl_tiny` output — retired now that quant-field calibration targets
-/// `cjxl -e 4` instead of tiny (see docs/gap-closure-plan.md, "Quant
-/// calibration"): the two no longer produce the same bytes by design. What
-/// remains checkable in this Foundation-free core target is structure, not
-/// bytes; decode-correctness against real photos at many distances is
+/// an earlier reference encoder's output — retired once quant-field
+/// calibration targeted `cjxl -e 4`, so the two no longer produce the same
+/// bytes by design. What remains checkable in this Foundation-free core
+/// target is structure, not bytes; decode-correctness against real photos
+/// at many distances is
 /// covered in the Apple target (`OptimizedCodeTests`, `JPEGRecompressionTests`).
 ///
 /// The fixtures are encoded with a linear transfer function because that is what
