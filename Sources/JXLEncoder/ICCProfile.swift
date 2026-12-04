@@ -89,15 +89,19 @@ public struct ICCProfile: Equatable, Sendable {
 		/// determinant or a non-finite float reciprocal (skcms.cc:1930-1941,
 		/// jxl_cms.cc:463-466).
 		case singularAdaptationMatrix
-		/// An unadapted white-point xy that `SetWhitePoint` rejects: zero,
-		/// NaN, or outside `Customxy`'s range (|v| ≥ 4 or roundf(v·1e6) outside
+		/// An unadapted white-point xy that `SetWhitePoint` rejects: NaN, a
+		/// coordinate that rounds to zero millionths (`FromExternal` re-checks the
+		/// stored value, color_encoding_cms.h:519-535, 589-600), or outside
+		/// `Customxy`'s range (|v| ≥ 4 or roundf(v·1e6) outside
 		/// [-0x200000, 0x1FFFFF]) (color_encoding_cms.h:128-136, 466-470,
 		/// 484); or, with no 'chad', |y| < 1e-12, which `CIEXYZFromWhiteCIExy`
 		/// rejects (jxl_cms_internal.h:235-243).
 		case degenerateWhitePoint
-		/// A primary's unadapted xy that `SetPrimaries` rejects: zero, NaN (as
-		/// from an all-zero XYZ, jxl_cms.cc:334-340) or outside `Customxy`'s
-		/// range (color_encoding_cms.h:128-136, 399-406, 429-431).
+		/// A primary's unadapted xy that `SetPrimaries` rejects: NaN (as from an
+		/// all-zero XYZ, jxl_cms.cc:334-340), a coordinate that rounds to zero
+		/// millionths (`FromExternal` re-checks the stored value,
+		/// color_encoding_cms.h:519-535, 602-615) or outside `Customxy`'s range
+		/// (color_encoding_cms.h:128-136, 399-406, 429-431).
 		case degeneratePrimaries
 	}
 
@@ -281,15 +285,16 @@ public struct ICCProfile: Equatable, Sendable {
 		return (Double(xyz[0]) * factor, Double(xyz[1]) * factor)
 	}
 
-	/// Whether `SetWhitePoint`/`SetPrimaries` accept the chromaticity: nonzero,
-	/// and storable as `Customxy` (color_encoding_cms.h:128-136). The named
+	/// Whether `SetWhitePoint`/`SetPrimaries` accept the chromaticity: each
+	/// coordinate stores as a nonzero `Customxy` millionths value in range
+	/// (color_encoding_cms.h:128-136, 519-535, 589-636). The named
 	/// shortcuts they take first lie inside that range, so they change nothing.
 	private static func isStorable(_ xy: (x: Double, y: Double)) -> Bool {
 		let range: ClosedRange<Float> = -0x20_0000...0x1F_FFFF
 		return [xy.x, xy.y].allSatisfy { (v: Double) -> Bool in
-			guard v != 0, abs(v) < 4 else { return false }
+			guard abs(v) < 4 else { return false }
 			let scaled = Float(v * 1_000_000).rounded(.toNearestOrAwayFromZero)
-			return range.contains(scaled)
+			return scaled != 0 && range.contains(scaled)
 		}
 	}
 
