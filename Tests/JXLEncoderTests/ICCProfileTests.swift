@@ -551,29 +551,6 @@ struct ICCProfileTests {
 		}
 	}
 
-	// X is one s15.16 step (2^-16); Y = 25 gives x ≈ 6.1e-7, which rounds to one
-	// millionth, and Y = 40 gives x ≈ 3.8e-7, which rounds to zero.
-	static let oneMillionthXYZ = Builder.rawXYZ(1, 25 << 16, 0)
-	static let zeroMillionthsXYZ = Builder.rawXYZ(1, 40 << 16, 0)
-
-	@Test("a white point coordinate that rounds to zero millionths is rejected")
-	func zeroMillionthsWhitePointRejected() {
-		var profile = Self.identityAdapted()
-		profile.setTag("wtpt", Self.oneMillionthXYZ)
-		Self.expectAccepted(profile.bytes)
-		profile.setTag("wtpt", Self.zeroMillionthsXYZ)
-		Self.expectRejected(profile.bytes, .degenerateWhitePoint)
-	}
-
-	@Test("a primary coordinate that rounds to zero millionths is rejected")
-	func zeroMillionthsPrimaryRejected() {
-		var profile = Self.identityAdapted()
-		profile.setTag("gXYZ", Self.oneMillionthXYZ)
-		Self.expectAccepted(profile.bytes)
-		profile.setTag("gXYZ", Self.zeroMillionthsXYZ)
-		Self.expectRejected(profile.bytes, .degeneratePrimaries)
-	}
-
 	@Test("TRCs that are 0 at 1 give NaN primaries and are rejected")
 	func zeroTRCAtOnePrimariesRejected() {
 		var profile = Builder()
@@ -1160,5 +1137,28 @@ extension ICCProfileTests {
 			.bytes)
 		profile.setTag("cicp", Builder.cicp(1, 13))
 		#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+	}
+
+	// X is one s15.16 step (2^-16); Y = 25 gives x ≈ 6.1e-7, which rounds to one
+	// millionth, and Y = 40 gives x ≈ 3.8e-7, which rounds to zero.
+	static let oneMillionthXYZ = Builder.rawXYZ(1, 25 << 16, 0)
+	static let zeroMillionthsXYZ = Builder.rawXYZ(1, 40 << 16, 0)
+
+	@Test("a white point coordinate that rounds to zero millionths is rejected")
+	func zeroMillionthsWhitePointRejected() {
+		var profile = Self.identityAdapted()
+		profile.setTag("wtpt", Self.oneMillionthXYZ)
+		Self.expectAccepted(profile.bytes)
+		profile.setTag("wtpt", Self.zeroMillionthsXYZ)
+		Self.expectRejected(profile.bytes, .degenerateWhitePoint)
+	}
+
+	@Test("a primary coordinate that rounds to zero millionths is rejected")
+	func zeroMillionthsPrimaryRejected() {
+		var profile = Self.identityAdapted()
+		profile.setTag("gXYZ", Self.oneMillionthXYZ)
+		Self.expectAccepted(profile.bytes)
+		profile.setTag("gXYZ", Self.zeroMillionthsXYZ)
+		Self.expectRejected(profile.bytes, .degeneratePrimaries)
 	}
 }
