@@ -239,6 +239,33 @@ Gates run against the pinned libjxl; fixture origins are in
 [`Reference/provenance.tsv`](Reference/provenance.tsv). Contributions are
 welcome within that scope; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### Out of scope
+
+- **Alpha.** `JXLEncoderApple` composites transparency over a background
+  colour (white by default); `AlphaPolicy.preserve` throws. A fourth channel
+  passed to the core directly is ignored, not composited. No alpha channel is
+  encoded or signalled.
+- **Colour-managed pixel input.** The core treats samples as 8-bit sRGB with no
+  colour management; `JXLEncoderApple` draws every source into 8-bit sRGB
+  first, so wide-gamut and high-bit-depth input is reduced to it.
+- **Animation and multi-image sources.** Only the first image of a source is
+  encoded; further frames are dropped.
+- **EXIF orientation as metadata.** Orientation is baked into the pixels, not
+  recorded in the header.
+- **Resource control beyond a budget.** `maxPixelSize` caps the longest
+  edge during decode, and a source whose estimated encode memory exceeds the
+  budget (640 MB by default) is refused. A source that reports no pixel
+  dimensions bypasses the check.
+- **An effort setting.** There is one fixed behaviour targeting `cjxl -e 4`;
+  `distance` is the only quality control.
+- **Reporting why a JPEG could not be recompressed.** When a JPEG cannot be
+  recompressed losslessly (for example a parse failure or an unsupported ICC
+  profile), `recompressJPEG` returns `nil` and the caller falls back to
+  encoding decoded pixels.
+- **Re-encoding JPEG XL input.** `JXLSignature.matches` recognises input that
+  is already JPEG XL so the caller can keep it as it is; `encode(data:)` does
+  not check for it.
+
 ## License
 
 BSD-3-Clause, the same licence as the reference implementation — see
