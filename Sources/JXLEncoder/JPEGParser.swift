@@ -127,11 +127,11 @@ public enum JPEGParser {
 	///
 	/// Coefficients cost exactly 12 bytes a pixel at 4:4:4 and 6 at 4:2:0, both
 	/// measured. 512 MiB therefore admits about 44.7 MP at 4:4:4 or 89 MP at
-	/// 4:2:0, so a 48 MP phone photo fits at the subsampling phones actually use —
-	/// it needs 279 MiB.
+	/// 4:2:0, so a 48 MP (8064×6048) phone photo fits at the subsampling phones
+	/// actually use — it needs 279 MiB.
 	///
 	/// Worth noting against the pixel path, which costs roughly 32 bytes a pixel
-	/// and needs about 1.5 GB for that same photograph: recompressing a JPEG is
+	/// and needs about 1.45 GiB for that same photograph: recompressing a JPEG is
 	/// five times cheaper than decoding and re-encoding it.
 	public static let defaultMaxCoefficientBytes = 512 << 20
 

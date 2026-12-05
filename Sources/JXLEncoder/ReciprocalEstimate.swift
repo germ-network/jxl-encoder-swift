@@ -3,16 +3,16 @@
 //  JXLEncoder
 //
 //  libjxl's `AdjustQuantBias` calls Highway's `ApproximateReciprocal`, whose
-//  lowering depends on the build target: FRECPE on NEON/SVE, rcp14 on AVX3_DL,
+//  lowering depends on the build target: FRECPE on NEON/SVE, rcp14 on AVX3*,
 //  rcp_ps on AVX2/SSE, exact division on EMU128/SCALAR. The estimates differ by
 //  ~1e-3 relative and feed the dequantized Y used to decorrelate B, so the
 //  reference's own output is target dependent; arm64 is the reference.
 //
-//  This models arm64 FRECPE (FPRecipEstimate / RecipEstimate) with FPCR.FZ=1,
-//  in portable Swift so the result is the same on every architecture. It
-//  differs from FZ=0 only for subnormal inputs at or above 2^-128, |x| >= 2^126
-//  and NaN payloads, none reachable from the int32 quant input AdjustQuantBias
-//  passes for |q| in 2...2^31.
+//  This models arm64 FRECPE (FPRecipEstimate / RecipEstimate) with FPCR.FZ=1
+//  and DN=1, in portable Swift so the result is the same on every architecture.
+//  FZ=0 differs for subnormal inputs at or above 2^-128 and |x| >= 2^126; DN=0
+//  keeps a NaN's sign and payload. None is reachable from the int32 quant input
+//  AdjustQuantBias passes for |q| in 2...2^31.
 
 enum ReciprocalEstimate {
 	/// Arm's `RecipEstimate`: reciprocal of a 9-bit fixed-point value.
