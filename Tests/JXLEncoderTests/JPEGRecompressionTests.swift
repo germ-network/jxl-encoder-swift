@@ -288,12 +288,19 @@ struct PortableJPEGRecompressionTests {
 		#expect(try codedOrientation(of: prefixed) == 6)
 	}
 
+	static let orientedHeaderFixtureReferences = Set([
+		"Tests/JXLEncoderTests/Fixtures/orientation_6.header.bin"
+	])
+
 	/// The whole padded header, through the tone mapping and extensions, equals
 	/// pinned cjxl's for an orientation-6 JPEG.
 	@Test("an orientation-6 header matches pinned cjxl")
 	func orientedHeaderMatchesPinnedCJXL() throws {
+		let path = try #require(Self.orientedHeaderFixtureReferences.first)
+		let filename = String(try #require(path.split(separator: "/").last))
+		let parts = filename.split(separator: ".", maxSplits: 1).map(String.init)
 		let source = try JPEGParserTests.fixture("orientation_6")
-		let golden = try JPEGParserTests.fixture("orientation_6.header", "bin")
+		let golden = try JPEGParserTests.fixture(parts[0], parts[1])
 		let transcode = try JPEGTranscode(JPEGParser.parse(source))
 		let header = try Self.headerBytes(transcode)
 		#expect(header.count < golden.count)

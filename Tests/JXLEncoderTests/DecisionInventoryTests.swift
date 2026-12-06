@@ -163,6 +163,24 @@ struct DecisionInventoryTests {
 			]).isEmpty)
 	}
 
+	@Test("JO-02 retains its identity at ImageHeader.swift")
+	func acceptsOnlyJO02HeaderRelocation() {
+		let headerFile = "Sources/JXLEncoder/ImageHeader.swift"
+		let evidence =
+			"lib/jxl/encode.cc:2245 Sources/JXLEncoder/ImageHeader.swift:89"
+		let relocated = [
+			"id": "JO-02", "swift_file": headerFile,
+			"swift_symbol": "ImageHeader.write", "evidence": evidence,
+		]
+		#expect(Self.check([Self.row(relocated)]).isEmpty)
+		#expect(Self.rules(["id": "JO-01", "swift_file": headerFile]).contains(.idPrefix))
+		#expect(
+			Self.rules([
+				"id": "JO-02",
+				"swift_file": "Sources/JXLEncoder/JPEGOrientation.swift",
+			]).contains(.idPrefix))
+	}
+
 	@Test(
 		"path, classification and verification take only listed values")
 	func rejectsUnknownValues() {
