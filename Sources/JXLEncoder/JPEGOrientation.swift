@@ -2,18 +2,22 @@
 //  JPEGOrientation.swift
 //  JXLEncoder
 //
-//  Reads the EXIF orientation a JPEG declares, without decoding it, so the
-//  recompression path can be gated portably rather than through ImageIO.
+//  Reads the EXIF orientation a JPEG declares, matching libjxl's
+//  `InterpretExif`.
 //
 
 extension JPEGParser {
-	/// The EXIF orientation (IFD0 tag 0x0112), or nil when the JPEG declares
-	/// none or its metadata cannot be read.
+	/// The EXIF orientation (IFD0 tag 0x0112) read with libjxl's
+	/// `InterpretExif` rules, or nil when none is declared or the metadata
+	/// cannot be read.
 	///
-	/// Only the segments before the first scan are searched: EXIF lives in APP1
-	/// ahead of the frame, and stopping at SOS keeps entropy data unread.
+	/// Only the segments before the first scan are searched, and the first
+	/// APP1 whose payload is longer than 6 bytes and begins with `Exif\0\0` is
+	/// authoritative with no fall-through to later APP1 segments. The encoder's
+	/// lossless path instead reads the first Exif APP1 anywhere in the file.
 	public static func exifOrientation(_ data: [UInt8]) -> Int? {
 		guard data.count >= 4, data[0] == 0xFF, data[1] == 0xD8 else { return nil }
+		let exifTag: [UInt8] = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]  // "Exif\0\0"
 		var index = 2
 		while index + 4 <= data.count {
 			guard data[index] == 0xFF else { return nil }
@@ -33,11 +37,11 @@ extension JPEGParser {
 			let payload = index + 4
 			let end = index + 2 + length
 			guard length >= 2, end <= data.count else { return nil }
-			if marker == 0xE1,
-				let orientation = exifOrientation(
-					data, payload: payload, end: end)
-			{
-				return orientation
+			if marker == 0xE1 {
+				let segment = data[payload..<end]
+				if segment.count > exifTag.count, segment.starts(with: exifTag) {
+					return orientation(exif: segment.dropFirst(exifTag.count))
+				}
 			}
 			index = end
 		}
@@ -48,50 +52,62 @@ extension JPEGParser {
 	/// orientation of an Exif blob (the TIFF data after `Exif\0\0`), or nil
 	/// where libjxl would leave the orientation unchanged.
 	static func orientation(exif: ArraySlice<UInt8>) -> Int? {
-		nil
-	}
-
-	/// Reads the orientation from one APP1 payload if it is an EXIF block.
-	private static func exifOrientation(
-		_ data: [UInt8], payload: Int, end: Int
-	) -> Int? {
-		let header: [UInt8] = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]  // "Exif\0\0"
-		let tiff = payload + header.count
-		guard tiff + 8 <= end, Array(data[payload..<tiff]) == header else {
+		guard exif.count >= 12 else { return nil }
+		let base = exif.startIndex
+		let magic =
+			UInt32(exif[base])
+			| (UInt32(exif[base + 1]) << 8)
+			| (UInt32(exif[base + 2]) << 16)
+			| (UInt32(exif[base + 3]) << 24)
+		let bigEndian: Bool
+		if magic == 0x2A00_4D4D {
+			bigEndian = true
+		} else if magic == 0x002A_4949 {
+			bigEndian = false
+		} else {
 			return nil
 		}
 
-		let littleEndian: Bool
-		switch (data[tiff], data[tiff + 1]) {
-		case (0x49, 0x49): littleEndian = true
-		case (0x4D, 0x4D): littleEndian = false
-		default: return nil
+		func load16(_ index: Int) -> UInt16 {
+			let i = base + index
+			return bigEndian
+				? (UInt16(exif[i]) << 8) | UInt16(exif[i + 1])
+				: UInt16(exif[i]) | (UInt16(exif[i + 1]) << 8)
 		}
-		func read(_ offset: Int, _ count: Int) -> Int? {
-			let start = tiff + offset
-			guard offset >= 0, start + count <= end else { return nil }
-			var value = 0
-			for i in 0..<count {
-				let byte = Int(data[start + (littleEndian ? count - 1 - i : i)])
-				value = value << 8 | byte
-			}
-			return value
+		func load32(_ index: Int) -> UInt32 {
+			let i = base + index
+			return bigEndian
+				? (UInt32(exif[i]) << 24) | (UInt32(exif[i + 1]) << 16)
+					| (UInt32(exif[i + 2]) << 8) | UInt32(exif[i + 3])
+				: UInt32(exif[i]) | (UInt32(exif[i + 1]) << 8)
+					| (UInt32(exif[i + 2]) << 16) | (UInt32(exif[i + 3]) << 24)
 		}
 
-		guard read(2, 2) == 42, let ifd0 = read(4, 4),
-			let entries = read(ifd0, 2)
-		else { return nil }
-		for entry in 0..<entries {
-			let base = ifd0 + 2 + entry * 12
-			guard let tag = read(base, 2) else { return nil }
-			guard tag == 0x0112 else { continue }
-			// SHORT, count 1: the value sits in the first two bytes of the
-			// entry's value field.
-			guard read(base + 2, 2) == 3, read(base + 4, 4) == 1 else {
-				return nil
+		let offset = UInt64(load32(4))
+		let size = UInt64(exif.count)
+		if size < 12 + offset + 2 || offset < 8 { return nil }
+		var cursor = Int(offset)
+		if offset + 2 >= size { return nil }
+		var tagCount = load16(cursor)
+		cursor += 2
+		var orientationOffset: Int?
+		while tagCount > 0 {
+			if cursor + 12 >= exif.count { return nil }
+			let tag = load16(cursor)
+			cursor += 2
+			if tag == 0x0112 {
+				orientationOffset = cursor
+				break
 			}
-			return read(base + 8, 2)
+			cursor += 10
+			tagCount -= 1
 		}
-		return nil
+
+		guard let pos = orientationOffset else { return nil }
+		let type = load16(pos)
+		let count = load32(pos + 2)
+		let value = load16(pos + 6)
+		guard type == 3, count == 1, (1...8).contains(value) else { return nil }
+		return Int(value)
 	}
 }
