@@ -164,14 +164,20 @@ struct JXLContainerTests {
 
 	@Test("a large frame makes the last jxlp's header large")
 	func largeFrameJxlp() throws {
-		let bytes = JXLContainer.jpegReconstruction(
-			header: Self.header[...], frame: Self.frame[...],
-			reconstruction: try Self.reconstruction(), requiresLevel10: false,
-			largeFrame: true)
+		let reconstruction = try Self.reconstruction()
+		func bytes(largeFrame: Bool) -> [UInt8] {
+			JXLContainer.jpegReconstruction(
+				header: Self.header[...], frame: Self.frame[...],
+				reconstruction: reconstruction, requiresLevel10: false,
+				largeFrame: largeFrame)
+		}
 		let tail =
 			Self.largeHeader("jxlp", contentCount: 4 + Self.frame.count)
 			+ [0x80, 0, 0, 1] + Self.frame
-		#expect(bytes.suffix(tail.count).elementsEqual(tail))
+		let small = bytes(largeFrame: false)
+		#expect(
+			bytes(largeFrame: true)
+				== small.dropLast(8 + 4 + Self.frame.count) + tail)
 	}
 
 	@Test("a level 5 codestream is returned bare; level 10 is wrapped in ftyp, jxll(10), jxlc")

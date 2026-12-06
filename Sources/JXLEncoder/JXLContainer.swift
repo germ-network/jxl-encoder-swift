@@ -24,17 +24,28 @@ enum JXLContainer {
 	/// or the 16-byte form (size field 1, the type, then a 64-bit size) when
 	/// `large` or when the size does not fit 32 bits.
 	static func boxHeader(_ type: BoxType, contentCount: Int, large: Bool) -> [UInt8] {
-		let size = contentCount + 8
-		precondition(size <= Int(UInt32.max), "box needs the large-size header")
-		return (0..<4).map { UInt8(truncatingIfNeeded: size >> (24 - 8 * $0)) }
-			+ Array(type.rawValue.utf8)
+		let name = Array(type.rawValue.utf8)
+		if !large && UInt64(contentCount) < smallBoxLimit {
+			return bigEndian(UInt32(contentCount + 8)) + name
+		}
+		return [0, 0, 0, 1] + name + bigEndian(UInt64(contentCount) + 16)
+	}
+
+	/// Box contents of this size or more need the 16-byte header.
+	private static let smallBoxLimit: UInt64 = (1 << 32) - 8
+
+	private static func bigEndian<T: FixedWidthInteger>(_ value: T) -> [UInt8] {
+		(0..<T.bitWidth / 8).map {
+			UInt8(truncatingIfNeeded: value >> (T.bitWidth - 8 - 8 * $0))
+		}
 	}
 
 	/// libjxl's estimate of whether the box holding the frame needs the 16-byte
 	/// header: 1 MiB plus 24 bits per sample of every channel reaching
 	/// 2^32 - 8 bytes.
 	static func frameNeedsLargeBox(width: Int, height: Int, channels: Int) -> Bool {
-		false
+		let bits = UInt64(width) * UInt64(height) * UInt64(channels) * 24
+		return 0x10_0000 + (bits >> 3) >= smallBoxLimit
 	}
 
 	/// What a writer returns for `codestream`: the codestream itself when the
@@ -72,7 +83,7 @@ enum JXLContainer {
 		if let xmp = reconstruction.xmp, !xmp.isEmpty {
 			out += brob(.xml, xmp)
 		}
-		return out + box(.jxlp, [0x80, 0, 0, 1] + frame)
+		return out + box(.jxlp, [0x80, 0, 0, 1] + frame, large: largeFrame)
 	}
 
 	/// A `brob` box: the wrapped type's four characters, then the contents
