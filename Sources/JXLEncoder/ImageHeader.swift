@@ -86,6 +86,7 @@ public enum ImageHeader {
 		orientation: Int = 1,
 		to writer: inout BitWriter
 	) throws {
+		precondition((1...8).contains(orientation), "orientation must be in 1...8")
 		guard width > 0, height > 0 else { throw EncoderError.emptyImage }
 		guard width <= maxDimension, height <= maxDimension,
 			UInt64(width) * UInt64(height) <= maxArea
@@ -109,13 +110,20 @@ public enum ImageHeader {
 		let modular16 = xybEncoded || bitsPerSample <= 12
 		// ImageMetadata is all_default when every field is, which at 8-bit
 		// integer samples is exactly XYB (which implies modular16) with a default
-		// colour encoding
-		// (image_metadata.cc:283-287).
-		if xybEncoded && sampleFormat == .uint8 && defaultColorEncoding {
+		// colour encoding and identity orientation
+		// (image_metadata.cc:283-297).
+		let extraFields = orientation != 1
+		if xybEncoded && sampleFormat == .uint8 && defaultColorEncoding && !extraFields {
 			writer.write(1, 1)  // all default image metadata
 		} else {
 			writer.write(1, 0)  // not all default image metadata
-			writer.write(1, 0)  // no extra fields
+			writer.write(1, extraFields ? 1 : 0)  // extra fields
+			if extraFields {
+				writer.write(3, UInt64(orientation - 1))
+				writer.write(1, 0)  // no intrinsic size
+				writer.write(1, 0)  // no preview
+				writer.write(1, 0)  // no animation
+			}
 			switch sampleFormat {
 			case .uint8:
 				writer.write(1, 0)  // integer samples
@@ -153,6 +161,9 @@ public enum ImageHeader {
 					writer.write(4, transferFunction.enumValue - 2)
 					writer.write(2, 1)  // relative rendering intent
 				}
+			}
+			if extraFields {
+				writer.write(1, 1)  // all default tone mapping
 			}
 			writer.write(2, 0)  // no extensions
 		}
