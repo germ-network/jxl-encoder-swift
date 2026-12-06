@@ -79,6 +79,11 @@ public enum ImageHeader {
 		/// `unsupportedICCProfile` when libjxl's reader would reject the coded
 		/// profile.
 		iccProfile: ICCProfile? = nil,
+		/// The EXIF orientation, 1...8, the decoder applies when it displays the
+		/// image. Anything other than 1 makes the metadata carry extra fields and
+		/// a default tone mapping, as libjxl does (image_metadata.cc:296-313,
+		/// :344-346).
+		orientation: Int = 1,
 		to writer: inout BitWriter
 	) throws {
 		guard width > 0, height > 0 else { throw EncoderError.emptyImage }

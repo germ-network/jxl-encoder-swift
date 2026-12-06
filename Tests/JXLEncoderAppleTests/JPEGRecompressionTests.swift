@@ -507,6 +507,22 @@
 			return (w, h, rgb)
 		}
 
+		/// Every orientation takes the lossless path, as cjxl transcodes rotated
+		/// JPEGs (encode.cc:2245-2249), and ImageIO reports the source's
+		/// orientation for the output.
+		@Test("a rotated JPEG recompresses and keeps its orientation", arguments: 1...8)
+		func rotatedRecompresses(orientation: Int) throws {
+			Issue.record("pending")
+		}
+
+		/// What a viewer shows: with ImageIO's transform applied, the full-size
+		/// output and its pixel-path thumbnail are both portrait and match the
+		/// transform-applied source.
+		@Test("full image and thumbnail display the same orientation")
+		func fullAndThumbnailDisplayAlike() throws {
+			Issue.record("pending")
+		}
+
 		/// The fast path must decline every non-identity orientation — flips and
 		/// rotations alike — because it copies coefficients verbatim and cannot
 		/// bake the transform. The anchor: this returns non-nil against pre-fix

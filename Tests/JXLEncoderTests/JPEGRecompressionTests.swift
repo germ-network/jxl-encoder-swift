@@ -184,16 +184,34 @@ struct PortableJPEGRecompressionTests {
 		#expect(Self.codestream(upright) == Self.codestream(plain))
 	}
 
-	/// Orientation is the caller's to gate: the coefficients cross over as they
-	/// are, and the codestream declares none. The EXIF itself still travels.
-	@Test("orientation does not change the recompressed codestream", arguments: 2...8)
-	func orientationIgnored(orientation: Int) throws {
-		let rotated = try #require(
-			Encoder.recompressJPEG(try Self.jpeg(orientation: orientation)))
-		let plain = try #require(Encoder.recompressJPEG(try Self.jpeg(orientation: nil)))
-		#expect(Self.codestream(rotated) == Self.codestream(plain))
-		let boxes = try #require(JXLContainerTests.boxes(rotated))
-		#expect(boxes.contains { $0.type == "brob" })
+	/// A recompressed JPEG declares the orientation its first Exif block does,
+	/// as libjxl copies it into the image header (encode.cc:2245-2249), and the
+	/// Exif itself still travels in its box.
+	@Test("the source's Exif orientation is coded in the header", arguments: 1...8)
+	func orientationCoded(orientation: Int) throws {
+		Issue.record("pending")
+	}
+
+	/// The public `encodeJPEG` carries the orientation too: upstream applies it
+	/// whether or not reconstruction data is stored.
+	@Test("encodeJPEG codes the orientation as recompressJPEG does")
+	func encodeJPEGCodesOrientation() throws {
+		Issue.record("pending")
+	}
+
+	/// The first Exif APP1 anywhere in the file decides, including one after
+	/// the scan, and a first Exif without a readable orientation means 1 even
+	/// when a later one has one (enc_jpeg_data.cc:374-392).
+	@Test("the first Exif APP1 in the file decides the orientation")
+	func firstExifInFileDecides() throws {
+		Issue.record("pending")
+	}
+
+	/// The whole padded header, through the tone mapping and extensions, equals
+	/// pinned cjxl's for an orientation-6 JPEG.
+	@Test("an orientation-6 header matches pinned cjxl")
+	func orientedHeaderMatchesPinnedCJXL() throws {
+		Issue.record("pending")
 	}
 
 	@Test(
@@ -282,12 +300,8 @@ extension PortableJPEGRecompressionTests {
 	}
 
 	static func headerBytes(_ transcode: JPEGTranscode) throws -> [UInt8] {
-		var writer = BitWriter()
-		try ImageHeader.write(
-			width: transcode.width, height: transcode.height, transferFunction: .sRGB,
-			xybEncoded: false, isGrayscale: transcode.isGrayscale,
-			iccProfile: transcode.iccProfile, to: &writer)
-		return writer.take()
+		let (bytes, headerByteCount) = try Encoder.encodeJPEGCodestream(transcode)
+		return Array(bytes.prefix(headerByteCount))
 	}
 
 	/// The profile is signalled and coded in the header, and the frame after it

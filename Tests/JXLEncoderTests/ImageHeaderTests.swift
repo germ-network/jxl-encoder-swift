@@ -88,6 +88,22 @@ struct ImageHeaderTests {
 		return w.take()
 	}
 
+	/// Orientation 2...8 makes the metadata non-default with extra fields: the
+	/// orientation minus one in three bits, three false flags (intrinsic size,
+	/// preview, animation), and an all-default tone mapping after the colour
+	/// encoding (image_metadata.cc:296-313, :344-346).
+	@Test("orientation is coded as libjxl's extra fields", arguments: 1...8)
+	func orientationExtraFields(orientation: Int) throws {
+		Issue.record("pending")
+	}
+
+	/// Orientation 1 writes the same bytes as before orientation existed, for
+	/// every header shape: all-default XYB, non-default colour, JPEG YCbCr.
+	@Test("orientation 1 leaves the header unchanged")
+	func uprightHeaderUnchanged() throws {
+		Issue.record("pending")
+	}
+
 	@Test("the transfer function is the only field that differs between sRGB and linear")
 	func transferFunctionIsOneField() throws {
 		func gray(_ tf: TransferFunction) throws -> [UInt8] {

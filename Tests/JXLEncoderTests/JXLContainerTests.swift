@@ -328,6 +328,16 @@ struct JPEGCodestreamSplitTests {
 			}
 		}
 
+		/// djxl, which shares no code with the writer, displays an orientation-6
+		/// recompression rotated: its pixel output swaps width and height, and
+		/// the JPEG it rebuilds is still the source byte for byte.
+		@Test(
+			"djxl applies the coded orientation and still rebuilds the source",
+			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil))
+		func appliesCodedOrientation() throws {
+			Issue.record("pending")
+		}
+
 		@Test("the acceptance list is exactly the bundled fixtures recompression accepts")
 		func acceptanceIsComplete() throws {
 			let root = try #require(Bundle.module.resourceURL)

@@ -44,6 +44,13 @@ extension JPEGParser {
 		return nil
 	}
 
+	/// libjxl's `InterpretExif` (lib/jxl/base/exif.h:27-86): the IFD0
+	/// orientation of an Exif blob (the TIFF data after `Exif\0\0`), or nil
+	/// where libjxl would leave the orientation unchanged.
+	static func orientation(exif: ArraySlice<UInt8>) -> Int? {
+		nil
+	}
+
 	/// Reads the orientation from one APP1 payload if it is an EXIF block.
 	private static func exifOrientation(
 		_ data: [UInt8], payload: Int, end: Int
