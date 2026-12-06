@@ -80,6 +80,8 @@ extension Encoder {
 			outputs: outputs, dim: dim, params: params, analysis: analysis,
 			sections: &sections, writer: &writer)
 		writer.zeroPadToByte()
-		return writer.take()
+		return JXLContainer.file(
+			codestream: writer.take(), width: image.width, height: image.height,
+			channels: 3, iccByteCount: 0)
 	}
 }

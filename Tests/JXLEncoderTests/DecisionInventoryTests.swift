@@ -445,8 +445,14 @@ struct DecisionInventoryTests {
 		let ih04 = try #require(rows.first { $0.id == "IH-04" })
 		#expect(ih04.swiftSymbol == "ImageHeader.write")
 		#expect(ih04.path == "both")
-		#expect(ih04.classification == "original")
-		#expect(ih04.replacement == "GER-3409")
+		#expect(ih04.classification == "adapted")
+		#expect(ih04.verification == "diffed")
+		#expect(ih04.replacement == "-")
+
+		let enc23 = try #require(rows.first { $0.id == "ENC-23" })
+		#expect(enc23.classification == "faithful")
+		#expect(enc23.verification == "diffed")
+		#expect(enc23.replacement == "-")
 
 		for id in ["JR-03", "JR-04"] {
 			let row = try #require(rows.first { $0.id == id })

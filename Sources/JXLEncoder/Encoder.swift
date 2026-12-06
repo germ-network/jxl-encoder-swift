@@ -475,7 +475,8 @@ public enum Encoder {
 			sections: &sections, writer: &writer)
 	}
 
-	/// Encodes an image as a bare JPEG XL codestream.
+	/// Encodes an image as a JPEG XL codestream: bare, or in the level 10
+	/// container when a side exceeds 2^18 or the area exceeds 2^28 pixels.
 	///
 	/// `distance` must be positive and finite; zero is unsupported. Values below
 	/// 0.05 are normalized to 0.05. At values of 10 and above, the encoder
@@ -497,7 +498,9 @@ public enum Encoder {
 			pixelFrame: pixelFrame,
 			params: params, writer: &writer)
 		writer.zeroPadToByte()
-		return writer.take()
+		return JXLContainer.file(
+			codestream: writer.take(), width: image.width, height: image.height,
+			channels: 3, iccByteCount: 0)
 	}
 }
 
@@ -568,7 +571,9 @@ extension Encoder {
 			outputs: outputs, dim: dim, params: params, analysis: analysis,
 			sections: &sections, writer: &writer)
 		writer.zeroPadToByte()
-		return writer.take()
+		return JXLContainer.file(
+			codestream: writer.take(), width: image.width, height: image.height,
+			channels: 3, iccByteCount: 0)
 	}
 
 	/// Re-codes a parsed JPEG as JPEG XL without an inverse DCT.
@@ -581,10 +586,19 @@ extension Encoder {
 	/// The header also codes the orientation from the source's first Exif APP1
 	/// (`1...8`, defaulting to `1`). Throws `EncoderError.unsupportedICCProfile`
 	/// for one libjxl's reader would reject.
+	///
+	/// The output is the bare codestream, or the level 10 container when a side
+	/// exceeds 2^18, the area exceeds 2^28 pixels or the profile exceeds 2^22
+	/// bytes. It carries no `jbrd` box; `recompressJPEG` returns the
+	/// reconstructible container.
 	public static func encodeJPEG(
 		_ transcode: JPEGTranscode
 	) throws -> [UInt8] {
-		try encodeJPEGCodestream(transcode).bytes
+		JXLContainer.file(
+			codestream: try encodeJPEGCodestream(transcode).bytes,
+			width: transcode.width, height: transcode.height,
+			channels: JXLContainer.channels(of: transcode),
+			iccByteCount: transcode.iccProfile?.bytes.count ?? 0)
 	}
 
 	/// `encodeJPEG`'s codestream and the byte count of its header part (image
