@@ -3,8 +3,8 @@
 //  JXLEncoder
 //
 //  Follows libjxl's `WriteCodestreamHeaders` (lib/jxl/enc_fields.cc): signature +
-//  image metadata. Bare codestream only — no ISOBMFF container, which
-//  ImageIO on macOS/iOS accepts directly.
+//  image metadata. The header is part of the bare codestream; images that need
+//  level 10 are wrapped in an ISOBMFF container by `JXLContainer.file`.
 //
 
 /// How the decoder should interpret the sample values it reconstructs.

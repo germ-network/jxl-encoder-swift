@@ -120,7 +120,7 @@ Implemented: lossy VarDCT (8×8), XYB color, uniform quantization matching
 `-e 4`'s own (non-adaptive) field, ANS and prefix entropy coding chosen per
 section, DC modular sub-encoder, chroma subsampling, alpha flattening, and
 baseline JPEG recompression. A bare `FF 0A` codestream decodes through ImageIO
-on macOS and iOS — no ISOBMFF container needed. `recompressJPEG` is the exception: it returns libjxl's JPEG container, from which djxl rebuilds the source JPEG byte for byte.
+on macOS and iOS — no ISOBMFF container needed. Images beyond level 5's limits (a side over 2^18, more than 2^28 pixels, or an ICC profile over 4 MiB) come back in libjxl's level 10 container instead (signature, `ftyp`, `jxll`, one `jxlc` box). `recompressJPEG` is the exception: it returns libjxl's JPEG container, from which djxl rebuilds the source JPEG byte for byte.
 
 **JPEG input is recompressed rather than re-encoded.** For supported baseline
 JPEGs, the source quantized coefficients and tables are carried into the JPEG XL

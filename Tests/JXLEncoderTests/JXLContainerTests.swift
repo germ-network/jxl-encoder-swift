@@ -229,10 +229,29 @@ struct JXLContainerTests {
 		}
 	}
 
-	@Test(
-		"encodeJPEG emits the level 10 container for a profile over 2^22 bytes",
-		.disabled("pending: needs an admitted ICC profile over 4 MiB"))
+	@Test("encodeJPEG emits the level 10 container for a profile over 2^22 bytes")
 	func encodeJPEGEmitsLevel10Container() throws {
+		let component = JPEGComponent(
+			identifier: 1, horizontalSampling: 1, verticalSampling: 1,
+			quantTableIndex: 0, blocksPerLine: 1, blocksPerColumn: 1,
+			coefficients: [Int32](repeating: 0, count: 64))
+		var image = JPEGImage(
+			width: 8, height: 8, components: [component],
+			quantTables: [[UInt16](repeating: 1, count: 64)], restartInterval: 0)
+		var profile = try ICCCodecTests.displayP3()
+		var state: UInt32 = 1
+		profile += (profile.count..<(1 << 22) + 1).map { _ in
+			state = state &* 1_664_525 &+ 1_013_904_223
+			return UInt8(truncatingIfNeeded: state >> 24)
+		}
+		image.iccProfile = profile
+		let wrapped = try Encoder.encodeJPEG(try JPEGTranscode(image))
+		let boxes = try #require(
+			Self.boxes(Array(wrapped.dropFirst(JXLSignature.container.count))))
+		#expect(wrapped.starts(with: JXLSignature.container))
+		#expect(boxes.map(\.type) == ["ftyp", "jxll", "jxlc"])
+		#expect(boxes[1].contents == [10])
+		#expect(boxes[2].contents.starts(with: JXLSignature.codestream))
 	}
 
 	@Test("jxll(10) follows ftyp only when level 10 is required")

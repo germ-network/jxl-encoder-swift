@@ -54,8 +54,19 @@ enum JXLContainer {
 	static func file(
 		codestream: [UInt8], width: Int, height: Int, channels: Int, iccByteCount: Int
 	) -> [UInt8] {
-		codestream
+		guard requiresLevel10(width: width, height: height, iccByteCount: iccByteCount)
+		else {
+			return codestream
+		}
+		return JXLSignature.container + ftyp + box(.jxll, [10])
+			+ box(
+				.jxlc, codestream,
+				large: frameNeedsLargeBox(
+					width: width, height: height, channels: channels))
 	}
+
+	private static let ftyp = box(
+		.ftyp, Array("jxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8))
 
 	/// Whether libjxl signals level 10 for this image: a side over 2^18, more
 	/// than 2^28 pixels, or an ICC profile over 2^22 bytes.
@@ -73,7 +84,7 @@ enum JXLContainer {
 		reconstruction: JPEGReconstruction, requiresLevel10: Bool, largeFrame: Bool
 	) -> [UInt8] {
 		var out = JXLSignature.container
-		out += box(.ftyp, Array("jxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8))
+		out += ftyp
 		if requiresLevel10 { out += box(.jxll, [10]) }
 		out += box(.jxlp, [0, 0, 0, 0] + header)
 		out += box(.jbrd, reconstruction.jbrd)
