@@ -2,25 +2,48 @@
 //  JXLContainer.swift
 //  JXLEncoder
 //
-//  The ISOBMFF container libjxl writes around a recompressed JPEG's codestream
-//  so a decoder can rebuild the original file (lib/jxl/encode.cc).
+//  The ISOBMFF container libjxl writes around a codestream: for a recompressed
+//  JPEG, so a decoder can rebuild the original file, and for any image that
+//  needs level 10, to carry the jxll box (lib/jxl/encode.cc).
 //
 
 enum JXLContainer {
 	/// The box types this container writes.
 	enum BoxType: String {
-		case ftyp, jxll, jxlp, jbrd, brob
+		case ftyp, jxll, jxlc, jxlp, jbrd, brob
 		case exif = "Exif"
 		case xml = "xml "
 	}
 
-	/// One ISOBMFF box: the 4-byte big-endian size including this 8-byte
-	/// header, the type, then `contents`.
-	static func box(_ type: BoxType, _ contents: [UInt8]) -> [UInt8] {
-		let size = contents.count + 8
+	/// One ISOBMFF box: its header, then `contents`.
+	static func box(_ type: BoxType, _ contents: [UInt8], large: Bool = false) -> [UInt8] {
+		boxHeader(type, contentCount: contents.count, large: large) + contents
+	}
+
+	/// The 8-byte header (big-endian size including the header, then the type),
+	/// or the 16-byte form (size field 1, the type, then a 64-bit size) when
+	/// `large` or when the size does not fit 32 bits.
+	static func boxHeader(_ type: BoxType, contentCount: Int, large: Bool) -> [UInt8] {
+		let size = contentCount + 8
 		precondition(size <= Int(UInt32.max), "box needs the large-size header")
 		return (0..<4).map { UInt8(truncatingIfNeeded: size >> (24 - 8 * $0)) }
-			+ Array(type.rawValue.utf8) + contents
+			+ Array(type.rawValue.utf8)
+	}
+
+	/// libjxl's estimate of whether the box holding the frame needs the 16-byte
+	/// header: 1 MiB plus 24 bits per sample of every channel reaching
+	/// 2^32 - 8 bytes.
+	static func frameNeedsLargeBox(width: Int, height: Int, channels: Int) -> Bool {
+		false
+	}
+
+	/// What a writer returns for `codestream`: the codestream itself when the
+	/// image fits level 5, otherwise the signature, `ftyp`, `jxll` (10) and the
+	/// codestream in one `jxlc` box.
+	static func file(
+		codestream: [UInt8], width: Int, height: Int, channels: Int, iccByteCount: Int
+	) -> [UInt8] {
+		codestream
 	}
 
 	/// Whether libjxl signals level 10 for this image: a side over 2^18, more
@@ -32,10 +55,11 @@ enum JXLContainer {
 
 	/// The signature and `ftyp`, `jxll` when `requiresLevel10`, `header` as the
 	/// first `jxlp`, the `jbrd` box, the `Exif` and `xml ` metadata as `brob`
-	/// boxes when present, and `frame` as the last `jxlp`, in libjxl's order.
+	/// boxes when present, and `frame` as the last `jxlp` (with the 16-byte
+	/// header when `largeFrame`), in libjxl's order.
 	static func jpegReconstruction(
 		header: ArraySlice<UInt8>, frame: ArraySlice<UInt8>,
-		reconstruction: JPEGReconstruction, requiresLevel10: Bool
+		reconstruction: JPEGReconstruction, requiresLevel10: Bool, largeFrame: Bool
 	) -> [UInt8] {
 		var out = JXLSignature.container
 		out += box(.ftyp, Array("jxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8))

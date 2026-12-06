@@ -24,6 +24,20 @@
 			#expect(decoded.samples.allSatisfy { $0.isFinite })
 		}
 
+		@Test(
+			"djxl decodes the level 10 container a side over 2^18 produces",
+			.enabled(if: decoder != nil))
+		func level10ContainerDecodesWithDjxl() throws {
+			let decoder = try #require(Self.decoder)
+			let width = (1 << 18) + 1
+			let bytes = try JXLContainerTests.level10Encoding.get()
+			#expect(bytes.starts(with: JXLSignature.container))
+			let decoded = try ExternalDecoder.decodePixels(bytes, binary: decoder)
+			#expect(decoded.width == width)
+			#expect(decoded.height == 8)
+			#expect(decoded.samples.allSatisfy { $0.isFinite })
+		}
+
 		@Test(.enabled(if: decoder != nil))
 		func extremeFiniteCodestreamsDecodeWithFiniteSamples() async throws {
 			let decoder = try #require(Self.decoder)

@@ -48,7 +48,10 @@ extension Encoder {
 				reconstruction: try JPEGReconstruction(transcode),
 				requiresLevel10: JXLContainer.requiresLevel10(
 					width: transcode.width, height: transcode.height,
-					iccByteCount: transcode.iccProfile?.bytes.count ?? 0))
+					iccByteCount: transcode.iccProfile?.bytes.count ?? 0),
+				largeFrame: JXLContainer.frameNeedsLargeBox(
+					width: transcode.width, height: transcode.height,
+					channels: transcode.isGrayscale ? 1 : 3))
 		} catch {
 			return nil
 		}

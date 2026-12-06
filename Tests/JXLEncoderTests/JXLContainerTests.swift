@@ -3,6 +3,15 @@ import Testing
 
 @testable import JXLEncoder
 
+@available(iOS 18, macOS 15, *)
+private struct SerialRunner: ParallelRunner {
+	let maximumWorkers = 1
+
+	func run(iterations: Int, _ operation: @Sendable (Int) -> Void) {
+		for index in 0..<iterations { operation(index) }
+	}
+}
+
 /// The container libjxl writes around a recompressed JPEG: its boxes, their
 /// order, and the codestream split that feeds them.
 @Suite("JPEG XL container")
@@ -68,7 +77,8 @@ struct JXLContainerTests {
 			Array(
 				JXLContainer.jpegReconstruction(
 					header: header[...], frame: frame[...],
-					reconstruction: reconstruction, requiresLevel10: level10
+					reconstruction: reconstruction, requiresLevel10: level10,
+					largeFrame: false
 				).dropFirst(JXLSignature.container.count)))
 	}
 
@@ -108,6 +118,117 @@ struct JXLContainerTests {
 		#expect(level10(640, 480, (1 << 22) + 1))
 	}
 
+	/// The 16-byte header for `contentCount` bytes of `type`.
+	static func largeHeader(_ type: String, contentCount: Int) -> [UInt8] {
+		let size = UInt64(contentCount) + 16
+		return [0, 0, 0, 1] + Array(type.utf8)
+			+ (0..<8).map { UInt8(truncatingIfNeeded: size >> (56 - 8 * UInt64($0))) }
+	}
+
+	@Test("a large box header is size 1, the type, then the 64-bit size with the header")
+	func largeBoxHeader() throws {
+		#expect(
+			JXLContainer.boxHeader(.jxlc, contentCount: 5, large: true)
+				== Self.largeHeader("jxlc", contentCount: 5))
+		#expect(
+			JXLContainer.box(.jxlp, [9], large: true)
+				== Self.largeHeader("jxlp", contentCount: 1) + [9])
+	}
+
+	@Test("contents of 2^32 - 8 bytes or more take the large header even when not asked")
+	func oversizeBoxTakesLargeHeader() throws {
+		let threshold = (1 << 32) - 8
+		#expect(
+			JXLContainer.boxHeader(.jxlc, contentCount: threshold, large: false)
+				== Self.largeHeader("jxlc", contentCount: threshold))
+		#expect(
+			JXLContainer.boxHeader(.jxlc, contentCount: threshold - 1, large: false)
+				== [0xFF, 0xFF, 0xFF, 0xFF] + Array("jxlc".utf8))
+	}
+
+	@Test("the frame box is large once 1 MiB plus 3 bytes per sample reaches 2^32 - 8")
+	func frameLargeBoxEstimate() throws {
+		func large(_ pixels: Int, _ channels: Int) -> Bool {
+			JXLContainer.frameNeedsLargeBox(
+				width: pixels, height: 1, channels: channels)
+		}
+		#expect(!large(477_102_079, 3))
+		#expect(large(477_102_080, 3))
+		#expect(!large(1_431_306_237, 1))
+		#expect(large(1_431_306_238, 1))
+		#expect(
+			JXLContainer.frameNeedsLargeBox(
+				width: 1 << 20, height: 1 << 20, channels: 3))
+		#expect(!JXLContainer.frameNeedsLargeBox(width: 4096, height: 4096, channels: 3))
+	}
+
+	@Test("a large frame makes the last jxlp's header large")
+	func largeFrameJxlp() throws {
+		let bytes = JXLContainer.jpegReconstruction(
+			header: Self.header[...], frame: Self.frame[...],
+			reconstruction: try Self.reconstruction(), requiresLevel10: false,
+			largeFrame: true)
+		let tail =
+			Self.largeHeader("jxlp", contentCount: 4 + Self.frame.count)
+			+ [0x80, 0, 0, 1] + Self.frame
+		#expect(bytes.suffix(tail.count).elementsEqual(tail))
+	}
+
+	@Test("a level 5 codestream is returned bare; level 10 is wrapped in ftyp, jxll(10), jxlc")
+	func level10File() throws {
+		let codestream: [UInt8] = [0xFF, 0x0A, 1, 2, 3]
+		func file(_ w: Int, _ h: Int, icc: Int = 0) -> [UInt8] {
+			JXLContainer.file(
+				codestream: codestream, width: w, height: h, channels: 3,
+				iccByteCount: icc)
+		}
+		#expect(file(1 << 18, 1) == codestream)
+		let ftyp: [UInt8] =
+			[0, 0, 0, 0x14] + Array("ftypjxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8)
+		let jxll: [UInt8] = [0, 0, 0, 9] + Array("jxll".utf8) + [10]
+		let jxlc: [UInt8] = [0, 0, 0, 13] + Array("jxlc".utf8) + codestream
+		let expected = JXLSignature.container + ftyp + jxll + jxlc
+		#expect(file((1 << 18) + 1, 1) == expected)
+		#expect(file(16384, 16385) == expected)
+		#expect(file(640, 480, icc: (1 << 22) + 1) == expected)
+		let large = file(477_102_080, 1)
+		#expect(
+			large.dropFirst(expected.count - jxlc.count).elementsEqual(
+				Self.largeHeader("jxlc", contentCount: codestream.count)
+					+ codestream))
+	}
+
+	/// A 262145x8 image (one side past 2^18) and its serial encoding, shared
+	/// because each encode takes most of a minute in a debug build.
+	static let level10Image = Result {
+		try ConcurrentEncodeTests.image(width: (1 << 18) + 1, height: 8)
+	}
+	static let level10Encoding = Result { try Encoder.encode(level10Image.get(), distance: 1) }
+
+	@Test("every pixel writer emits the level 10 container past 2^18 a side")
+	func pixelWritersEmitLevel10Container() async throws {
+		let image = try Self.level10Image.get()
+		let serial = try Self.level10Encoding.get()
+		let boxes = try #require(
+			Self.boxes(Array(serial.dropFirst(JXLSignature.container.count))))
+		#expect(serial.starts(with: JXLSignature.container))
+		#expect(boxes.map(\.type) == ["ftyp", "jxll", "jxlc"])
+		#expect(boxes[1].contents == [10])
+		#expect(boxes[2].contents.starts(with: JXLSignature.codestream))
+		#expect(try await Encoder.encodeConcurrently(image, distance: 1) == serial)
+		if #available(iOS 18, macOS 15, *) {
+			#expect(
+				try Encoder.encode(image, distance: 1, runner: SerialRunner())
+					== serial)
+		}
+	}
+
+	@Test(
+		"encodeJPEG emits the level 10 container for a profile over 2^22 bytes",
+		.disabled("pending: needs an admitted ICC profile over 4 MiB"))
+	func encodeJPEGEmitsLevel10Container() throws {
+	}
+
 	@Test("jxll(10) follows ftyp only when level 10 is required")
 	func jxllBox() throws {
 		let plain = try Self.reconstruction()
@@ -117,7 +238,7 @@ struct JXLContainerTests {
 		#expect(leveled[1].contents == [10])
 		let full = JXLContainer.jpegReconstruction(
 			header: Self.header[...], frame: Self.frame[...],
-			reconstruction: plain, requiresLevel10: true)
+			reconstruction: plain, requiresLevel10: true, largeFrame: false)
 		#expect(full.starts(with: JXLSignature.container))
 	}
 
@@ -128,7 +249,8 @@ struct JXLContainerTests {
 		)
 		let bytes = JXLContainer.jpegReconstruction(
 			header: Self.header[...], frame: Self.frame[...],
-			reconstruction: try Self.reconstruction(), requiresLevel10: false)
+			reconstruction: try Self.reconstruction(), requiresLevel10: false,
+			largeFrame: false)
 		#expect(
 			bytes.dropFirst(JXLSignature.container.count).starts(with: ftyp))
 		let exifOnly = try JPEGParserTests.fixture("hopper_420_restart")
