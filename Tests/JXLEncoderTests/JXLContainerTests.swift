@@ -252,6 +252,10 @@ struct JXLContainerTests {
 		#expect(JXLContainer.channels(of: try transcode(components: 1, profile: nil)) == 1)
 		#expect(JXLContainer.channels(of: try transcode(components: 3, profile: nil)) == 3)
 		#expect(JXLContainer.channels(of: try transcode(components: 1, profile: rgb)) == 3)
+		let gray = ICCProfileTests.Builder.gray(
+			kTRC: ICCProfileTests.Builder.curv([0, 0x8000, 0xFFFF])
+		).bytes
+		#expect(JXLContainer.channels(of: try transcode(components: 3, profile: gray)) == 1)
 	}
 
 	@Test("encodeJPEG emits the level 10 container for a profile over 2^22 bytes")
