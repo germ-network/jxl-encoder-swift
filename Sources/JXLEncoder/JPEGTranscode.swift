@@ -52,7 +52,15 @@ public struct JPEGTranscode {
 
 	public init(_ image: JPEGImage) throws {
 		let count = image.components.count
-		orientation = 1
+		if let exif = image.reconstruction.appData.lazy
+			.filter({ $0[0] == 0xE1 })
+			.compactMap({ JPEGParser.exifPayload($0.dropFirst(3)) })
+			.first
+		{
+			orientation = JPEGParser.orientation(exif: exif) ?? 1
+		} else {
+			orientation = 1
+		}
 		if let bytes = image.iccProfile, !bytes.isEmpty {
 			guard let profile = try? ICCProfile(validating: bytes) else {
 				throw TranscodeError.unsupportedColorInterpretation

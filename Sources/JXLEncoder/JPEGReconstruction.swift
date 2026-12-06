@@ -113,7 +113,7 @@ struct JPEGReconstruction: Equatable, Sendable {
 				Array(data.appData[$0].dropFirst(3 + tagLength))
 			}
 		}
-		exif = payload(.exif, tagLength: Self.exifTag.count)
+		exif = payload(.exif, tagLength: JPEGParser.exifTag.count)
 		xmp = payload(.xmp, tagLength: Self.xmpTag.count)
 	}
 
@@ -144,7 +144,7 @@ struct JPEGReconstruction: Equatable, Sendable {
 		var haveXMP = false
 		for (position, app) in appData.enumerated() where app[0] == 0xE1 {
 			let payload = app.dropFirst(3)
-			if !haveExif, payload.count > exifTag.count, payload.starts(with: exifTag) {
+			if !haveExif, JPEGParser.exifPayload(payload) != nil {
 				types[position] = .exif
 				haveExif = true
 			}
@@ -157,7 +157,6 @@ struct JPEGReconstruction: Equatable, Sendable {
 	}
 
 	private static let iccTag = Array("ICC_PROFILE\0".utf8)
-	private static let exifTag = Array("Exif\0\0".utf8)
 	private static let xmpTag = Array("http://ns.adobe.com/xap/1.0/\0".utf8)
 
 	/// libjxl `JPEGData::VisitFields` written by `Bundle::Write`, zero-padded to

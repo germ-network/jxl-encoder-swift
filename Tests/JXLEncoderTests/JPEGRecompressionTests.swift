@@ -189,14 +189,53 @@ struct PortableJPEGRecompressionTests {
 	/// Exif itself still travels in its box.
 	@Test("the source's Exif orientation is coded in the header", arguments: 1...8)
 	func orientationCoded(orientation: Int) throws {
-		Issue.record("pending")
+		let source = try Self.jpeg(orientation: orientation)
+		let container = try #require(Encoder.recompressJPEG(source))
+		let boxes = try #require(JXLContainerTests.boxes(container))
+		let brob = try #require(boxes.first { $0.type == "brob" })
+		#expect(Array(brob.contents.prefix(4)) == Array("Exif".utf8))
+		let stream = try #require(Self.codestream(container))
+		var bits = ImageHeaderTests.HeaderBits(bytes: stream)
+		#expect(bits.read(16) == 0x0AFF)
+		_ = bits.sizeHeader()
+		#expect(bits.read(1) == 0)  // metadata all_default = 0 (JPEG YCbCr)
+		let extraFields = bits.read(1)
+		#expect(extraFields == (orientation == 1 ? 0 : 1))
+		if orientation != 1 {
+			#expect(bits.read(3) == orientation - 1)
+			#expect(bits.read(1) == 0)  // have_intrinsic_size
+			#expect(bits.read(1) == 0)  // have_preview
+			#expect(bits.read(1) == 0)  // have_animation
+		}
+		// uint8, modular16=1, 0 ec, not xyb
+		#expect(bits.read(1 + 2 + 1 + 2 + 1) == (1 << 3))
+		#expect(bits.read(1) == 1)  // color_encoding all_default
+		if orientation != 1 {
+			#expect(bits.read(1) == 1)  // tone_mapping all_default
+		}
+		#expect(bits.u64() == 0)  // extensions
+		#expect(bits.read(1) == 1)  // transform_data all_default
 	}
 
 	/// The public `encodeJPEG` carries the orientation too: upstream applies it
 	/// whether or not reconstruction data is stored.
 	@Test("encodeJPEG codes the orientation as recompressJPEG does")
 	func encodeJPEGCodesOrientation() throws {
-		Issue.record("pending")
+		for orientation in [1, 6] {
+			let source = try Self.jpeg(orientation: orientation)
+			let transcode = try JPEGTranscode(JPEGParser.parse(source))
+			let bare = try Encoder.encodeJPEG(transcode)
+			let container = try #require(Encoder.recompressJPEG(source))
+			#expect(bare == Self.codestream(container))
+			var bits = ImageHeaderTests.HeaderBits(bytes: bare)
+			#expect(bits.read(16) == 0x0AFF)
+			_ = bits.sizeHeader()
+			#expect(bits.read(1) == 0)  // metadata all_default = 0
+			#expect(bits.read(1) == (orientation == 1 ? 0 : 1))
+			if orientation != 1 {
+				#expect(bits.read(3) == orientation - 1)
+			}
+		}
 	}
 
 	/// The first Exif APP1 anywhere in the file decides, including one after
@@ -204,14 +243,64 @@ struct PortableJPEGRecompressionTests {
 	/// when a later one has one (enc_jpeg_data.cc:374-392).
 	@Test("the first Exif APP1 in the file decides the orientation")
 	func firstExifInFileDecides() throws {
-		Issue.record("pending")
+		let base = try JPEGParserTests.fixture("small_444")
+		let exif6 = Self.exifSegment(orientation: 6, littleEndian: false)
+		let exif3 = Self.exifSegment(orientation: 3, littleEndian: false)
+
+		func codedOrientation(of jpeg: [UInt8]) throws -> Int {
+			let container = try #require(Encoder.recompressJPEG(jpeg))
+			let stream = try #require(Self.codestream(container))
+			var bits = ImageHeaderTests.HeaderBits(bytes: stream)
+			_ = bits.read(16)
+			_ = bits.sizeHeader()
+			_ = bits.read(1)
+			return bits.read(1) == 1 ? bits.read(3) + 1 : 1
+		}
+
+		// Exif APP1 placed after SOS (before EOI): public pre-scan reader sees nil,
+		// but the lossless encoder reads the whole file and codes 6.
+		let eoi = try #require(
+			base.indices.dropLast().last { base[$0] == 0xFF && base[$0 + 1] == 0xD9 })
+		let afterSOS = Array(base[..<eoi]) + exif6 + Array(base[eoi...])
+		#expect(JPEGParser.exifOrientation(afterSOS) == nil)
+		#expect(try codedOrientation(of: afterSOS) == 6)
+
+		// First Exif has an invalid value (9), second Exif has 6 -> orientation 1.
+		let invalidFirst =
+			Array(base[0..<2])
+			+ Self.exifSegment(orientation: 9, littleEndian: false)
+			+ exif6
+			+ Array(base[2...])
+		#expect(try codedOrientation(of: invalidFirst) == 1)
+
+		// First Exif has 6, second Exif has 3 -> first wins (6).
+		let twoValid = Array(base[0..<2]) + exif6 + exif3 + Array(base[2...])
+		#expect(try codedOrientation(of: twoValid) == 6)
+
+		// Non-Exif APP1 (XMP) and empty "Exif\0\0" before a valid Exif (6) -> 6.
+		func app1(_ payload: [UInt8]) -> [UInt8] {
+			let length = payload.count + 2
+			return [0xFF, 0xE1, UInt8(length >> 8), UInt8(length & 0xFF)] + payload
+		}
+		let xmp = app1(Array("http://ns.adobe.com/xap/1.0/\0<x/>".utf8))
+		let emptyExif = app1(Array("Exif\0\0".utf8))
+		let prefixed = Array(base[0..<2]) + xmp + emptyExif + exif6 + Array(base[2...])
+		#expect(try codedOrientation(of: prefixed) == 6)
 	}
 
 	/// The whole padded header, through the tone mapping and extensions, equals
 	/// pinned cjxl's for an orientation-6 JPEG.
 	@Test("an orientation-6 header matches pinned cjxl")
 	func orientedHeaderMatchesPinnedCJXL() throws {
-		Issue.record("pending")
+		let source = try JPEGParserTests.fixture("orientation_6")
+		let golden = try JPEGParserTests.fixture("orientation_6.header", "bin")
+		let transcode = try JPEGTranscode(JPEGParser.parse(source))
+		let header = try Self.headerBytes(transcode)
+		#expect(header.count < golden.count)
+		#expect(Array(golden.prefix(header.count)) == header)
+		#expect(try Encoder.encodeJPEG(transcode).starts(with: header))
+		let container = try #require(Encoder.recompressJPEG(source))
+		#expect(try #require(Self.codestream(container)).starts(with: header))
 	}
 
 	@Test(

@@ -17,7 +17,6 @@ extension JPEGParser {
 	/// lossless path instead reads the first Exif APP1 anywhere in the file.
 	public static func exifOrientation(_ data: [UInt8]) -> Int? {
 		guard data.count >= 4, data[0] == 0xFF, data[1] == 0xD8 else { return nil }
-		let exifTag: [UInt8] = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]  // "Exif\0\0"
 		var index = 2
 		while index + 4 <= data.count {
 			guard data[index] == 0xFF else { return nil }
@@ -37,15 +36,26 @@ extension JPEGParser {
 			let payload = index + 4
 			let end = index + 2 + length
 			guard length >= 2, end <= data.count else { return nil }
-			if marker == 0xE1 {
-				let segment = data[payload..<end]
-				if segment.count > exifTag.count, segment.starts(with: exifTag) {
-					return orientation(exif: segment.dropFirst(exifTag.count))
-				}
+			if marker == 0xE1, let exif = exifPayload(data[payload..<end]) {
+				return orientation(exif: exif)
 			}
 			index = end
 		}
 		return nil
+	}
+
+	static let exifTag: [UInt8] = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]  // "Exif\0\0"
+
+	/// Returns the TIFF slice after `Exif\0\0` when an APP1 payload carries a
+	/// non-empty Exif block. This is libjxl's `DetectBlobs` test, and it is
+	/// equivalent to `SetBlobsFromJpegData`'s `>=` test (enc_jpeg_data.cc:387):
+	/// there, an empty block leaves the Exif blob empty, so a later block
+	/// still counts as first.
+	static func exifPayload(_ app1Payload: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {
+		guard app1Payload.count > exifTag.count, app1Payload.starts(with: exifTag) else {
+			return nil
+		}
+		return app1Payload.dropFirst(exifTag.count)
 	}
 
 	/// libjxl's `InterpretExif` (lib/jxl/base/exif.h:27-86): the IFD0
