@@ -65,6 +65,14 @@ enum JXLContainer {
 					width: width, height: height, channels: channels))
 	}
 
+	/// The channel count libjxl's size estimate uses for a JPEG: its colour
+	/// encoding's, which an admitted profile sets.
+	static func channels(of transcode: JPEGTranscode) -> Int {
+		let isGray =
+			transcode.iccProfile.map { $0.colorSpace == .gray } ?? transcode.isGrayscale
+		return isGray ? 1 : 3
+	}
+
 	private static let ftyp = box(
 		.ftyp, Array("jxl ".utf8) + [0, 0, 0, 0] + Array("jxl ".utf8))
 

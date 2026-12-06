@@ -449,6 +449,11 @@ struct DecisionInventoryTests {
 		#expect(ih04.verification == "diffed")
 		#expect(ih04.replacement == "-")
 
+		let enc23 = try #require(rows.first { $0.id == "ENC-23" })
+		#expect(enc23.classification == "faithful")
+		#expect(enc23.verification == "diffed")
+		#expect(enc23.replacement == "-")
+
 		for id in ["JR-03", "JR-04"] {
 			let row = try #require(rows.first { $0.id == id })
 			#expect(row.swiftSymbol == "Encoder.recompressJPEG")

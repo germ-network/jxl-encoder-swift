@@ -229,6 +229,31 @@ struct JXLContainerTests {
 		}
 	}
 
+	@Test(
+		"a JPEG's estimate channels follow its profile's colour space, else its component count"
+	)
+	func jpegEstimateChannels() throws {
+		func transcode(components: Int, profile: [UInt8]?) throws -> JPEGTranscode {
+			let component = { (id: UInt8) in
+				JPEGComponent(
+					identifier: id, horizontalSampling: 1, verticalSampling: 1,
+					quantTableIndex: 0, blocksPerLine: 1, blocksPerColumn: 1,
+					coefficients: [Int32](repeating: 0, count: 64))
+			}
+			var image = JPEGImage(
+				width: 8, height: 8,
+				components: (1...components).map { component(UInt8($0)) },
+				quantTables: [[UInt16](repeating: 1, count: 64)], restartInterval: 0
+			)
+			image.iccProfile = profile
+			return try JPEGTranscode(image)
+		}
+		let rgb = try ICCCodecTests.displayP3()
+		#expect(JXLContainer.channels(of: try transcode(components: 1, profile: nil)) == 1)
+		#expect(JXLContainer.channels(of: try transcode(components: 3, profile: nil)) == 3)
+		#expect(JXLContainer.channels(of: try transcode(components: 1, profile: rgb)) == 3)
+	}
+
 	@Test("encodeJPEG emits the level 10 container for a profile over 2^22 bytes")
 	func encodeJPEGEmitsLevel10Container() throws {
 		let component = JPEGComponent(

@@ -597,7 +597,7 @@ extension Encoder {
 		JXLContainer.file(
 			codestream: try encodeJPEGCodestream(transcode).bytes,
 			width: transcode.width, height: transcode.height,
-			channels: transcode.isGrayscale ? 1 : 3,
+			channels: JXLContainer.channels(of: transcode),
 			iccByteCount: transcode.iccProfile?.bytes.count ?? 0)
 	}
 
