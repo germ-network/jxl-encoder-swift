@@ -512,7 +512,22 @@
 		/// orientation for the output.
 		@Test("a rotated JPEG recompresses and keeps its orientation", arguments: 1...8)
 		func rotatedRecompresses(orientation: Int) throws {
-			Issue.record("pending")
+			let source = try Self.orientedJPEG(orientation: orientation)
+			let recompressed = try #require(JXLEncoderApple.recompressedJPEG(source))
+			let encoded = try JXLEncoderApple.encode(data: source)
+			#expect(encoded == recompressed)
+			#expect(Self.orientationTag(encoded) == orientation)
+			let ours = try #require(Self.transformedSamples(encoded))
+			let reference = try #require(Self.transformedSamples(source))
+			try #require(ours.width == reference.width)
+			try #require(ours.height == reference.height)
+			let total = zip(ours.rgb, reference.rgb).reduce(0.0) {
+				$0 + abs(Double($1.0) - Double($1.1))
+			}
+			let error = total / Double(ours.rgb.count)
+			#expect(
+				error < 6,
+				"orientation \(orientation): mean absolute error \(error)")
 		}
 
 		/// What a viewer shows: with ImageIO's transform applied, the full-size
@@ -520,91 +535,31 @@
 		/// transform-applied source.
 		@Test("full image and thumbnail display the same orientation")
 		func fullAndThumbnailDisplayAlike() throws {
-			Issue.record("pending")
-		}
-
-		/// The fast path must decline every non-identity orientation — flips and
-		/// rotations alike — because it copies coefficients verbatim and cannot
-		/// bake the transform. The anchor: this returns non-nil against pre-fix
-		/// code, where the transcode ran regardless of orientation.
-		@Test(
-			"a non-identity EXIF orientation declines the transcode",
-			arguments: [2, 3, 4, 5, 6, 7, 8])
-		func orientationDeclinesTranscode(orientation: Int) throws {
-			let source = try Self.orientedJPEG(orientation: orientation)
-			#expect(JXLEncoderApple.recompressedJPEG(source) == nil)
-		}
-
-		/// The gate must not over-reach: an upright source still recompresses.
-		@Test("an upright source still recompresses")
-		func uprightStillRecompresses() throws {
-			let identity = try Self.orientedJPEG(orientation: 1)
-			#expect(JXLEncoderApple.recompressedJPEG(identity) != nil)
-		}
-
-		/// End to end: a full-size encode of an orientation-6 JPEG bakes the 90°
-		/// rotation, so it decodes portrait — dimensions swapped from the raw
-		/// 200x120 grid — and matches the transform-applied source. Pre-fix it
-		/// took the transcode and decoded landscape, orientation dropped.
-		@Test("a full-size encode bakes EXIF orientation")
-		func fullSizeBakesOrientation() throws {
 			let source = try Self.orientedJPEG(orientation: 6)
-			let encoded = try JXLEncoderApple.encode(data: source)
-			let ours = try #require(Self.samples(encoded))
+			let fullData = try JXLEncoderApple.encode(data: source)
+			let thumbData = try JXLEncoderApple.encode(data: source, maxPixelSize: 64)
+			let full = try #require(Self.transformedSamples(fullData))
+			let thumb = try #require(Self.transformedSamples(thumbData))
 			let reference = try #require(Self.transformedSamples(source))
-			#expect(
-				ours.height > ours.width,
-				"expected portrait, got \(ours.width)x\(ours.height)")
-			try #require(ours.width == reference.width)
-			try #require(ours.height == reference.height)
-			let total = zip(ours.rgb, reference.rgb).reduce(0.0) {
-				$0 + abs(Double($1.0) - Double($1.1))
-			}
-			let error = total / Double(ours.rgb.count)
-			#expect(error < 6, "mean absolute error \(error)")
-			// The other half of the contract: orientation is baked into the
-			// pixels, so the output declares none of its own.
-			let outputOrientation = Self.orientationTag(encoded)
-			#expect(outputOrientation == nil || outputOrientation == 1)
-		}
-
-		/// The flip side of `ignoresDecodeBudget`: an oriented JPEG now takes the
-		/// pixel path, so it *is* bound by the decode budget — a tight one refuses
-		/// it where the transcode would have ignored the budget entirely. Pins the
-		/// behaviour change this fix introduces.
-		@Test("an oriented JPEG is subject to the decode budget")
-		func orientedSubjectToBudget() throws {
-			let source = try Self.orientedJPEG(orientation: 6)
-			#expect(throws: JXLEncoderAppleError.self) {
-				try JXLEncoderApple.encode(data: source, maxSourceBytes: 1)
-			}
-		}
-
-		/// The issue's user-facing invariant: a full image and its own thumbnail
-		/// must not disagree on orientation. Both take the pixel path, so both
-		/// decode portrait. Pre-fix the full image alone came out landscape.
-		@Test("full image and thumbnail agree on orientation")
-		func fullAndThumbnailAgree() throws {
-			let source = try Self.orientedJPEG(orientation: 6)
-			let full = try #require(
-				Self.samples(try JXLEncoderApple.encode(data: source)))
-			let thumb = try #require(
-				Self.samples(
-					try JXLEncoderApple.encode(data: source, maxPixelSize: 64)))
 			#expect(full.height > full.width)
 			#expect(thumb.height > thumb.width)
+			try #require(full.width == reference.width)
+			try #require(full.height == reference.height)
+			let total = zip(full.rgb, reference.rgb).reduce(0.0) {
+				$0 + abs(Double($1.0) - Double($1.1))
+			}
+			#expect(total / Double(full.rgb.count) < 6)
 		}
 
-		/// The concurrent entry point shares the gate, so it too declines the
-		/// transcode and bakes the orientation. Asserting it decodes portrait —
-		/// not merely that it equals the serial path, which held pre-fix too when
-		/// both recompressed identity output — is what pins the baking here.
-		@Test("concurrent entry point bakes orientation too")
+		/// The concurrent entry point shares the full-size recompression path,
+		/// so its output equals the serial path and displays portrait with
+		/// ImageIO's transform applied.
+		@Test("concurrent entry point keeps the same orientation")
 		func concurrentBakesOrientation() async throws {
 			let source = try Self.orientedJPEG(orientation: 6)
 			let concurrent = try await JXLEncoderApple.encodeConcurrently(
 				data: source)
-			let decoded = try #require(Self.samples(concurrent))
+			let decoded = try #require(Self.transformedSamples(concurrent))
 			#expect(
 				decoded.height > decoded.width,
 				"expected portrait, got \(decoded.width)x\(decoded.height)")

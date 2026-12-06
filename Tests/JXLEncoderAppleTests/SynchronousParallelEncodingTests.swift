@@ -46,8 +46,12 @@
 			let source = try JPEGRecompressionTests.orientedJPEG(orientation: 6)
 			let runner = CountingRunner(maximumWorkers: 2)
 			let encoded = try JXLEncoderApple.encode(data: source, runner: runner)
-			let decoded = try #require(JXLEncoderAppleTests.decodeSamples(encoded))
-			#expect(decoded.width == 120 && decoded.height == 200)
+			#expect(JPEGRecompressionTests.orientationTag(encoded) == 6)
+			let raw = try #require(JXLEncoderAppleTests.decodeSamples(encoded))
+			#expect(raw.width == 200 && raw.height == 120)
+			let transformed = try #require(
+				JPEGRecompressionTests.transformedSamples(encoded))
+			#expect(transformed.width == 120 && transformed.height == 200)
 
 			let thumbnail = try JXLEncoderApple.encode(
 				data: source, maxPixelSize: 64, runner: runner)
@@ -57,7 +61,8 @@
 
 			#expect(throws: JXLEncoderAppleError.self) {
 				try JXLEncoderApple.encode(
-					data: source, maxSourceBytes: 1, runner: runner)
+					data: source, maxPixelSize: 120, maxSourceBytes: 1,
+					runner: runner)
 			}
 			#expect(throws: JXLEncoderAppleError.alphaNotSupported) {
 				try JXLEncoderApple.encode(
