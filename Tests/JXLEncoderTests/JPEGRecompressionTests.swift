@@ -111,8 +111,23 @@ struct PortableJPEGRecompressionTests {
 		return jpeg
 	}
 
-	/// An APP1 EXIF segment whose IFD0 holds only an orientation entry.
-	static func exifSegment(orientation: Int, littleEndian: Bool) -> [UInt8] {
+	/// A JPEG APPn segment with the given marker byte and payload.
+	static func appSegment(marker: UInt8 = 0xE1, _ payload: [UInt8]) -> [UInt8] {
+		let length = payload.count + 2
+		return [0xFF, marker, UInt8(length >> 8), UInt8(length & 0xFF)] + payload
+	}
+
+	/// Splices a segment immediately before the final EOI marker.
+	static func insertingBeforeEOI(_ segment: [UInt8], in jpeg: [UInt8]) throws -> [UInt8] {
+		let eoi = try #require(
+			jpeg.indices.dropLast().last { jpeg[$0] == 0xFF && jpeg[$0 + 1] == 0xD9 })
+		return Array(jpeg[..<eoi]) + segment + Array(jpeg[eoi...])
+	}
+
+	/// An APPn (default APP1) EXIF segment whose IFD0 holds only an orientation entry.
+	static func exifSegment(orientation: Int, littleEndian: Bool, marker: UInt8 = 0xE1)
+		-> [UInt8]
+	{
 		func u16(_ v: Int) -> [UInt8] {
 			let bytes = [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)]
 			return littleEndian ? bytes.reversed() : bytes
@@ -131,8 +146,7 @@ struct PortableJPEGRecompressionTests {
 		tiff += u16(0x0112) + u16(3) + u32(1) + u16(orientation) + [0, 0]
 		tiff += u32(0)  // no next IFD
 		let payload: [UInt8] = [0x45, 0x78, 0x69, 0x66, 0, 0] + tiff
-		let length = payload.count + 2
-		return [0xFF, 0xE1, UInt8(length >> 8), UInt8(length & 0xFF)] + payload
+		return appSegment(marker: marker, payload)
 	}
 
 	/// A fixture JPEG with an EXIF segment spliced in straight after SOI.
@@ -259,9 +273,7 @@ struct PortableJPEGRecompressionTests {
 
 		// Exif APP1 placed after SOS (before EOI): public pre-scan reader sees nil,
 		// but the lossless encoder reads the whole file and codes 6.
-		let eoi = try #require(
-			base.indices.dropLast().last { base[$0] == 0xFF && base[$0 + 1] == 0xD9 })
-		let afterSOS = Array(base[..<eoi]) + exif6 + Array(base[eoi...])
+		let afterSOS = try Self.insertingBeforeEOI(exif6, in: base)
 		#expect(JPEGParser.exifOrientation(afterSOS) == nil)
 		#expect(try codedOrientation(of: afterSOS) == 6)
 
@@ -278,14 +290,15 @@ struct PortableJPEGRecompressionTests {
 		#expect(try codedOrientation(of: twoValid) == 6)
 
 		// Non-Exif APP1 (XMP) and empty "Exif\0\0" before a valid Exif (6) -> 6.
-		func app1(_ payload: [UInt8]) -> [UInt8] {
-			let length = payload.count + 2
-			return [0xFF, 0xE1, UInt8(length >> 8), UInt8(length & 0xFF)] + payload
-		}
-		let xmp = app1(Array("http://ns.adobe.com/xap/1.0/\0<x/>".utf8))
-		let emptyExif = app1(Array("Exif\0\0".utf8))
+		let xmp = Self.appSegment(Array("http://ns.adobe.com/xap/1.0/\0<x/>".utf8))
+		let emptyExif = Self.appSegment(Array("Exif\0\0".utf8))
 		let prefixed = Array(base[0..<2]) + xmp + emptyExif + exif6 + Array(base[2...])
 		#expect(try codedOrientation(of: prefixed) == 6)
+
+		// An APP2 segment carrying Exif\0\0 is ignored by the APP1-only Exif check -> 1.
+		let app2Exif = Self.exifSegment(orientation: 6, littleEndian: false, marker: 0xE2)
+		let withAPP2 = Array(base[0..<2]) + app2Exif + Array(base[2...])
+		#expect(try codedOrientation(of: withAPP2) == 1)
 	}
 
 	static let orientedHeaderFixtureReferences = Set([

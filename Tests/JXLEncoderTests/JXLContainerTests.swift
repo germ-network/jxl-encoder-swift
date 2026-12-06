@@ -342,57 +342,8 @@ struct JPEGCodestreamSplitTests {
 			let container = try #require(Encoder.recompressJPEG(source))
 			#expect(try Self.reconstruct(container, binary: binary) == source)
 
-			let directory = FileManager.default.temporaryDirectory
-				.appendingPathComponent("djxl-orient-\(UUID().uuidString)")
-			try FileManager.default.createDirectory(
-				at: directory, withIntermediateDirectories: true)
-			defer { try? FileManager.default.removeItem(at: directory) }
-			let input = directory.appendingPathComponent("in.jxl")
-			let output = directory.appendingPathComponent("out.ppm")
-			try Data(container).write(to: input)
-			let process = Process()
-			process.executableURL = URL(fileURLWithPath: binary)
-			process.arguments = [input.path, output.path]
-			process.standardOutput = FileHandle.nullDevice
-			process.standardError = FileHandle.nullDevice
-			try process.run()
-			process.waitUntilExit()
-			#expect(process.terminationStatus == 0)
-
-			let ppm = [UInt8](try Data(contentsOf: output))
-			var tokens: [String] = []
-			var index = 0
-			while tokens.count < 4, index < ppm.count {
-				let b = ppm[index]
-				if b == UInt8(ascii: "#") {
-					while index < ppm.count, ppm[index] != UInt8(ascii: "\n") {
-						index += 1
-					}
-					continue
-				}
-				if b == UInt8(ascii: " ") || b == UInt8(ascii: "\n")
-					|| b == UInt8(ascii: "\r") || b == UInt8(ascii: "\t")
-				{
-					index += 1
-					continue
-				}
-				let start = index
-				while index < ppm.count {
-					let c = ppm[index]
-					if c == UInt8(ascii: " ") || c == UInt8(ascii: "\n")
-						|| c == UInt8(ascii: "\r")
-						|| c == UInt8(ascii: "\t")
-					{
-						break
-					}
-					index += 1
-				}
-				tokens.append(String(decoding: ppm[start..<index], as: UTF8.self))
-			}
-			#expect(tokens.count == 4)
-			#expect(tokens[0] == "P6")
-			#expect(Int(tokens[1]) == parsed.height)
-			#expect(Int(tokens[2]) == parsed.width)
+			let pixels = try ExternalDecoder.decodePixels(container, binary: binary)
+			#expect(pixels.width == parsed.height && pixels.height == parsed.width)
 		}
 
 		@Test("the acceptance list is exactly the bundled fixtures recompression accepts")

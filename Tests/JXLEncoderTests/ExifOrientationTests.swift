@@ -203,24 +203,21 @@ struct ExifOrientationTests {
 		let validExif = PortableJPEGRecompressionTests.exifSegment(
 			orientation: 6, littleEndian: false)
 
-		func app1(_ payload: [UInt8]) -> [UInt8] {
-			let length = payload.count + 2
-			return [0xFF, 0xE1, UInt8(length >> 8), UInt8(length & 0xFF)] + payload
-		}
-
 		// Non-Exif APP1 (XMP) before a valid Exif APP1 is skipped.
-		let xmp = app1(Array("http://ns.adobe.com/xap/1.0/\0<x/>".utf8))
+		let xmp = PortableJPEGRecompressionTests.appSegment(
+			Array("http://ns.adobe.com/xap/1.0/\0<x/>".utf8))
 		let xmpThenExif = Array(base[0..<2]) + xmp + validExif + Array(base[2...])
 		#expect(JPEGParser.exifOrientation(xmpThenExif) == 6)
 
 		// An APP1 whose payload is exactly "Exif\0\0" (length == 6, not > 6) is not an Exif blob.
-		let emptyExifTag = app1(Array("Exif\0\0".utf8))
+		let emptyExifTag = PortableJPEGRecompressionTests.appSegment(
+			Array("Exif\0\0".utf8))
 		let emptyTagThenExif =
 			Array(base[0..<2]) + emptyExifTag + validExif + Array(base[2...])
 		#expect(JPEGParser.exifOrientation(emptyTagThenExif) == 6)
 
 		// First Exif APP1 has > 6 bytes but unreadable orientation -> nil, no fall-through.
-		let invalidExif = app1(
+		let invalidExif = PortableJPEGRecompressionTests.appSegment(
 			Array("Exif\0\0".utf8)
 				+ Self.exifBlob(littleEndian: false, entries: [(0x0112, 3, 1, 9)]))
 		let invalidThenValid =
@@ -228,7 +225,7 @@ struct ExifOrientationTests {
 		#expect(JPEGParser.exifOrientation(invalidThenValid) == nil)
 
 		// First Exif APP1 has valid TIFF without orientation tag -> nil, no fall-through.
-		let noTagExif = app1(
+		let noTagExif = PortableJPEGRecompressionTests.appSegment(
 			Array("Exif\0\0".utf8)
 				+ Self.exifBlob(littleEndian: false, entries: [(0x0100, 3, 1, 100)])
 		)
@@ -236,10 +233,8 @@ struct ExifOrientationTests {
 		#expect(JPEGParser.exifOrientation(noTagThenValid) == nil)
 
 		// Valid Exif APP1 after SOS (before EOI) is ignored by the public pre-scan reader.
-		let eoiIndex = try #require(
-			base.indices.dropLast().last { base[$0] == 0xFF && base[$0 + 1] == 0xD9 })
-		let afterSOS =
-			Array(base[..<eoiIndex]) + validExif + Array(base[eoiIndex...])
+		let afterSOS = try PortableJPEGRecompressionTests.insertingBeforeEOI(
+			validExif, in: base)
 		#expect(JPEGParser.exifOrientation(afterSOS) == nil)
 	}
 }

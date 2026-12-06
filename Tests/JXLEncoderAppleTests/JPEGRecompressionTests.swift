@@ -555,7 +555,7 @@
 		/// so its output equals the serial path and displays portrait with
 		/// ImageIO's transform applied.
 		@Test("concurrent entry point keeps the same orientation")
-		func concurrentBakesOrientation() async throws {
+		func concurrentKeepsOrientation() async throws {
 			let source = try Self.orientedJPEG(orientation: 6)
 			let concurrent = try await JXLEncoderApple.encodeConcurrently(
 				data: source)

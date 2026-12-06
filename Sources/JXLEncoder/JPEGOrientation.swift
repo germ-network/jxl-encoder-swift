@@ -2,8 +2,9 @@
 //  JPEGOrientation.swift
 //  JXLEncoder
 //
-//  Reads the EXIF orientation a JPEG declares, matching libjxl's
-//  `InterpretExif`.
+//  Follows libjxl's `InterpretExif` (lib/jxl/base/exif.h) and first-Exif
+//  APP1 check (lib/jxl/jpeg/enc_jpeg_data.cc) to read the orientation a
+//  JPEG declares.
 //
 
 extension JPEGParser {
@@ -48,7 +49,7 @@ extension JPEGParser {
 
 	/// Returns the TIFF slice after `Exif\0\0` when an APP1 payload carries a
 	/// non-empty Exif block. This is libjxl's `DetectBlobs` test, and it is
-	/// equivalent to `SetBlobsFromJpegData`'s `>=` test (enc_jpeg_data.cc:387):
+	/// equivalent to `SetBlobsFromJpegData`'s `>=` test (enc_jpeg_data.cc:384-386):
 	/// there, an empty block leaves the Exif blob empty, so a later block
 	/// still counts as first.
 	static func exifPayload(_ app1Payload: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {

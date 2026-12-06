@@ -56,8 +56,10 @@ Modular and JPEG paths: `ContextTree` (`modular/encoding/enc_encoding.cc`'s
 `JPEGBlockContextMap` (`enc_frame.cc`'s `ComputeJPEGTranscodingData`,
 `ac_context.h`'s `BlockCtxMap::Context`, `enc_context_map.cc`) ·
 `JPEGTranscode` (mirrors `enc_frame.cc`'s `ComputeJPEGTranscodingData`
-ingestion) · `QuantMatrixWriter` (`enc_quant_weights.cc`'s
-`DequantMatricesEncode`, `enc_modular.cc`'s `EncodeQuantTable`)
+ingestion) · `JPEGOrientation` (`base/exif.h`'s `InterpretExif`,
+`jpeg/enc_jpeg_data.cc`'s `SetBlobsFromJpegData`) · `QuantMatrixWriter`
+(`enc_quant_weights.cc`'s `DequantMatricesEncode`, `enc_modular.cc`'s
+`EncodeQuantTable`)
 
 **Test fixtures.** `Tests/*/Fixtures/` holds intermediate dumps and whole-file
 output produced by the reference encoder, used as golden data. No upstream C++
@@ -70,9 +72,9 @@ transliterated from libjxl:
 
 - `JPEGParser.swift`, `JPEGHuffman.swift` — baseline JPEG parsing, written to
   ISO/IEC 10918-1 Annex F.
-- `JPEGOrientation.swift` — reads the EXIF orientation tag, written to the
-  TIFF 6.0 and Exif (CIPA DC-008) specifications. It feeds no encoder
-  decision; platform shims use it to gate recompression.
+- `JPEGParser.exifOrientation` pre-scan marker walk (`JPEGOrientation.swift`) —
+  scans pre-SOS APP1 segments per ISO/IEC 10918-1 before delegating the Exif
+  payload to the ported `InterpretExif` above.
 - `JPEGRecompression.swift` — `JXLSignature`, the two signatures ISO/IEC
   18181-2 defines, and `Encoder.recompressJPEG`, a convenience entry point
   that composes the ported `JPEGParser` → `JPEGTranscode` → `encodeJPEG` path and
