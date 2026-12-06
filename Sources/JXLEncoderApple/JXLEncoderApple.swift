@@ -193,11 +193,14 @@
 			return cap >= 1 ? cap : nil
 		}
 
-		/// Decodes any ImageIO-supported input and re-encodes it as JPEG XL.
+		/// Recompresses eligible full-size JPEGs losslessly, or decodes any
+		/// ImageIO-supported input and encodes it as JPEG XL.
 		///
-		/// `maxPixelSize` caps the longest edge, for thumbnails. Decoding goes
-		/// through the thumbnail API in both cases because it applies the EXIF
-		/// orientation, which the plain image API does not.
+		/// Full-size JPEGs on the coefficient path carry the source's EXIF
+		/// orientation in the codestream header; inputs on the pixel path
+		/// (non-JPEGs, thumbnails capped by `maxPixelSize`, and JPEGs that fall
+		/// back) decode through ImageIO's thumbnail API so EXIF orientation is
+		/// baked into the decoded pixels.
 		///
 		/// `maxSourceBytes` bounds what encoding the source would hold, judged
 		/// from the size the container declares and read before anything is
@@ -221,9 +224,7 @@
 			// photograph too large for the pixel path can still go through here.
 			//
 			// Only at full size: the transcode reproduces the source's own
-			// resolution, so a thumbnail has to be decoded and re-encoded. And
-			// only for an upright source — `recompressedJPEG` declines a
-			// non-identity EXIF orientation so the pixel path bakes it below.
+			// resolution, so a thumbnail has to be decoded and re-encoded.
 			if maxPixelSize == nil, let recompressed = recompressedJPEG(data) {
 				return recompressed
 			}
@@ -291,36 +292,12 @@
 					distance: distance))
 		}
 
-		/// `Encoder.recompressJPEG` for upright JPEGs only, since its codestream
-		/// declares no orientation. Declines a rotation in either the EXIF bytes or
-		/// what ImageIO reports, so the gate agrees with the orientation the pixel
-		/// path bakes through `kCGImageSourceCreateThumbnailWithTransform`.
+		/// `Encoder.recompressJPEG` when `data` starts with a JPEG SOI marker.
 		static func recompressedJPEG(_ data: Data) -> Data? {
 			guard data.count >= 2, data[data.startIndex] == 0xFF,
 				data[data.startIndex + 1] == 0xD8
 			else { return nil }  // not a JPEG; skip the parse entirely
-			let bytes = [UInt8](data)
-			guard (JPEGParser.exifOrientation(bytes) ?? 1) == 1,
-				hasIdentityOrientation(data)
-			else { return nil }
-			return Encoder.recompressJPEG(bytes).map { Data($0) }
-		}
-
-		/// True when the source declares no rotation or reflection — EXIF
-		/// orientation absent, or 1. Read from the container metadata, so it does
-		/// not decode. Reads the same orientation the pixel path bakes through
-		/// `kCGImageSourceCreateThumbnailWithTransform`, so gate and bake agree.
-		///
-		/// A source ImageIO cannot open is treated as identity: the pixel-path
-		/// fallback could not open it either, so recompression is its only chance
-		/// to encode it at all, and declining would only lose that.
-		public static func hasIdentityOrientation(_ data: Data) -> Bool {
-			guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-				let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
-					as? [CFString: Any],
-				let orientation = properties[kCGImagePropertyOrientation] as? Int
-			else { return true }
-			return orientation == 1
+			return Encoder.recompressJPEG([UInt8](data)).map { Data($0) }
 		}
 
 		/// Reads the declared dimensions from the container's metadata, which

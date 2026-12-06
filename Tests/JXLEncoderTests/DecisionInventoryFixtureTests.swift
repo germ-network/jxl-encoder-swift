@@ -99,7 +99,10 @@ struct DecisionInventoryFixtureTests {
 				.union(Set(ContextMapProofCase.all.map(\.reference)))
 			guard references.contains(key) else { return .notCompared }
 		} else {
-			if JPEGHuffmanTests.fixtureReferences.contains(reference.path) {
+			if JPEGHuffmanTests.fixtureReferences.contains(reference.path)
+				|| PortableJPEGRecompressionTests.orientedHeaderFixtureReferences
+					.contains(reference.path)
+			{
 				return .verifies
 			}
 			guard

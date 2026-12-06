@@ -18,7 +18,7 @@ The target configuration is `cjxl -d <D> -e 4 --container=0` for pixels
 For the JPEG path, the late `--container=0` argument reset does not change the
 already-copied `params.jpeg_store_metadata`; original JPEG bytes still reach
 the container/reconstruction path. JR-03/04 are met by the container `recompressJPEG` returns, with `jbrd` and
-`brob` Exif/XMP boxes; orientation from Exif stays the caller's gate. See [the selected JPEG configuration proof](jpeg-container-configuration.md).
+`brob` Exif/XMP boxes, and the codestream header carries the orientation from the first Exif APP1. See [the selected JPEG configuration proof](jpeg-container-configuration.md).
 
 `DecisionInventoryTests` (in `JXLEncoderTests`) enforces every rule below.
 

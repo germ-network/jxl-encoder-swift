@@ -237,7 +237,7 @@ struct JPEGCodestreamSplitTests {
 	@Suite("JPEG reconstruction by djxl")
 	struct DJXLReconstructionTests {
 		static let acceptance = [
-			"small_444", "cfl_endpoint_444", "semantic/jpeg_flat_444",
+			"small_444", "orientation_6", "cfl_endpoint_444", "semantic/jpeg_flat_444",
 			"scan_420_111", "scan_420_111_restart", "scan_420_111_dqt_canonical",
 			"scan_420_111_dqt_redefined", "hopper_420_odd", "hopper_420_restart",
 			"hopper_420_sof1", "semantic/jpeg_flower_513x267_420",
@@ -326,6 +326,24 @@ struct JPEGCodestreamSplitTests {
 			} when: {
 				name == "jbrd_empty_dht" && Self.isDJXL07(binary)
 			}
+		}
+
+		/// djxl, which shares no code with the writer, displays an orientation-6
+		/// recompression rotated: its pixel output swaps width and height, and
+		/// the JPEG it rebuilds is still the source byte for byte.
+		@Test(
+			"djxl applies the coded orientation and still rebuilds the source",
+			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil))
+		func appliesCodedOrientation() throws {
+			let binary = try #require(
+				ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
+			let source = try JPEGParserTests.fixture("orientation_6")
+			let parsed = try JPEGParser.parse(source)
+			let container = try #require(Encoder.recompressJPEG(source))
+			#expect(try Self.reconstruct(container, binary: binary) == source)
+
+			let pixels = try ExternalDecoder.decodePixels(container, binary: binary)
+			#expect(pixels.width == parsed.height && pixels.height == parsed.width)
 		}
 
 		@Test("the acceptance list is exactly the bundled fixtures recompression accepts")

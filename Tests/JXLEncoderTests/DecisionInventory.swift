@@ -197,6 +197,12 @@ struct DecisionInventory {
 		"APL": "Sources/JXLEncoderApple/JXLEncoderApple.swift",
 	]
 
+	/// Rows that kept their original id across an approved file relocation.
+	static let relocatedIds = [
+		"AC-07": "Sources/JXLEncoder/PixelBlockEntropyModel.swift",
+		"JO-02": "Sources/JXLEncoder/ImageHeader.swift",
+	]
+
 	/// Files agreed to hold no production decision (P-4). Changing this set
 	/// is a reviewed decision, not a way to pass coverage.
 	static let agreedExemptions: Set<String> = [
@@ -348,12 +354,9 @@ struct DecisionInventory {
 			if !Self.isValidId(row.id) {
 				add(.idFormat, row, "id \(row.id)")
 			} else if let prefix = row.id.components(separatedBy: "-").first {
-				let ac07File = "Sources/JXLEncoder/PixelBlockEntropyModel.swift"
 				let expectedFile =
-					row.id == "AC-07" ? ac07File : Self.idPrefixes[prefix]
-				if expectedFile != row.swiftFile
-					|| (row.id == "AC-07" && prefix != "AC")
-				{
+					Self.relocatedIds[row.id] ?? Self.idPrefixes[prefix]
+				if expectedFile != row.swiftFile {
 					add(
 						.idPrefix, row,
 						"prefix \(prefix) is not assigned to \(row.swiftFile)"

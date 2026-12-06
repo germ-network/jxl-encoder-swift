@@ -31,8 +31,9 @@ sizes.
 ```swift
 import JXLEncoderApple
 
-// Any ImageIO-decodable input. EXIF orientation is baked into the pixels on
-// every path; `maxPixelSize` caps the longest edge for thumbnails.
+// Any ImageIO-decodable input. Eligible full-size JPEGs recompress losslessly
+// and declare EXIF orientation in the header; everything else (thumbnails
+// included) bakes it into pixels. `maxPixelSize` caps the longest edge.
 let jxl = try JXLEncoderApple.encode(data: jpegData, distance: 1.0)
 let thumb = try JXLEncoderApple.encode(
 	data: jpegData, distance: 1.0, maxPixelSize: 200)
@@ -54,7 +55,7 @@ let appleData = try JXLEncoderApple.encode(data: pngData, runner: runner)
 Runner-based APIs require iOS 18 or macOS 15 and block the calling thread until
 encoding completes. `maximumWorkers` bounds active pixel work in each run;
 concurrent encodes have separate limits. Existing serial and async APIs remain
-available. Eligible full-size upright JPEGs keep using the serial coefficient
+available. Eligible full-size JPEGs keep using the serial coefficient
 recompression path and do not invoke the runner.
 
 `distance` is a positive finite butteraugli target: lower is higher quality.
@@ -250,8 +251,10 @@ welcome within that scope; see [CONTRIBUTING.md](CONTRIBUTING.md).
   first, so wide-gamut and high-bit-depth input is reduced to it.
 - **Animation and multi-image sources.** Only the first image of a source is
   encoded; further frames are dropped.
-- **EXIF orientation as metadata.** Orientation is baked into the pixels, not
-  recorded in the header.
+- **EXIF orientation on pixel encodes.** Full-size JPEG recompression records
+  the source's Exif orientation in the codestream header; pixel-path encodes
+  (including thumbnails and `ImageBuffer` input) bake orientation into the
+  pixels instead.
 - **Resource control beyond a budget.** `maxPixelSize` caps the longest
   edge during decode, and a source whose estimated encode memory exceeds the
   budget (640 MB by default) is refused. A source that reports no pixel

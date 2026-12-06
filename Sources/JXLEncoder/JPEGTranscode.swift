@@ -28,6 +28,9 @@ public struct JPEGTranscode {
 	/// space from the profile whatever the source's component count, as
 	/// libjxl's JPEG path does (encode.cc:2199-2219).
 	public let iccProfile: ICCProfile?
+	/// The orientation the source's first Exif block declares, or 1 when there
+	/// is none or libjxl's `InterpretExif` would not read one (encode.cc:2245-2249).
+	let orientation: Int
 	let quantizationRatios: [[Int32]]
 
 	public enum TranscodeError: Error, Equatable, Sendable {
@@ -49,6 +52,15 @@ public struct JPEGTranscode {
 
 	public init(_ image: JPEGImage) throws {
 		let count = image.components.count
+		if let exif = image.reconstruction.appData.lazy
+			.filter({ $0[0] == 0xE1 })
+			.compactMap({ JPEGParser.exifPayload($0.dropFirst(3)) })
+			.first
+		{
+			orientation = JPEGParser.orientation(exif: exif) ?? 1
+		} else {
+			orientation = 1
+		}
 		if let bytes = image.iccProfile, !bytes.isEmpty {
 			guard let profile = try? ICCProfile(validating: bytes) else {
 				throw TranscodeError.unsupportedColorInterpretation

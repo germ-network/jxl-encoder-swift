@@ -331,12 +331,6 @@
 			#expect(capped.width == 150 && capped.height == 100)
 		}
 
-		@Test("the orientation gate reads what ImageIO reads")
-		func orientationGate() throws {
-			#expect(JXLEncoderApple.hasIdentityOrientation(try Self.orientedJPEG(1)))
-			#expect(!JXLEncoderApple.hasIdentityOrientation(try Self.orientedJPEG(6)))
-		}
-
 		@Test("imageBuffer matches the samples encode(image:) takes")
 		func publicImageBuffer() throws {
 			let image = Self.gradient(width: 40, height: 30)
@@ -356,8 +350,11 @@
 			let jpeg = try Self.orientedJPEG(6)
 			let viaDecode = Data(
 				try Encoder.encode(
-					JXLEncoderApple.decode(data: jpeg), distance: 1.0))
-			#expect(try JXLEncoderApple.encode(data: jpeg) == viaDecode)
+					JXLEncoderApple.decode(data: jpeg, maxPixelSize: 150),
+					distance: 1.0))
+			#expect(
+				try JXLEncoderApple.encode(data: jpeg, maxPixelSize: 150)
+					== viaDecode)
 		}
 	}
 

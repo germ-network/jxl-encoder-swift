@@ -29,10 +29,10 @@ extension Encoder {
 	/// `jbrd` cannot express (including irregular ICC chunking), returns nil so
 	/// the caller can decode and re-encode the pixels instead. RGB and YCbCr
 	/// inputs use the coefficient path when all RGB components are 1×1; an
-	/// admitted profile is carried into the codestream. The codestream declares
-	/// no orientation although the Exif box carries the tag, so a caller that
-	/// must keep a rotated source upright checks `JPEGParser.exifOrientation`
-	/// first.
+	/// admitted profile is carried into the codestream. The codestream header
+	/// declares the orientation read from the source's first Exif APP1 segment
+	/// (`1...8`, defaulting to `1`), and the Exif box preserves the original
+	/// metadata.
 	public static func recompressJPEG(
 		_ data: [UInt8],
 		maxCoefficientBytes: Int = JPEGParser.defaultMaxCoefficientBytes

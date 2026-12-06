@@ -88,6 +88,169 @@ struct ImageHeaderTests {
 		return w.take()
 	}
 
+	/// Orientation 2...8 makes the metadata non-default with extra fields: the
+	/// orientation minus one in three bits, three false flags (intrinsic size,
+	/// preview, animation), and an all-default tone mapping after the colour
+	/// encoding (image_metadata.cc:296-313, :344-346).
+	@Test("orientation is coded as libjxl's extra fields", arguments: 1...8)
+	func orientationExtraFields(orientation: Int) throws {
+		func writeHeader(
+			xybEncoded: Bool, transferFunction: TransferFunction = .sRGB
+		) throws -> [UInt8] {
+			var w = BitWriter()
+			try ImageHeader.write(
+				width: 64, height: 64, transferFunction: transferFunction,
+				xybEncoded: xybEncoded, isGrayscale: false,
+				orientation: orientation, to: &w)
+			return w.take()
+		}
+
+		func checkPadding(_ bytes: [UInt8], _ bits: inout HeaderBits) {
+			#expect(bytes.count == (bits.offset + 7) / 8)
+			let rem = bits.offset % 8
+			if rem != 0 {
+				#expect(bits.read(8 - rem) == 0)
+			}
+		}
+
+		// All-default XYB shape: orientation 1 uses metadata all_default = 1;
+		// orientations 2...8 force non-default metadata with extra_fields = 1.
+		do {
+			let bytes = try writeHeader(xybEncoded: true)
+			var bits = HeaderBits(bytes: bytes)
+			#expect(bits.read(16) == 0x0AFF)
+			_ = bits.sizeHeader()
+			let allDefault = bits.read(1)
+			if orientation == 1 {
+				#expect(allDefault == 1)
+			} else {
+				#expect(allDefault == 0)
+				#expect(bits.read(1) == 1)  // extra_fields
+				#expect(bits.read(3) == orientation - 1)
+				#expect(bits.read(1) == 0)  // have_intrinsic_size
+				#expect(bits.read(1) == 0)  // have_preview
+				#expect(bits.read(1) == 0)  // have_animation
+				#expect(bits.read(1) == 0)  // uint
+				#expect(bits.read(2) == 0)  // 8-bit
+				#expect(bits.read(1) == 1)  // modular_16_bit_buffer_sufficient
+				#expect(bits.read(2) == 0)  // num_extra_channels
+				#expect(bits.read(1) == 1)  // xyb_encoded
+				#expect(bits.read(1) == 1)  // color_encoding all_default
+				#expect(bits.read(1) == 1)  // tone_mapping all_default
+				#expect(bits.u64() == 0)  // extensions
+			}
+			#expect(bits.read(1) == 1)  // transform_data all_default
+			checkPadding(bytes, &bits)
+		}
+
+		// JPEG YCbCr shape (xybEncoded: false): never metadata all_default.
+		do {
+			let bytes = try writeHeader(xybEncoded: false)
+			var bits = HeaderBits(bytes: bytes)
+			#expect(bits.read(16) == 0x0AFF)
+			_ = bits.sizeHeader()
+			#expect(bits.read(1) == 0)  // metadata all_default = 0
+			let extraFields = bits.read(1)
+			#expect(extraFields == (orientation == 1 ? 0 : 1))
+			if orientation != 1 {
+				#expect(bits.read(3) == orientation - 1)
+				#expect(bits.read(1) == 0)  // have_intrinsic_size
+				#expect(bits.read(1) == 0)  // have_preview
+				#expect(bits.read(1) == 0)  // have_animation
+			}
+			#expect(bits.read(1) == 0)  // uint
+			#expect(bits.read(2) == 0)  // 8-bit
+			#expect(bits.read(1) == 1)  // modular_16_bit_buffer_sufficient
+			#expect(bits.read(2) == 0)  // num_extra_channels
+			#expect(bits.read(1) == 0)  // xyb_encoded = false
+			#expect(bits.read(1) == 1)  // color_encoding all_default
+			if orientation != 1 {
+				#expect(bits.read(1) == 1)  // tone_mapping all_default
+			}
+			#expect(bits.u64() == 0)  // extensions
+			#expect(bits.read(1) == 1)  // transform_data all_default
+			checkPadding(bytes, &bits)
+		}
+
+		// Non-default colour encoding pins tone_mapping after color_encoding.
+		do {
+			let bytes = try writeHeader(xybEncoded: true, transferFunction: .linear)
+			var bits = HeaderBits(bytes: bytes)
+			#expect(bits.read(16) == 0x0AFF)
+			_ = bits.sizeHeader()
+			#expect(bits.read(1) == 0)  // metadata all_default = 0
+			#expect(bits.read(1) == (orientation == 1 ? 0 : 1))  // extra_fields
+			if orientation != 1 {
+				#expect(bits.read(3) == orientation - 1)
+				#expect(bits.read(1) == 0)  // have_intrinsic_size
+				#expect(bits.read(1) == 0)  // have_preview
+				#expect(bits.read(1) == 0)  // have_animation
+			}
+			#expect(bits.read(1) == 0)  // uint
+			#expect(bits.read(2) == 0)  // 8-bit
+			#expect(bits.read(1) == 1)  // modular_16_bit_buffer_sufficient
+			#expect(bits.read(2) == 0)  // num_extra_channels
+			#expect(bits.read(1) == 1)  // xyb_encoded
+			#expect(bits.read(1) == 0)  // color_encoding all_default = 0
+			#expect(bits.read(1) == 0)  // want_icc
+			#expect(bits.enumValue() == 0)  // RGB
+			#expect(bits.read(2) == 1)  // D65
+			#expect(bits.read(2) == 1)  // sRGB primaries
+			#expect(bits.read(1) == 0)  // have_gamma
+			#expect(bits.read(2) == 2)  // transfer selector
+			#expect(bits.read(4) == Int(TransferFunction.linear.enumValue) - 2)
+			#expect(bits.read(2) == 1)  // relative rendering intent
+			if orientation != 1 {
+				#expect(bits.read(1) == 1)  // tone_mapping all_default
+			}
+			#expect(bits.u64() == 0)  // extensions
+			#expect(bits.read(1) == 1)  // transform_data all_default
+			checkPadding(bytes, &bits)
+		}
+	}
+
+	/// Orientation 1 writes the same bytes as before orientation existed (pinned
+	/// by `ImageHeaderReferenceTests` and `ICCFamilyFixtureTests`), and omits
+	/// `extra_fields` and `tone_mapping` on every header shape.
+	@Test("orientation 1 leaves the header unchanged")
+	func uprightHeaderUnchanged() throws {
+		let profile = try Self.displayP3()
+		let shapes: [(TransferFunction, Bool, Bool, ICCProfile?)] = [
+			(.sRGB, true, false, nil),
+			(.linear, true, false, nil),
+			(.sRGB, true, true, nil),
+			(.sRGB, false, false, nil),
+			(.sRGB, false, false, profile),
+		]
+		for (tf, xyb, gray, icc) in shapes {
+			var defaultWriter = BitWriter()
+			try ImageHeader.write(
+				width: 64, height: 64, transferFunction: tf,
+				xybEncoded: xyb, isGrayscale: gray, iccProfile: icc,
+				to: &defaultWriter)
+			var oneWriter = BitWriter()
+			try ImageHeader.write(
+				width: 64, height: 64, transferFunction: tf,
+				xybEncoded: xyb, isGrayscale: gray, iccProfile: icc,
+				orientation: 1, to: &oneWriter)
+			let bytes = oneWriter.take()
+			#expect(bytes == defaultWriter.take())
+
+			var bits = HeaderBits(bytes: bytes)
+			#expect(bits.read(16) == 0x0AFF)
+			_ = bits.sizeHeader()
+			let isAllDefaultShape = xyb && tf == .sRGB && !gray && icc == nil
+			if isAllDefaultShape {
+				#expect(bits.read(1) == 1)  // all_default metadata
+				#expect(bits.read(1) == 1)  // all_default transform_data
+			} else {
+				#expect(bits.read(1) == 0)  // not all_default metadata
+				// extra_fields = 0 (no tone_mapping follows)
+				#expect(bits.read(1) == 0)
+			}
+		}
+	}
+
 	@Test("the transfer function is the only field that differs between sRGB and linear")
 	func transferFunctionIsOneField() throws {
 		func gray(_ tf: TransferFunction) throws -> [UInt8] {
