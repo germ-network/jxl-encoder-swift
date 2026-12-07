@@ -35,14 +35,13 @@
 						value: UInt32(tokenValues[offset + 1]))
 				}
 			}
-			let table = ANSInfoTable.build(
-				distribution: frequencies.map(Int.init),
-				alphabetSize: frequencies.count,
-				logAlphaSize: Int(logAlpha[0]))
+			let histogram = sharedANSHistogram(streams)
+			#expect(
+				Array(histogram.normalizedCounts.prefix(histogram.alphabetSize))
+					== frequencies.map(Int.init))
 			let code = EntropyCode(
 				contextMap: contextMap.map(UInt8.init), prefixCodes: [],
-				ansInfoTables: [table], uintConfigurations: nil,
-				logAlphabetSize: Int(logAlpha[0]))
+				ansHistograms: [histogram], logAlphabetSize: Int(logAlpha[0]))
 			let dump = SwiftEntropySemanticEncoding.tokenStreams(
 				tokens: streams, code: code)
 			#expect(dump.differences(from: fixture.expected).isEmpty)

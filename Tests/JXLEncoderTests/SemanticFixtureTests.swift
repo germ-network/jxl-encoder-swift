@@ -374,11 +374,10 @@ struct SemanticMutationTests {
 				var changed = code.contextMap
 				changed[index] = destination
 				code = EntropyCode(
-					contextMap: changed, prefixCodes: code.prefixCodes,
+					contextMap: changed,
 					originalContextMap: code.originalContextMap,
-					ansInfoTables: code.ansInfoTables,
-					uintConfigurations: code.uintConfigurations,
-					logAlphabetSize: code.logAlphabetSize)
+					tablesFrom: code,
+					uintConfigurations: code.uintConfigurations)
 			}
 		} else {
 			let order = baseline.decisions.coeffOrder

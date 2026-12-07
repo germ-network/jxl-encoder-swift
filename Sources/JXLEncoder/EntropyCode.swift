@@ -17,7 +17,8 @@ public struct EntropyCode: Sendable {
 	/// needs a map over the original context space, so the two compose when the
 	/// context map is written out.
 	public let originalContextMap: [UInt8]?
-	/// Non-nil selects ANS over prefix coding — real libjxl's per-code
+	/// Built from `ansHistograms`, and non-nil exactly when they are. Non-nil
+	/// selects ANS over prefix coding — real libjxl's per-code
 	/// `use_prefix_code` bit. `prefixCodes` still holds a valid, unused
 	/// prefix encoding in this case; only `EntropyCodeWriter`/`SectionWriter`
 	/// read this field to decide which one actually gets serialized.
@@ -31,20 +32,19 @@ public struct EntropyCode: Sendable {
 	) {
 		self.init(
 			contextMap: contextMap, prefixCodes: prefixCodes,
-			originalContextMap: originalContextMap, ansInfoTables: nil,
+			originalContextMap: originalContextMap,
 			uintConfigurations: nil, logAlphabetSize: PrefixCodeWriter.prefixMaxBits)
 	}
 
 	init(
 		contextMap: [UInt8], prefixCodes: [PrefixCode],
 		originalContextMap: [UInt8]? = nil,
-		ansInfoTables: [[ANSEncSymbolInfo]]? = nil,
 		uintConfigurations: [HybridUintConfiguration]?, logAlphabetSize: Int
 	) {
 		self.contextMap = contextMap
 		self.prefixCodes = prefixCodes
 		self.originalContextMap = originalContextMap
-		self.ansInfoTables = ansInfoTables
+		self.ansInfoTables = nil
 		self.uintConfigurations = uintConfigurations
 		self.logAlphabetSize = logAlphabetSize
 	}

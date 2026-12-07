@@ -136,11 +136,8 @@ struct JPEGSemanticFixtureTests {
 		let changedCodestream = !changedBytes.elementsEqual(baselineBytes)
 		#expect(changedCodestream)
 		let invalidCode = EntropyCode(
-			contextMap: [], prefixCodes: decisions.acCode.prefixCodes,
-			originalContextMap: decisions.acCode.originalContextMap,
-			ansInfoTables: decisions.acCode.ansInfoTables,
-			uintConfigurations: nil,
-			logAlphabetSize: decisions.acCode.logAlphabetSize)
+			contextMap: [], originalContextMap: decisions.acCode.originalContextMap,
+			tablesFrom: decisions.acCode)
 		let invalid = SwiftJPEGFrameDecisions(
 			transcode: decisions.transcode, coeffOrder: decisions.coeffOrder,
 			blockContextMap: decisions.blockContextMap, dcCode: decisions.dcCode,
@@ -193,11 +190,8 @@ struct JPEGSemanticFixtureTests {
 		}
 		let invalidOriginalMap = EntropyCode(
 			contextMap: [0],
-			prefixCodes: baseline.acCode.prefixCodes,
 			originalContextMap: [1],
-			ansInfoTables: baseline.acCode.ansInfoTables,
-			uintConfigurations: nil,
-			logAlphabetSize: baseline.acCode.logAlphabetSize)
+			tablesFrom: baseline.acCode)
 		#expect(throws: ACEntropyCaptureError.invalidContextMap) {
 			try capture(invalidOriginalMap)
 		}
@@ -206,10 +200,7 @@ struct JPEGSemanticFixtureTests {
 				repeating: .max,
 				count: baseline.blockContextMap.numContexts
 					* (ACContext.nonZeroBuckets + ACContext.zeroDensityCount)),
-			prefixCodes: baseline.acCode.prefixCodes,
-			ansInfoTables: baseline.acCode.ansInfoTables,
-			uintConfigurations: nil,
-			logAlphabetSize: baseline.acCode.logAlphabetSize)
+			tablesFrom: baseline.acCode)
 		#expect(throws: ACEntropyCaptureError.invalidContextMap) {
 			try capture(invalidSelectedTable)
 		}
@@ -219,10 +210,7 @@ struct JPEGSemanticFixtureTests {
 
 		let malformedShape = EntropyCode(
 			contextMap: Array(baseline.acCode.contextMap.dropLast()),
-			prefixCodes: baseline.acCode.prefixCodes,
-			ansInfoTables: baseline.acCode.ansInfoTables,
-			uintConfigurations: nil,
-			logAlphabetSize: baseline.acCode.logAlphabetSize)
+			tablesFrom: baseline.acCode)
 		do {
 			_ = try capture(malformedShape)
 			Issue.record("expected the JPEG adapter to reject malformed map shape")

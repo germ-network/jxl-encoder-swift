@@ -7,43 +7,18 @@ struct ACEntropySemanticDumpTests {
 	private static let testLogAlphaSize = 7
 
 	private func ansCode(_ firstFrequency: Int = 1024) -> EntropyCode {
-		func table(_ first: Int, _ second: Int) -> [ANSEncSymbolInfo] {
-			[first, second].map { frequency in
-				var info = ANSEncSymbolInfo()
-				info.freq = frequency
-				info.reverseMap = [UInt16](repeating: 0, count: frequency)
-				return info
-			}
+		func histogram(_ first: Int, _ second: Int) -> ANSEncodingHistogram {
+			ANSEncodingHistogram.computeBest(
+				counts: [UInt32(first), UInt32(second)], strategy: .precise)
 		}
 		return EntropyCode(
 			contextMap: [1, 0],
 			prefixCodes: [],
-			ansInfoTables: [
-				table(firstFrequency, 4096 - firstFrequency),
-				table(4096 - firstFrequency, firstFrequency),
+			ansHistograms: [
+				histogram(firstFrequency, 4096 - firstFrequency),
+				histogram(4096 - firstFrequency, firstFrequency),
 			],
-			uintConfigurations: nil,
 			logAlphabetSize: Self.testLogAlphaSize)
-	}
-
-	private func ansCode(
-		_tables tables: [[Int]], reverseMapLengths: [[Int]]? = nil,
-		contextMap: [UInt8]? = nil
-	) -> EntropyCode {
-		let infoTables = tables.enumerated().map { tableIndex, frequencies in
-			frequencies.enumerated().map { symbol, frequency in
-				var info = ANSEncSymbolInfo()
-				info.freq = frequency
-				let reverseCount =
-					reverseMapLengths?[tableIndex][symbol] ?? frequency
-				info.reverseMap = [UInt16](repeating: 0, count: reverseCount)
-				return info
-			}
-		}
-		return EntropyCode(
-			contextMap: contextMap ?? Array(repeating: 0, count: tables.count),
-			prefixCodes: [], ansInfoTables: infoTables,
-			uintConfigurations: nil, logAlphabetSize: Self.testLogAlphaSize)
 	}
 
 	private func prefixCode(_ depths: [UInt8]) -> EntropyCode {
@@ -166,26 +141,6 @@ struct ACEntropySemanticDumpTests {
 			originalContextMap: [1])
 		#expect(throws: ACEntropyCaptureError.invalidContextMap) {
 			try dump.recordACEntropyCode(invalidOriginalMap)
-		}
-		#expect(dump == original)
-		dump = original
-		let invalidFrequency = ansCode(_tables: [[4097]], reverseMapLengths: [[4097]])
-		#expect(throws: ACEntropyCaptureError.invalidANSTable(0)) {
-			try dump.recordACEntropyCode(invalidFrequency)
-		}
-		#expect(dump == original)
-		dump = original
-		let invalidReverseMap = ansCode(
-			_tables: [[2048, 2048]], reverseMapLengths: [[2048, 2047]])
-		#expect(throws: ACEntropyCaptureError.invalidANSTable(0)) {
-			try dump.recordACEntropyCode(invalidReverseMap)
-		}
-		#expect(dump == original)
-		dump = original
-		let laterInvalidTable = ansCode(
-			_tables: [[2048, 2048], [4096]], reverseMapLengths: [[2048, 2048], [4095]])
-		#expect(throws: ACEntropyCaptureError.invalidANSTable(1)) {
-			try dump.recordACEntropyCode(laterInvalidTable)
 		}
 		#expect(dump == original)
 		dump = original

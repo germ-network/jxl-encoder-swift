@@ -31,24 +31,6 @@ enum ANSHistogramWriter {
 	private static let minReps = 5
 	private static let repSymbol = ANSConstants.logTabSize + 1  // index 13
 
-	/// The alphabet size the decoder reconstructs for this distribution:
-	/// one past the highest symbol actually in use. Shared by `write` and by
-	/// `ANSInfoTable.build`'s caller — both must agree, since the decoder
-	/// derives the same value from what `write` signals.
-	static func alphabetSize(for counts: [Int]) -> Int {
-		(counts.indices.filter { counts[$0] > 0 }.max() ?? -1) + 1
-	}
-
-	static func write(counts: [Int], writer: inout BitWriter) {
-		let alphabetSize = Self.alphabetSize(for: counts)
-		let nonzero = counts.indices.filter { counts[$0] > 0 }
-		let omit = nonzero.max(by: { counts[$0] < counts[$1] }) ?? -1
-		write(
-			counts: counts, alphabetSize: alphabetSize,
-			method: ANSConstants.logTabSize, omitPosition: omit,
-			shift: ANSConstants.logTabSize - 1, writer: &writer)
-	}
-
 	static func write(
 		counts: [Int], alphabetSize: Int, method: Int, omitPosition: Int,
 		shift: Int, writer: inout BitWriter
