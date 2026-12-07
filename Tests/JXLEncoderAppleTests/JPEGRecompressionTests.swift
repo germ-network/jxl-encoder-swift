@@ -283,6 +283,18 @@
 				try JXLEncoderApple.encode(data: source, maxPixelSize: 199) != full)
 		}
 
+		/// The core declines RGB with uniform 2x1 sampling, as cjxl does, so the
+		/// file takes the pixel path at full size.
+		@Test("RGB with uniform non-1x1 sampling falls back to the pixel path")
+		func rgbUniformSamplingFallsBack() throws {
+			let source = try Self.fixture("rgb_uniform_2x1")
+			#expect(JXLEncoderApple.recompressedJPEG(source) == nil)
+			let encoded = try JXLEncoderApple.encode(data: source)
+			let decoded = try #require(Self.samples(encoded))
+			#expect(decoded.width == 64 && decoded.height == 64)
+			#expect(encoded.starts(with: [0xFF, 0x0A]))  // a bare codestream, no jbrd
+		}
+
 		/// Not-a-JPEG must not even reach the parser.
 		@Test("non-JPEG input skips the transcode")
 		func nonJPEGSkipped() throws {

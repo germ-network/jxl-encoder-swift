@@ -215,6 +215,22 @@ struct JPEGTranscodeTests {
 		}
 	}
 
+	/// libjxl reads the uniform factors (enc_jpeg_data.cc:221-227) but refuses
+	/// any subsampled frame without the YCbCr transform (enc_frame.cc:399-405),
+	/// and cjxl --lossless_jpeg=1 fails on this file, so RGB stays 1x1 only.
+	@Test("RGB with uniform 2x1 sampling is refused, as cjxl refuses it")
+	func rgbUniformSamplingRefused() throws {
+		let source = try JPEGParserTests.fixture("rgb_uniform_2x1")
+		let image = try JPEGParser.parse(source)
+		#expect(image.sourceIsRGB)
+		#expect(image.components.allSatisfy { $0.horizontalSampling == 2 })
+		#expect(image.components.allSatisfy { $0.verticalSampling == 1 })
+		#expect(throws: JPEGTranscode.TranscodeError.unsupportedSubsampling) {
+			try JPEGTranscode(image)
+		}
+		#expect(Encoder.recompressJPEG(source) == nil)
+	}
+
 	/// Every block the JPEG stores must be addressable, including the padding
 	/// blocks past the image edge that the MCU grid forces.
 	@Test("every stored block is addressable", arguments: ["small_444", "small_422"])
