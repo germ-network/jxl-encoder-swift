@@ -183,7 +183,7 @@ Reference/regenerate-fixtures.sh
 | `JXL_HARNESS_PATH` | Native suites (ModularDC, CoeffOrder, JPEGRecompression, JPEGReconstruction, NativeContextMap) and `CorpusParityTests`. The `libjxl/tools/djxl` beside the harness decodes for CoeffOrder and corpus parity. |
 | `JXL_REQUIRE_NATIVE_INTEROP=1` | `NativeContextMapInteropTests` fail instead of skipping when the harness is missing or not executable. |
 | `JXL_DJPEG_PATH` | With the harness, the grayscale JPEG pixel check in `CoeffOrderNativeIntegrationTests` (libjpeg-turbo `djpeg`). |
-| `JXL_CROSSCHECK_DIR` | `SemanticCrossCheckTests` and two `EntropyReferenceTests`. `Reference/semantic-crosscheck.sh` sets it; don't set it by hand. `jpeg-cfl-crosscheck.sh` and `jpeg-sharpness-crosscheck.sh` set `JXL_CFL_*`, `JXL_RGB_*` and `JXL_SHARPNESS_*` the same way. |
+| `JXL_CROSSCHECK_DIR` | `SemanticCrossCheckTests` and `EntropyReferenceTests.streamingLayoutMatchesReferenceAboveEightGroups`. `Reference/semantic-crosscheck.sh` sets it; don't set it by hand. `jpeg-cfl-crosscheck.sh` and `jpeg-sharpness-crosscheck.sh` set `JXL_CFL_*`, `JXL_RGB_*` and `JXL_SHARPNESS_*` the same way. |
 | `DJXL_REFERENCE` | Decode gates: `PixelDecodeGateTests`, `JXLContainerTests`, `ImageHeaderReferenceTests`, `ICCFamilyFixtureTests`. |
 | `BROTLI_REFERENCE` | `brotli` round trips in `BrotliEncoderTests` and `JPEGReconstructionTests`. |
 
