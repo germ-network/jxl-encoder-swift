@@ -57,22 +57,9 @@ struct SectionWriter: Sendable {
 	/// span the full context space the tokens were staged with.
 	mutating func flush(code: EntropyCode) {
 		precondition(state == .staging, "cannot flush a closed section")
-		if let infoTables = code.ansInfoTables {
-			flushANS(contextMap: code.contextMap, infoTables: infoTables)
-		} else {
-			for token in staged {
-				writer.write(token: token, code: code)
-			}
-		}
+		EntropyCodeWriter.writeTokens(staged, code: code, writer: &writer)
 		staged = []
 		state = .closed
-	}
-
-	/// ANS encodes the whole staged token stream in reverse.
-	private mutating func flushANS(contextMap: [UInt8], infoTables: [[ANSEncSymbolInfo]]) {
-		ANSTokenWriter.write(
-			tokens: staged, contextMap: contextMap, infoTables: infoTables,
-			writer: &writer)
 	}
 
 	func finished() -> BitWriter { writer }
