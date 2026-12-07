@@ -108,31 +108,26 @@ struct SharpnessProofCase: Sendable {
 	}
 
 	func dcGroupData() throws -> DCGroupData {
-		let subsampling: ChromaSubsampling
-		if let jpegInput {
-			let image = try JPEGParser.parse(
-				JPEGSemanticCorpusEntry.jpegBytes(jpegInput))
-			guard image.width == sourceWidth, image.height == sourceHeight,
-				image.components.flatMap({
-					[$0.horizontalSampling, $0.verticalSampling]
-				})
-					== componentSampling
-			else { throw SharpnessProofError.inputMismatch(fixture) }
-			subsampling = try JPEGTranscode(image).subsampling
-		} else {
+		guard let jpegInput else {
 			guard sourceWidth == widthInBlocks * 8,
 				sourceHeight == heightInBlocks * 8
 			else { throw SharpnessProofError.inputMismatch(fixture) }
-			subsampling = .none
-		}
-		if sharpness == 4 {
 			return DCGroupData(
-				widthInBlocks: widthInBlocks, heightInBlocks: heightInBlocks,
-				subsampling: subsampling)
+				widthInBlocks: widthInBlocks, heightInBlocks: heightInBlocks)
 		}
-		return DCGroupData(
-			widthInBlocks: widthInBlocks, heightInBlocks: heightInBlocks,
-			subsampling: subsampling, epfSharpness: sharpness)
+		let image = try JPEGParser.parse(
+			JPEGSemanticCorpusEntry.jpegBytes(jpegInput))
+		guard image.width == sourceWidth, image.height == sourceHeight,
+			image.components.flatMap({
+				[$0.horizontalSampling, $0.verticalSampling]
+			})
+				== componentSampling
+		else { throw SharpnessProofError.inputMismatch(fixture) }
+		let groups = Encoder.jpegDCGroups(try JPEGTranscode(image))
+		guard groups.count == 1, groups[0].widthInBlocks == widthInBlocks,
+			groups[0].heightInBlocks == heightInBlocks
+		else { throw SharpnessProofError.inputMismatch(fixture) }
+		return groups[0]
 	}
 }
 
@@ -339,6 +334,15 @@ struct DCGroupSharpnessTests {
 		}
 	}
 
-	@Test("production JPEG DC groups signal zero sharpness", .disabled("pending"))
-	func jpegDCGroupsSignalZeroSharpness() throws {}
+	@Test("production JPEG DC groups signal zero sharpness")
+	func jpegDCGroupsSignalZeroSharpness() throws {
+		for proof in SharpnessProofCase.all {
+			guard let jpegInput = proof.jpegInput else { continue }
+			let transcode = try JPEGTranscode(
+				JPEGParser.parse(JPEGSemanticCorpusEntry.jpegBytes(jpegInput)))
+			let groups = Encoder.jpegDCGroups(transcode)
+			#expect(!groups.isEmpty)
+			#expect(groups.allSatisfy { $0.epfSharpness == 0 })
+		}
+	}
 }

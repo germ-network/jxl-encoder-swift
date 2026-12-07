@@ -623,6 +623,34 @@ extension Encoder {
 		return (writer.take(), headerByteCount)
 	}
 
+	/// The DC groups of a JPEG transcode, in raster order, on the same block grid
+	/// `encodeJPEGFrame` codes the frame on.
+	static func jpegDCGroups(_ transcode: JPEGTranscode) -> [DCGroupData] {
+		let alignment = (
+			x: 1 << transcode.subsampling.maxHorizontalShift,
+			y: 1 << transcode.subsampling.maxVerticalShift
+		)
+		let dim = ImageDim(
+			width: transcode.width, height: transcode.height,
+			blockAlignment: alignment)
+		return (0..<dim.dcGroupCount).map { i in
+			let rect = dim.pixelRect(
+				ix: i % dim.widthInDCGroups, iy: i / dim.widthInDCGroups,
+				dim: Geometry.dcGroupDim)
+			let groupDim = ImageDim(
+				width: rect.width, height: rect.height,
+				blockAlignment: alignment)
+			var data = DCGroupData(
+				widthInBlocks: groupDim.widthInBlocks,
+				heightInBlocks: groupDim.heightInBlocks,
+				subsampling: transcode.subsampling, epfSharpness: 0)
+			transcode.populateColorCorrelation(
+				data: &data, blockX0: rect.x0 / Geometry.blockDim,
+				blockY0: rect.y0 / Geometry.blockDim)
+			return data
+		}
+	}
+
 	/// Returns the entropy codes it settled on, which is what the globals
 	/// carry. Only the tests read them, to check the transmitted context maps
 	/// against the decoder's rules.
@@ -654,22 +682,7 @@ extension Encoder {
 
 		// DC groups collect the DC image; the AC pass fills it in as it goes,
 		// exactly as on the pixel path.
-		var dcData: [DCGroupData] = (0..<dim.dcGroupCount).map { i in
-			let rect = dim.pixelRect(
-				ix: i % dim.widthInDCGroups, iy: i / dim.widthInDCGroups,
-				dim: Geometry.dcGroupDim)
-			let groupDim = ImageDim(
-				width: rect.width, height: rect.height,
-				blockAlignment: alignment)
-			var data = DCGroupData(
-				widthInBlocks: groupDim.widthInBlocks,
-				heightInBlocks: groupDim.heightInBlocks,
-				subsampling: transcode.subsampling, epfSharpness: 0)
-			transcode.populateColorCorrelation(
-				data: &data, blockX0: rect.x0 / Geometry.blockDim,
-				blockY0: rect.y0 / Geometry.blockDim)
-			return data
-		}
+		var dcData = jpegDCGroups(transcode)
 
 		// Unlike the pixel path, a JPEG's coefficients are already fully parsed
 		// (`transcode`), so this only needs a read-only sweep, not a full
