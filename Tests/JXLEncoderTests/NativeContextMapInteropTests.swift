@@ -86,6 +86,21 @@ enum NativeInteropGate {
 		}
 		return URL(fileURLWithPath: path)
 	}
+
+	/// Whether the environment asks for the native tests. When it does, a
+	/// missing or invalid harness fails the test instead of skipping it.
+	static var isRequested: Bool {
+		let environment = ProcessInfo.processInfo.environment
+		return environment["JXL_HARNESS_PATH"] != nil
+			|| environment["JXL_REQUIRE_NATIVE_INTEROP"] == "1"
+	}
+
+	static func environmentHarness() throws -> URL? {
+		let environment = ProcessInfo.processInfo.environment
+		return try harnessURL(
+			required: environment["JXL_REQUIRE_NATIVE_INTEROP"] == "1",
+			path: environment["JXL_HARNESS_PATH"])
+	}
 }
 
 private enum NativeDecoderHarness {
@@ -249,13 +264,9 @@ struct NativeContextMapInteropTests {
 	}
 
 	#if os(Linux) || os(macOS)
-		@Test
+		@Test(.enabled(if: NativeInteropGate.isRequested))
 		func nativeContextMapDecoderConsumesExactBits() throws {
-			let environment = ProcessInfo.processInfo.environment
-			let harnessPath = try NativeInteropGate.harnessURL(
-				required: environment["JXL_REQUIRE_NATIVE_INTEROP"] == "1",
-				path: environment["JXL_HARNESS_PATH"])
-			guard let harness = harnessPath else { return }
+			let harness = try #require(try NativeInteropGate.environmentHarness())
 			var representations: Set<String> = []
 			var simpleEntryBits: Set<Int> = []
 			var entropyModes: Set<String> = []
@@ -349,7 +360,7 @@ struct NativeContextMapInteropTests {
 			#expect(hasRunLength)
 		}
 
-		@Test
+		@Test(.enabled(if: NativeInteropGate.isRequested))
 		func nativeBlockContextMapDecoderConsumesExactBits() throws {
 			var quantCounts = [Int](repeating: 0, count: 256)
 			for quant in 0..<250 { quantCounts[quant] = 200 }
@@ -365,11 +376,7 @@ struct NativeContextMapInteropTests {
 				expectedNumDC: model.numDCContexts,
 				expectedNumContexts: model.numContexts,
 				expectedContextMap: model.contextMap)
-			let environment = ProcessInfo.processInfo.environment
-			let harnessPath = try NativeInteropGate.harnessURL(
-				required: environment["JXL_REQUIRE_NATIVE_INTEROP"] == "1",
-				path: environment["JXL_HARNESS_PATH"])
-			guard let harness = harnessPath else { return }
+			let harness = try #require(try NativeInteropGate.environmentHarness())
 			let decoded = try NativeDecoderHarness.decodeBlockContextMap(
 				decodeCase.input, using: harness)
 			#expect(decoded.decodeSucceeded)
