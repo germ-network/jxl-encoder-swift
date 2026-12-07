@@ -258,20 +258,27 @@ enum FrameAssembly {
 		writer.write(1, 0)  // no permutation
 		writer.zeroPadToByte()
 
-		let widths = [10, 14, 22, 30]
 		for section in sections {
 			let size = Geometry.divCeil(section.bitsWritten, 8)
-			var offset = 0
-			for (selector, bits) in widths.enumerated() {
-				if size < offset + (1 << bits) {
-					writer.write(2, UInt64(selector))
-					writer.write(bits, UInt64(size - offset))
-					break
-				}
-				offset += (1 << bits)
+			if let entry = tocEntry(size: size) {
+				writer.write(2, UInt64(entry.selector))
+				writer.write(entry.bits, UInt64(entry.value))
 			}
 		}
 		writer.zeroPadToByte()
+	}
+
+	/// The TOC entry for a section of `size` bytes: a two-bit selector, then
+	/// `value` in `bits` bits, counted from the selected band's offset.
+	static func tocEntry(size: Int) -> (selector: Int, bits: Int, value: Int)? {
+		var offset = 0
+		for (selector, bits) in [10, 14, 22, 30].enumerated() {
+			if size < offset + (1 << bits) {
+				return (selector, bits, size - offset)
+			}
+			offset += 1 << bits
+		}
+		return nil
 	}
 
 	/// Concatenates the sections behind their table of contents.

@@ -623,6 +623,24 @@ extension Encoder {
 		return (writer.take(), headerByteCount)
 	}
 
+	/// Copies one channel of an AC group's DC into its DC group's plane, with
+	/// the group's top-left block at `(x0, y0)`.
+	static func copyGroupDC(
+		_ source: [Int32], width: Int, height: Int,
+		into destination: inout [Int32], destWidth: Int, destHeight: Int,
+		x0: Int, y0: Int
+	) {
+		for by in 0..<height {
+			let destY = y0 + by
+			guard destY < destHeight else { continue }
+			for bx in 0..<width {
+				let destX = x0 + bx
+				guard destX < destWidth else { continue }
+				destination[destY * destWidth + destX] = source[by * width + bx]
+			}
+		}
+	}
+
 	/// The DC groups of a JPEG transcode, in raster order, on the same block grid
 	/// `encodeJPEGFrame` codes the frame on.
 	static func jpegDCGroups(_ transcode: JPEGTranscode) -> [DCGroupData] {
@@ -789,23 +807,16 @@ extension Encoder {
 					let sourceHeight = transcode.subsampling.blocksDown(
 						channel: c,
 						fullHeightInBlocks: groupDim.heightInBlocks)
-					let destWidth = dcData[dcIndex].planeWidths[c]
-					let destHeight = dcData[dcIndex].planeHeights[c]
-					let destX0 = transcode.subsampling.subsampledX(
-						channel: c, blockX: offsetX)
-					let destY0 = transcode.subsampling.subsampledY(
-						channel: c, blockY: offsetY)
-					for by in 0..<sourceHeight {
-						let destY = destY0 + by
-						guard destY < destHeight else { continue }
-						for bx in 0..<sourceWidth {
-							let destX = destX0 + bx
-							guard destX < destWidth else { continue }
-							dcData[dcIndex].quantDC[c][
-								destY * destWidth + destX] =
-								groupDC[c][by * sourceWidth + bx]
-						}
-					}
+					copyGroupDC(
+						groupDC[c], width: sourceWidth,
+						height: sourceHeight,
+						into: &dcData[dcIndex].quantDC[c],
+						destWidth: dcData[dcIndex].planeWidths[c],
+						destHeight: dcData[dcIndex].planeHeights[c],
+						x0: transcode.subsampling.subsampledX(
+							channel: c, blockX: offsetX),
+						y0: transcode.subsampling.subsampledY(
+							channel: c, blockY: offsetY))
 				}
 			}
 		}
