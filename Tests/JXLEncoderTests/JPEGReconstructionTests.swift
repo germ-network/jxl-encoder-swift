@@ -569,7 +569,7 @@ struct JPEGReconstructionTypingTests {
 	}
 
 	@Test(
-		"only the first Exif and first XMP APP1 are typed; a bare Exif tag stays untyped, a bare XMP tag is typed with an empty blob"
+		"only the first Exif and first XMP APP1 are typed; a bare Exif tag stays untyped, a bare XMP tag is typed"
 	)
 	func firstExifAndXMPAreTyped() throws {
 		let exif = Array("Exif\0\0".utf8)
@@ -598,6 +598,30 @@ struct JPEGReconstructionTypingTests {
 		let camera = try JPEGReconstructionRetentionTests.parse("hopper_420_restart")
 		let types = try JPEGReconstruction.appMarkerTypes(camera.reconstruction.appData)
 		#expect(types.filter { $0 == .exif }.count == 1)
+	}
+
+	/// `DetectBlobs` types the bare tag (enc_jpeg_data.cc:112-116), but
+	/// `SetBlobsFromJpegData` fills the xml box from the first XMP APP1 with a
+	/// payload (:374-408), so cjxl -e 4 -j 1 writes ftyp, jxlp, jbrd,
+	/// brob(xml, 12 B), jxlp.
+	@Test("a bare XMP tag keeps the type, and the next XMP fills the xml box")
+	func bareXMPBeforeXMPFillsXMLBox() throws {
+		let source = try JXLContainerTests.jpeg(withAPP1: [
+			JXLContainerTests.xmpTag,
+			JXLContainerTests.xmpTag + JXLContainerTests.xmpPayload,
+		])
+		let image = try JPEGParser.parse(source)
+		#expect(
+			try JPEGReconstruction.appMarkerTypes(image.reconstruction.appData)
+				== [.xmp, .unknown, .unknown])
+		let reconstruction = try JPEGReconstruction(JPEGTranscode(image))
+		#expect(reconstruction.xmp == JXLContainerTests.xmpPayload)
+		let boxes = try #require(JXLContainerTests.container(reconstruction))
+		#expect(boxes.map(\.type) == ["ftyp", "jxlp", "jbrd", "brob", "jxlp"])
+		#expect(boxes[3].contents.prefix(4) == Array("xml ".utf8)[...])
+		#expect(
+			JXLContainerTests.brotliStream(boxes[3])
+				== BrotliEncoder.compress(JXLContainerTests.xmpPayload))
 	}
 }
 
@@ -782,11 +806,11 @@ struct JPEGReconstructionAssemblyTests {
 		#expect(tagged.xmp == Array("<x:xmpmeta xmlns:x='adobe:ns:meta/'/>".utf8))
 		#expect(tagged.exif == nil)
 
-		// A bare XMP tag is typed with an empty blob, not dropped.
+		// A bare XMP tag is typed, but leaves no blob for the xml box.
 		var bare = try JPEGParser.parse(JPEGParserTests.fixture("small_444"))
 		bare.reconstruction.appData.append(
 			[0xE1, 0, 31] + Array("http://ns.adobe.com/xap/1.0/\0".utf8))
-		#expect(try JPEGReconstruction(JPEGTranscode(bare)).xmp == [])
+		#expect(try JPEGReconstruction(JPEGTranscode(bare)).xmp == nil)
 	}
 
 	@Test("an ICC-typed APP2 with no coded profile throws")
