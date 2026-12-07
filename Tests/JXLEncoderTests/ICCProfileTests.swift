@@ -679,6 +679,35 @@ struct ICCProfileTests {
 		}
 	}
 
+	/// skcms evaluates a cicp PQ/HLG curve only for a profile with colorants
+	/// (skcms.cc:2852-2858), so an A2B-only profile whose cicp `ApplyCICP`
+	/// declines keeps its A2B: jxl-icc-detect at the pin reports these as
+	/// linear, as with no cicp. A cicp `ApplyCICP` applies is PQ or HLG there
+	/// whatever the profile holds (jxl_cms.cc:1034-1041), so D-39 declines it.
+	@Test("an A2B-only profile is HDR only when ApplyCICP applies its PQ or HLG cicp")
+	func a2bOnlyHDRCICPFollowsApplyCICP() throws {
+		var base = Builder()
+		for name in ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"] {
+			base.removeTag(name)
+		}
+		base.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+		let declined = [
+			Builder.cicp(9, 16, matrix: 1), Builder.cicp(9, 16, fullRange: 0),
+			Builder.cicp(2, 16), Builder.cicp(2, 18), Builder.cicp(9, 18, matrix: 9),
+		]
+		for cicp in declined {
+			var profile = base
+			profile.setTag("cicp", cicp)
+			Self.expectAccepted(profile.bytes)
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+		}
+		for transfer: UInt8 in [16, 18] {
+			var profile = base
+			profile.setTag("cicp", Builder.cicp(9, transfer))
+			Self.expectRejected(profile.bytes, .highDynamicRangeTransfer)
+		}
+	}
+
 	/// With an SDR transfer, matrix_coefficients ≠ 0, full_range ≠ 1, or unknown transfer or primaries fall through (jxl_cms.cc:961-967).
 	@Test("an SDR cicp ApplyCICP declines takes the matrix/TRC path")
 	func unappliedCICPUsesMatrixPath() {
