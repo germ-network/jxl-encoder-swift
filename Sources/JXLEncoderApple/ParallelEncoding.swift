@@ -35,7 +35,7 @@
 			guard runner.maximumWorkers > 0 else {
 				throw EncoderError.invalidWorkerCount(runner.maximumWorkers)
 			}
-			if maxPixelSize == nil, let recompressed = recompressedJPEG(data) {
+			if let recompressed = recompressedJPEG(data, maxPixelSize: maxPixelSize) {
 				return recompressed
 			}
 			let image = try decodedImage(

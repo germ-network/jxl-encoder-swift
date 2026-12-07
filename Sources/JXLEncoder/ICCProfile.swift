@@ -66,10 +66,12 @@ public struct ICCProfile: Equatable, Sendable {
 		/// fails `read_a2b` or `read_b2a`, which fails the whole parse
 		/// (skcms.cc:1464-1496).
 		case malformedLookupTable(signature: UInt32)
-		/// A 'cicp' tag naming PQ or HLG, or curves that `DetectTransferFunction`
-		/// matches to PQ or HLG (jxl_cms.cc:540-583). skcms evaluates a cicp curve
-		/// in place of the TRCs (skcms.cc:2852-2858), so upstream sets an HDR
-		/// intensity target when `ApplyCICP` applies it and can when it does not
+		/// A 'cicp' tag naming PQ or HLG that `ApplyCICP` applies, or one on a
+		/// profile with a to-XYZ matrix (colorants, or a Gray kTRC), or curves
+		/// that `DetectTransferFunction` matches to PQ or HLG
+		/// (jxl_cms.cc:540-583). skcms evaluates an unapplied cicp curve in
+		/// place of the TRCs only with `has_toXYZD50` (skcms.cc:2852-2858), so upstream sets an HDR intensity target when
+		/// `ApplyCICP` applies it and can when the curve is evaluated
 		/// (jxl_cms.cc:1054); it does so for a detected transfer function too
 		/// (encode.cc:1385-1391).
 		case highDynamicRangeTransfer
@@ -102,7 +104,8 @@ public struct ICCProfile: Equatable, Sendable {
 	}
 
 	/// Admits exactly the profiles `ICCParsedProfile` parses as usable sources
-	/// and libjxl's CMS accepts: big-endian intent 0–3, no PQ or HLG 'cicp', and
+	/// and libjxl's CMS accepts: big-endian intent 0–3, no PQ or HLG 'cicp' that
+	/// `ApplyCICP` applies or whose curve skcms evaluates (with `has_toXYZD50`), and
 	/// then either a 'cicp' tag `ApplyCICP` applies, or a 'wtpt', an invertible
 	/// well-formed 'chad' if any, and storable white-point and primary
 	/// chromaticities, and, for an RGB or Gray data space, curves that
@@ -114,16 +117,23 @@ public struct ICCProfile: Equatable, Sendable {
 		let parsed = try ICCParsedProfile(bytes)
 		guard Self.be32(bytes[...], 64) <= 3 else { throw .unsupportedRenderingIntent }
 		if let cicp = parsed.cicp {
-			guard cicp.transfer != 16, cicp.transfer != 18 else {
-				throw .highDynamicRangeTransfer
-			}
 			// `ApplyCICP` (jxl_cms.cc:940-981) names the encoding, and
 			// `JxlCmsSetFieldsFromICC` returns before the white point and primaries
 			// are read (jxl_cms.cc:1034-1041).
-			if cicp.matrix == 0, cicp.fullRange == 1,
-				[1, 8, 13, 17].contains(cicp.transfer),
-				[1, 9, 11, 12].contains(cicp.primaries)
-			{
+			let appliesKnownTransfer =
+				cicp.matrix == 0 && cicp.fullRange == 1
+				&& [1, 9, 11, 12].contains(cicp.primaries)
+			// Unapplied, a PQ or HLG curve replaces the TRCs only with
+			// `has_toXYZD50` (skcms.cc:2852-2858), which `parsed.source` records;
+			// an A2B-only source keeps its lookup table.
+			if case .highDynamicRange = parsed.source {
+				throw .highDynamicRangeTransfer
+			}
+			guard !appliesKnownTransfer || (cicp.transfer != 16 && cicp.transfer != 18)
+			else {
+				throw .highDynamicRangeTransfer
+			}
+			if appliesKnownTransfer, [1, 8, 13, 17].contains(cicp.transfer) {
 				self.bytes = bytes
 				self.colorSpace = .rgb
 				return

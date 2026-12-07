@@ -2,13 +2,13 @@
 //  JPEGParser.swift
 //  JXLEncoder
 //
-//  Baseline JPEG parsing down to quantized DCT coefficients — ISO/IEC 10918-1
-//  Annexes B and F.
+//  Baseline JPEG parsing down to quantized DCT coefficients: the marker syntax
+//  of ISO/IEC 10918-1 Annex B and the Huffman decoding of F.2.2.
 //
 //  The output stops at the coefficients: no dequantization, no inverse DCT, no
 //  colour transform. Everything outside sequential Huffman coding is rejected
-//  with a specific error rather than approximated, because the caller's
-//  fallback is a full decoder and a wrong answer is worse than no answer.
+//  rather than approximated, because the caller's fallback is a full decoder
+//  and a wrong answer is worse than no answer.
 //
 
 public enum JPEGParseError: Error, Equatable, Sendable {
@@ -17,15 +17,6 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidSegmentLength(marker: UInt8)
 	/// SOF2.
 	case progressiveNotSupported
-	/// SOF9, SOF10, SOF11, SOF13-15, or a DAC segment.
-	case arithmeticCodingNotSupported
-	/// SOF3.
-	case losslessNotSupported
-	/// SOF5, SOF6, SOF7.
-	case differentialNotSupported
-	/// A frame or scan the parser has no rule for, including DHP hierarchical
-	/// mode. The marker's low byte identifies it.
-	case unsupportedFrameType(marker: UInt8)
 	/// Only 8-bit samples are handled; 12-bit needs wider coefficients and a
 	/// different DC category range.
 	case unsupportedSamplePrecision(Int)
@@ -156,6 +147,23 @@ public enum JPEGParser {
 			data: data, maxCoefficientBytes: maxCoefficientBytes)
 		return try parser.run()
 	}
+
+	/// Bytes the coefficient planes of `blockCounts` blocks take, or nil past
+	/// `Int.max`, which the budget check treats as over budget. libjxl sizes
+	/// them in `uint64_t` (enc_jpeg_data_reader.cc:801-803); a 32-bit `Int`
+	/// (armv7) would wrap within the frame header's range.
+	static func coefficientBytes(blockCounts: [Int]) -> Int? {
+		let blockBytes = 64 * MemoryLayout<Int32>.size
+		var total = 0
+		for blocks in blockCounts {
+			let (bytes, productOverflow) = blocks.multipliedReportingOverflow(
+				by: blockBytes)
+			let (sum, sumOverflow) = total.addingReportingOverflow(bytes)
+			guard !productOverflow, !sumOverflow else { return nil }
+			total = sum
+		}
+		return total
+	}
 }
 
 /// Frame header state, kept apart from `JPEGImage` because the coefficients do
@@ -212,14 +220,6 @@ private struct JPEGSegmentParser {
 				try readFrameHeader(marker: marker)
 			case 0xC2:
 				throw JPEGParseError.progressiveNotSupported
-			case 0xC3:
-				throw JPEGParseError.losslessNotSupported
-			case 0xC5, 0xC6, 0xC7:
-				throw JPEGParseError.differentialNotSupported
-			case 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF:
-				throw JPEGParseError.arithmeticCodingNotSupported
-			case 0xC8, 0xDE, 0xDF:
-				throw JPEGParseError.unsupportedFrameType(marker: marker)
 			case 0xC4:
 				try readHuffmanTables()
 			case 0xDB:
@@ -333,9 +333,12 @@ private struct JPEGSegmentParser {
 		return nil
 	}
 
+	/// libjxl's `kIsValidMarker` (enc_jpeg_data_reader.cc:905-918). The
+	/// lossless, differential, arithmetic and hierarchical markers are absent,
+	/// so their bytes are inter-marker data and such a file has no frame.
 	private static func isMarker(_ marker: UInt8) -> Bool {
 		switch marker {
-		case 0xC0...0xCF, 0xD0...0xD7, 0xD9...0xDB, 0xDD...0xDF,
+		case 0xC0...0xC2, 0xC4, 0xD0...0xD7, 0xD9...0xDB, 0xDD,
 			0xE0...0xEF, 0xFE:
 			true
 		default:
@@ -669,6 +672,10 @@ private struct JPEGSegmentParser {
 
 	private mutating func bindQuantTable(for componentIndex: Int, frame: JPEGFrame) throws {
 		let destination = frame.components[componentIndex].quantTableIndex
+		// T.81 B.2.2: the table "shall have been installed in this destination
+		// by the time the decoder is ready to decode the scan(s) containing
+		// component Ci". libjxl binds after EOI and would accept a later DQT;
+		// declining it is D-2.
 		guard let values = activeQuantTables[destination] else {
 			throw JPEGParseError.undefinedQuantTable(index: destination)
 		}
@@ -749,14 +756,14 @@ private struct JPEGSegmentParser {
 			throw JPEGParseError.truncatedEntropyData
 		}
 		if planes == nil {
-			let paddedBlocks = frame.components.reduce(0) { sum, component in
-				sum + frame.mcusPerLine * component.horizontalSampling
-					* frame.mcusPerColumn * component.verticalSampling
-			}
-			let required = paddedBlocks * 64 * MemoryLayout<Int32>.size
-			guard required <= maxCoefficientBytes else {
+			let required = JPEGParser.coefficientBytes(
+				blockCounts: frame.components.map {
+					frame.mcusPerLine * $0.horizontalSampling
+						* frame.mcusPerColumn * $0.verticalSampling
+				})
+			guard let required, required <= maxCoefficientBytes else {
 				throw JPEGParseError.coefficientBudgetExceeded(
-					required: required, budget: maxCoefficientBytes)
+					required: required ?? .max, budget: maxCoefficientBytes)
 			}
 			planes = frame.components.map { component in
 				[Int32](

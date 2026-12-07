@@ -99,7 +99,7 @@ enum JXLContainer {
 		if let exif = reconstruction.exif {
 			out += brob(.exif, [0, 0, 0, 0] + exif)
 		}
-		if let xmp = reconstruction.xmp, !xmp.isEmpty {
+		if let xmp = reconstruction.xmp {
 			out += brob(.xml, xmp)
 		}
 		return out + box(.jxlp, [0x80, 0, 0, 1] + frame, large: largeFrame)
