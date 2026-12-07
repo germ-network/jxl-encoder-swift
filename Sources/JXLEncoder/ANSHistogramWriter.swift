@@ -7,7 +7,7 @@
 //  the alias table from the selected normalized distribution.
 //
 
-import Foundation
+import RealModule
 
 func floorLog2Nonzero(_ n: Int) -> Int {
 	precondition(n > 0)
@@ -191,7 +191,7 @@ private enum ANSFixedShift {
 	static let allowedTables = (0..<ANSConstants.logTabSize).map(buildTable)
 	static let log2Table: [UInt32] = (0...ANSConstants.tabSize).map { value in
 		guard value > 0 else { return 0 }
-		let scaled = Foundation.log2(Double(value)) / Double(ANSConstants.logTabSize)
+		let scaled = Double.log2(Double(value)) / Double(ANSConstants.logTabSize)
 		return UInt32((scaled * Double(1 << 31)).rounded(.toNearestOrAwayFromZero))
 	}
 
@@ -221,7 +221,7 @@ private enum ANSFixedShift {
 				deltaLog = Int32.max
 			} else if let prior = counts.last {
 				stepLog = floorLog2Nonzero(prior.count - count)
-				let delta = Foundation.log2(Double(prior.count) / Double(count))
+				let delta = Double.log2(Double(prior.count) / Double(count))
 				let scaled =
 					delta / Double(ANSConstants.logTabSize) * Double(1 << 31)
 				deltaLog = Int32(scaled.rounded(.toNearestOrAwayFromZero))
