@@ -17,15 +17,6 @@ public enum JPEGParseError: Error, Equatable, Sendable {
 	case invalidSegmentLength(marker: UInt8)
 	/// SOF2.
 	case progressiveNotSupported
-	/// SOF9, SOF10, SOF11, SOF13-15, or a DAC segment.
-	case arithmeticCodingNotSupported
-	/// SOF3.
-	case losslessNotSupported
-	/// SOF5, SOF6, SOF7.
-	case differentialNotSupported
-	/// A frame or scan the parser has no rule for, including DHP hierarchical
-	/// mode. The marker's low byte identifies it.
-	case unsupportedFrameType(marker: UInt8)
 	/// Only 8-bit samples are handled; 12-bit needs wider coefficients and a
 	/// different DC category range.
 	case unsupportedSamplePrecision(Int)
@@ -229,14 +220,6 @@ private struct JPEGSegmentParser {
 				try readFrameHeader(marker: marker)
 			case 0xC2:
 				throw JPEGParseError.progressiveNotSupported
-			case 0xC3:
-				throw JPEGParseError.losslessNotSupported
-			case 0xC5, 0xC6, 0xC7:
-				throw JPEGParseError.differentialNotSupported
-			case 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF:
-				throw JPEGParseError.arithmeticCodingNotSupported
-			case 0xC8, 0xDE, 0xDF:
-				throw JPEGParseError.unsupportedFrameType(marker: marker)
 			case 0xC4:
 				try readHuffmanTables()
 			case 0xDB:
@@ -350,9 +333,12 @@ private struct JPEGSegmentParser {
 		return nil
 	}
 
+	/// libjxl's `kIsValidMarker` (enc_jpeg_data_reader.cc:905-918). The
+	/// lossless, differential, arithmetic and hierarchical markers are absent,
+	/// so their bytes are inter-marker data and such a file has no frame.
 	private static func isMarker(_ marker: UInt8) -> Bool {
 		switch marker {
-		case 0xC0...0xCF, 0xD0...0xD7, 0xD9...0xDB, 0xDD...0xDF,
+		case 0xC0...0xC2, 0xC4, 0xD0...0xD7, 0xD9...0xDB, 0xDD,
 			0xE0...0xEF, 0xFE:
 			true
 		default:
