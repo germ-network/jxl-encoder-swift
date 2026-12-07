@@ -156,6 +156,23 @@ public enum JPEGParser {
 			data: data, maxCoefficientBytes: maxCoefficientBytes)
 		return try parser.run()
 	}
+
+	/// Bytes the coefficient planes of `blockCounts` blocks take, or nil past
+	/// `Int.max`, which the budget check treats as over budget. libjxl sizes
+	/// them in `uint64_t` (enc_jpeg_data_reader.cc:801-803); a 32-bit `Int`
+	/// (armv7) would wrap within the frame header's range.
+	static func coefficientBytes(blockCounts: [Int]) -> Int? {
+		let blockBytes = 64 * MemoryLayout<Int32>.size
+		var total = 0
+		for blocks in blockCounts {
+			let (bytes, productOverflow) = blocks.multipliedReportingOverflow(
+				by: blockBytes)
+			let (sum, sumOverflow) = total.addingReportingOverflow(bytes)
+			guard !productOverflow, !sumOverflow else { return nil }
+			total = sum
+		}
+		return total
+	}
 }
 
 /// Frame header state, kept apart from `JPEGImage` because the coefficients do
@@ -749,14 +766,14 @@ private struct JPEGSegmentParser {
 			throw JPEGParseError.truncatedEntropyData
 		}
 		if planes == nil {
-			let paddedBlocks = frame.components.reduce(0) { sum, component in
-				sum + frame.mcusPerLine * component.horizontalSampling
-					* frame.mcusPerColumn * component.verticalSampling
-			}
-			let required = paddedBlocks * 64 * MemoryLayout<Int32>.size
-			guard required <= maxCoefficientBytes else {
+			let required = JPEGParser.coefficientBytes(
+				blockCounts: frame.components.map {
+					frame.mcusPerLine * $0.horizontalSampling
+						* frame.mcusPerColumn * $0.verticalSampling
+				})
+			guard let required, required <= maxCoefficientBytes else {
 				throw JPEGParseError.coefficientBudgetExceeded(
-					required: required, budget: maxCoefficientBytes)
+					required: required ?? .max, budget: maxCoefficientBytes)
 			}
 			planes = frame.components.map { component in
 				[Int32](

@@ -860,6 +860,18 @@ struct JPEGParserTests {
 		#expect(stuffed > 0)
 	}
 
+	/// A 32-bit `Int` (armv7) overflows at 2^23 blocks, well inside the
+	/// frame header's range, so the sum is only reachable past `Int.max` on
+	/// 64-bit through this seam.
+	@Test("a coefficient size past Int.max is nil, never a wrapped value")
+	func coefficientBytesOverflow() {
+		#expect(JPEGParser.coefficientBytes(blockCounts: [10, 20]) == 30 * 256)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 256]) != nil)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 256 + 1]) == nil)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 2, Int.max / 2 + 2]) == nil)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [1 << 54, 1 << 54]) == nil)
+	}
+
 	// MARK: - Rejection
 
 	@Test("rejects progressive")
