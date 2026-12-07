@@ -266,6 +266,23 @@
 			#expect(max(decoded.width, decoded.height) == 64)
 		}
 
+		/// A cap that leaves the source at full size — non-positive, or at
+		/// least the long edge — is no thumbnail, so `decodedSize` keeps the
+		/// declared size and the JPEG recompresses as it does with no cap.
+		@Test(
+			"a non-reducing size cap still recompresses",
+			arguments: [0, -5, 200, 201, Int.max])
+		func nonReducingCapRecompresses(cap: Int) async throws {
+			let source = try Self.orientedJPEG(orientation: 6)
+			let full = try JXLEncoderApple.encode(data: source)
+			#expect(try JXLEncoderApple.encode(data: source, maxPixelSize: cap) == full)
+			#expect(
+				try await JXLEncoderApple.encodeConcurrently(
+					data: source, maxPixelSize: cap) == full)
+			#expect(
+				try JXLEncoderApple.encode(data: source, maxPixelSize: 199) != full)
+		}
+
 		/// Not-a-JPEG must not even reach the parser.
 		@Test("non-JPEG input skips the transcode")
 		func nonJPEGSkipped() throws {

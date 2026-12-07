@@ -225,7 +225,7 @@
 			//
 			// Only at full size: the transcode reproduces the source's own
 			// resolution, so a thumbnail has to be decoded and re-encoded.
-			if maxPixelSize == nil, let recompressed = recompressedJPEG(data) {
+			if let recompressed = recompressedJPEG(data, maxPixelSize: maxPixelSize) {
 				return recompressed
 			}
 
@@ -280,7 +280,7 @@
 			alphaPolicy: AlphaPolicy = .flatten(background: defaultBackground),
 			maxSourceBytes: Int = defaultMaxSourceBytes
 		) async throws -> Data {
-			if maxPixelSize == nil, let recompressed = recompressedJPEG(data) {
+			if let recompressed = recompressedJPEG(data, maxPixelSize: maxPixelSize) {
 				return recompressed
 			}
 			let image = try decodedImage(
@@ -292,11 +292,20 @@
 					distance: distance))
 		}
 
-		/// `Encoder.recompressJPEG` when `data` starts with a JPEG SOI marker.
-		static func recompressedJPEG(_ data: Data) -> Data? {
+		/// `Encoder.recompressJPEG` when `data` starts with a JPEG SOI marker and
+		/// `maxPixelSize` leaves its declared size unchanged.
+		static func recompressedJPEG(_ data: Data, maxPixelSize: Int? = nil) -> Data? {
 			guard data.count >= 2, data[data.startIndex] == 0xFF,
 				data[data.startIndex + 1] == 0xD8
 			else { return nil }  // not a JPEG; skip the parse entirely
+			if let maxPixelSize {
+				guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+					let size = declaredSize(source),
+					decodedSize(
+						width: size.width, height: size.height, maxPixelSize: maxPixelSize)
+						== size
+				else { return nil }
+			}
 			return Encoder.recompressJPEG([UInt8](data)).map { Data($0) }
 		}
 
@@ -309,14 +318,7 @@
 		static func checkSourceSize(
 			_ source: CGImageSource, maxPixelSize: Int?, budget: Int
 		) throws {
-			guard
-				let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
-					as? [CFString: Any],
-				let width = properties[kCGImagePropertyPixelWidth] as? Int,
-				let height = properties[kCGImagePropertyPixelHeight] as? Int,
-				width > 0, height > 0
-			else { return }
-
+			guard let (width, height) = declaredSize(source) else { return }
 			let required = estimatedEncodeBytes(
 				width: width, height: height, maxPixelSize: maxPixelSize)
 			guard required <= budget else {
@@ -324,6 +326,18 @@
 					width: width, height: height, required: required,
 					budget: budget)
 			}
+		}
+
+		/// The positive pixel size the container declares, read without decoding.
+		static func declaredSize(_ source: CGImageSource) -> (width: Int, height: Int)? {
+			guard
+				let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+					as? [CFString: Any],
+				let width = properties[kCGImagePropertyPixelWidth] as? Int,
+				let height = properties[kCGImagePropertyPixelHeight] as? Int,
+				width > 0, height > 0
+			else { return nil }
+			return (width, height)
 		}
 
 		/// Draws into a known 8-bit sRGB layout and returns interleaved RGB.

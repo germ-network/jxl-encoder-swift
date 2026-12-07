@@ -104,6 +104,17 @@
 			#expect(runner.calls.value.withLock { $0 } == 0)
 		}
 
+		@Test(arguments: [0, -5, 200, 201])
+		func nonReducingCapRecompressesSerially(cap: Int) throws {
+			guard #available(iOS 18, macOS 15, *) else { return }
+			let source = try JPEGRecompressionTests.orientedJPEG(orientation: 6)
+			let runner = CountingRunner(maximumWorkers: 2)
+			let encoded = try JXLEncoderApple.encode(
+				data: source, maxPixelSize: cap, runner: runner)
+			#expect(encoded == (try JXLEncoderApple.encode(data: source)))
+			#expect(runner.calls.value.withLock { $0 } == 0)
+		}
+
 		@Test
 		func parallelEntryPointsRejectInvalidRunnerBeforeInputWork() throws {
 			guard #available(iOS 18, macOS 15, *) else { return }
