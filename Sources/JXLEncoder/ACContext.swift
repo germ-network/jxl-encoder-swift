@@ -17,13 +17,6 @@ public enum ACContext {
 	/// Supremum of `zeroDensityContext` + 1 given the encoder's invariant that
 	/// non-zeros remaining plus scan position stays under 64.
 	public static let zeroDensityCount = 458
-	/// Supremum with no such constraint. Larger than the count above, so the
-	/// invariant is what keeps the context map correctly sized.
-	public static let zeroDensityLimit = 474
-	public static let numBlockCategories = 4
-
-	public static let totalCount =
-		numBlockCategories * (nonZeroBuckets + zeroDensityCount)
 
 	/// 0xBAD marks the DC slot, which never reaches this table.
 	static let coeffFreqIndex: [UInt16] = [
@@ -53,10 +46,9 @@ public enum ACContext {
 			+ previous
 	}
 
-	/// `numCategories` is the frame's block category count, which defaults to
-	/// `numBlockCategories`, the count `totalCount` is sized for.
+	/// `numCategories` is the frame's block category count.
 	public static func zeroDensityContextsOffset(
-		blockContext: Int, numCategories: Int = numBlockCategories
+		blockContext: Int, numCategories: Int
 	) -> Int {
 		numCategories * nonZeroBuckets + zeroDensityCount * blockContext
 	}
@@ -64,7 +56,7 @@ public enum ACContext {
 	/// Groups contexts with the same non-zero count together, which clusters
 	/// better than interleaving them with block context.
 	public static func nonZeroContext(
-		nonZeros: Int, blockContext: Int, numCategories: Int = numBlockCategories
+		nonZeros: Int, blockContext: Int, numCategories: Int
 	) -> Int {
 		let bucket = nonZeros < 8 ? nonZeros : (nonZeros >= 64 ? 36 : 4 + nonZeros / 2)
 		return bucket * numCategories + blockContext
