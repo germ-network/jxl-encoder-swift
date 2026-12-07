@@ -409,7 +409,8 @@ public enum Encoder {
 				contextCount: analysis.plan.histogramSetCount
 					* analysis.acContextsPerSet)
 			try FrameAssembly.writeDCGlobal(
-				params: params, code: dcCode,
+				globalScale: params.globalScale, quantDC: params.quantDC,
+				code: dcCode,
 				modularTree: (tree: tree, code: treeCode),
 				blockContextMap: analysis.blockContextMap, writer: &dcGlobal)
 		}
@@ -828,11 +829,9 @@ extension Encoder {
 
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: try DistanceParams(distance: 1.0),
+			globalScale: FrameAssembly.jpegGlobalScale, quantDC: 1,
 			code: dcCode, modularTree: (tree: tree, code: treeCode),
 			dcQuantization: (0..<3).map { transcode.dcQuantization(channel: $0) },
-			globalScale: FrameAssembly.jpegGlobalScale,
-			quantDC: 1,
 			blockContextMap: blockContextMap, writer: &dcGlobal)
 		sections[0] = SectionWriter(prewritten: dcGlobal)
 

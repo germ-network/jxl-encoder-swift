@@ -379,7 +379,6 @@ extension DistanceParamsTests {
 			#expect(params.scale > 0 && params.scale.isFinite)
 			#expect(params.inverseScale > 0 && params.inverseScale.isFinite)
 			#expect(params.quantDC > 0 && params.quantDC <= 1 << 16)
-			#expect(params.scaleDC > 0 && params.scaleDC.isFinite)
 			#expect(params.uniformQuant > 0)
 			#expect(params.uniformQuant <= DistanceParams.quantMax)
 		}

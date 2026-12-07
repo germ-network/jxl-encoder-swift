@@ -138,15 +138,15 @@ enum FrameAssembly {
 		writer: inout BitWriter
 	) throws {
 		try writeSharedDCFields(
-			params: params, dcQuantization: nil, globalScale: nil, quantDC: nil,
-			blockContextMap: blockContextMap, writer: &writer)
+			dcQuantization: nil, globalScale: params.globalScale,
+			quantDC: params.quantDC, blockContextMap: blockContextMap,
+			writer: &writer)
 		writer.write(1, 0)  // no global tree
 	}
 
 	private static func writeSharedDCFields(
-		params: DistanceParams, dcQuantization: [Float]?, globalScale: Int?,
-		quantDC: Int?, blockContextMap: JPEGBlockContextMap.Result,
-		writer: inout BitWriter
+		dcQuantization: [Float]?, globalScale: Int, quantDC: Int,
+		blockContextMap: JPEGBlockContextMap.Result, writer: inout BitWriter
 	) throws {
 		if let dcQuantization {
 			// `DequantMatricesEncodeDC`: the flag, then three half floats scaled
@@ -163,9 +163,7 @@ enum FrameAssembly {
 		} else {
 			writer.write(1, 1)  // default dequant dc
 		}
-		writeQuantScales(
-			globalScale: globalScale ?? params.globalScale,
-			quantDC: quantDC ?? params.quantDC, writer: &writer)
+		writeQuantScales(globalScale: globalScale, quantDC: quantDC, writer: &writer)
 
 		JPEGBlockContextMap.write(blockContextMap, writer: &writer)
 
@@ -173,22 +171,19 @@ enum FrameAssembly {
 	}
 
 	static func writeDCGlobal(
-		params: DistanceParams,
+		globalScale: Int,
+		quantDC: Int,
 		code: EntropyCode,
 		modularTree: (tree: ContextTree.Prepared, code: EntropyCode),
 		/// Per-channel DC quantization for a JPEG transcode, `255 * 8 / quant[0]`.
 		/// Nil on the pixel path, which uses the built-in values.
 		dcQuantization: [Float]? = nil,
-		/// Overrides the distance-derived scales, which a transcode does not use.
-		globalScale: Int? = nil,
-		quantDC: Int? = nil,
 		blockContextMap: JPEGBlockContextMap.Result,
 		writer: inout BitWriter
 	) throws {
 		try writeSharedDCFields(
-			params: params, dcQuantization: dcQuantization,
-			globalScale: globalScale, quantDC: quantDC,
-			blockContextMap: blockContextMap, writer: &writer)
+			dcQuantization: dcQuantization, globalScale: globalScale,
+			quantDC: quantDC, blockContextMap: blockContextMap, writer: &writer)
 		ContextTree.write(
 			modularTree.tree, code: modularTree.code, writer: &writer)
 		EntropyCodeWriter.write(code, writer: &writer)
