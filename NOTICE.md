@@ -1,7 +1,7 @@
 # Notices
 
 This package ports parts of libjxl and skcms to Swift, and uses the other
-third-party items below. Each source file's header names what it ports, and
+third-party items below. Most source files' headers name what they port, and
 [`Reference/decision-inventory.tsv`](Reference/decision-inventory.tsv) records
 per-module lineage.
 
@@ -44,8 +44,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## skcms
 
 [skcms](https://github.com/google/skcms), as vendored by libjxl at
-`a7a9c787` (`third_party/skcms`, commit `96d9171c`). `ICCTransform.swift` and
-`ICCProfile.swift` port its ICC parsing and transform code. BSD-3-Clause:
+`a7a9c787` (`third_party/skcms`, commit `96d9171c`). `ICCTransform.swift`,
+`ICCProfile.swift` and `ICCColorEncoding.swift` port its ICC parsing, transform
+and profile-comparison code. BSD-3-Clause:
 
 ```
 Copyright (c) 2018 Google Inc. All rights reserved.

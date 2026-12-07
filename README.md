@@ -128,11 +128,12 @@ coding includes the JPEG decoder's integer offset `1024 / q00`. When `q00` does
 not divide 1024, that integer offset can leave a fractional source-unit
 difference after decoding and rounding, even though the original JPEG
 coefficients are recovered exactly. An embedded ICC profile that libjxl
-accepts is carried into the header. Progressive, lossless, differential,
-arithmetic-coded and CMYK JPEGs, RGB JPEGs with subsampled chroma, other
-unsupported samplings, JPEGs with an ICC profile libjxl would not accept, JPEGs
-over the coefficient budget, and JPEGs that a `maxPixelSize` actually shrinks
-use the pixel path instead.
+accepts is carried into the header. Other JPEGs use the pixel path instead,
+among them progressive, lossless, differential, arithmetic-coded, CMYK and
+non-8-bit JPEGs, RGB JPEGs not sampled 1×1, JPEGs with an ICC profile libjxl
+would not accept or reconstruction data libjxl's container cannot express,
+JPEGs over the coefficient budget, and any JPEG that a `maxPixelSize` actually
+shrinks.
 
 The reasons to use recompression are the absence of generational loss and the
 memory profile (see [Memory](#memory)).
@@ -170,9 +171,12 @@ The main gate is `CorpusParityTests`: Swift's output must be byte-identical to
 `jxl-harness encode` (libjxl's API at effort 4) for every corpus image and
 distance, and for the corpus JPEG recompressions.
 [`Reference/corpus-parity-divergences.tsv`](Reference/corpus-parity-divergences.tsv)
-lists the cases expected to differ; it lists none today. Committed fixtures
-record their origin in [`Reference/provenance.tsv`](Reference/provenance.tsv),
-and `Reference/regenerate-fixtures.sh` regenerates all of them.
+lists the cases expected to differ; it lists none today. Fixture origins are
+recorded in [`Reference/provenance.tsv`](Reference/provenance.tsv), and for the
+ICC profiles under `Reference/fixtures/` in its
+[README](Reference/fixtures/README.md). `Reference/regenerate-fixtures.sh`
+reruns every fixture generator and fails if a committed fixture or provenance
+row changes.
 
 Tests that need a reference tool read its path from an environment variable and
 are reported as skipped, not passed, when it is unset. CI sets only
