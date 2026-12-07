@@ -59,12 +59,17 @@ struct JPEGTranscodeTests {
 		let gray = try JPEGParserTests.fixture("hopper_gray_odd")
 		let factorOffset =
 			try #require(JPEGParserTests.segmentOffset(gray, marker: 0xC0)) + 2 + 7
-		for factor: UInt8 in [0x11, 0x22] {
+		// libjxl copies the factors to all three channels and maps them with
+		// `YCbCrChromaSubsampling::Set` (enc_jpeg_data.cc:229-236,
+		// frame_header.h:103-120): 2x2 codes modes [1, 1, 1], which has no
+		// relative shift but is not the [0, 0, 0] of 1x1.
+		for (factor, mode): (UInt8, Int) in [(0x11, 0), (0x22, 1)] {
 			var modified = gray
 			modified[factorOffset] = factor
 			let transcode = try JPEGTranscode(JPEGParser.parse(modified))
 			#expect(transcode.componentMap == [0, 0, 0])
 			#expect(transcode.subsampling.is444)
+			#expect(transcode.subsampling.channelMode == [mode, mode, mode])
 		}
 		var unsupported = gray
 		for factor: UInt8 in [0x33, 0x44] {
