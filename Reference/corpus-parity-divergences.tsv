@@ -2,7 +2,3 @@
 # Columns: image, distance, max_sample_delta (|Swift - libjxl| over djxl-decoded samples, 0-255), reason.
 # CorpusParityTests checks each row: bytes still differ, semantic dumps match apart from
 # section placement, decoded samples stay within the bound. Delete a row once its case is byte-identical.
-flower	2	3	DC CfL correction not FMA-contracted like the pinned arm64 build
-flower	3	6	DC CfL correction not FMA-contracted like the pinned arm64 build
-flower	4	5	DC CfL correction not FMA-contracted like the pinned arm64 build
-flower	10	22	resampled frame diverges in DC group 0, not root-caused
