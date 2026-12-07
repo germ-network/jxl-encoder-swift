@@ -442,12 +442,13 @@ struct DecisionInventoryTests {
 		.enabled(if: PackageCheckout.isAvailable))
 	func selectedJPEGContainerDecisionsRemainInventoried() throws {
 		let rows = try Self.committed().rows
-		let ih04 = try #require(rows.first { $0.id == "IH-04" })
-		#expect(ih04.swiftSymbol == "ImageHeader.write")
-		#expect(ih04.path == "both")
-		#expect(ih04.classification == "adapted")
-		#expect(ih04.verification == "diffed")
-		#expect(ih04.replacement == "-")
+		let enc24 = try #require(rows.first { $0.id == "ENC-24" })
+		#expect(enc24.swiftFile == "Sources/JXLEncoder/Encoder.swift")
+		#expect(enc24.swiftSymbol == "Encoder.encodeJPEG")
+		#expect(enc24.path == "jpeg")
+		#expect(enc24.classification == "adapted")
+		#expect(enc24.verification == "diffed")
+		#expect(enc24.replacement == "-")
 
 		let enc23 = try #require(rows.first { $0.id == "ENC-23" })
 		#expect(enc23.classification == "faithful")
