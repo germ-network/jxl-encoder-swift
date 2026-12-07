@@ -2,56 +2,8 @@ import Testing
 
 @testable import JXLEncoder
 
-/// Historical libjxl observations retained as diagnostic data; they do not
-/// define Swift's native Float.pow results.
 @Suite("DistanceParams")
 struct DistanceParamsTests {
-	struct Expected {
-		let distance: Float
-		let globalScale: Int
-		let quantDC: Int
-		let scaleBits: UInt32
-		let scaleDCBits: UInt32
-		let uniformQuant: UInt8
-	}
-
-	static let reference: [Expected] = [
-		.init(
-			distance: 0.03, globalScale: 32768, quantDC: 73, scaleBits: 0x3F00_0000,
-			scaleDCBits: 0x4212_0000, uniformQuant: 53),
-		.init(
-			distance: 0.1, globalScale: 32768, quantDC: 22, scaleBits: 0x3F00_0000,
-			scaleDCBits: 0x4130_0000, uniformQuant: 16),
-		.init(
-			distance: 0.25, globalScale: 28728, quantDC: 10, scaleBits: 0x3EE0_7000,
-			scaleDCBits: 0x408C_4600, uniformQuant: 7),
-		.init(
-			distance: 0.5, globalScale: 15667, quantDC: 10, scaleBits: 0x3E74_CC00,
-			scaleDCBits: 0x4018_FF80, uniformQuant: 7),
-		.init(
-			distance: 1.0, globalScale: 8813, quantDC: 10, scaleBits: 0x3E09_B400,
-			scaleDCBits: 0x3FAC_2100, uniformQuant: 6),
-		.init(
-			distance: 1.5, globalScale: 6294, quantDC: 10, scaleBits: 0x3DC4_B000,
-			scaleDCBits: 0x3F75_DC00, uniformQuant: 5),
-		.init(
-			distance: 2.0, globalScale: 4957, quantDC: 10, scaleBits: 0x3D9A_E800,
-			scaleDCBits: 0x3F41_A200, uniformQuant: 5),
-		.init(
-			distance: 3.0, globalScale: 3451, quantDC: 10, scaleBits: 0x3D57_B000,
-			scaleDCBits: 0x3F06_CE00, uniformQuant: 5),
-		.init(
-			distance: 5.0, globalScale: 2070, quantDC: 11, scaleBits: 0x3D01_6000,
-			scaleDCBits: 0x3EB1_E400, uniformQuant: 5),
-		.init(
-			distance: 10.0, globalScale: 1035, quantDC: 13, scaleBits: 0x3C81_6000,
-			scaleDCBits: 0x3E52_3C00, uniformQuant: 5),
-	]
-
-	static let cppPowObservations: [(distance: Float, bits: UInt32)] = [
-		(3, 0x3F0A_5313), (5, 0x3EB5_0C64), (10, 0x3E4B_B0A8),
-	]
-
 	@Test("rejects lossless and negative distances")
 	func rejectsInvalid() {
 		#expect(throws: EncoderError.losslessNotSupported) {
@@ -379,10 +331,35 @@ extension DistanceParamsTests {
 			#expect(params.scale > 0 && params.scale.isFinite)
 			#expect(params.inverseScale > 0 && params.inverseScale.isFinite)
 			#expect(params.quantDC > 0 && params.quantDC <= 1 << 16)
-			#expect(params.scaleDC > 0 && params.scaleDC.isFinite)
 			#expect(params.uniformQuant > 0)
 			#expect(params.uniformQuant <= DistanceParams.quantMax)
 		}
 	}
 
+	/// Production clamps this to `1...quantMax`; only the value before the clamp
+	/// shows the limit holds without it.
+	private func unroundedUniformQuant(_ params: DistanceParams) -> Float {
+		Float(0.79 / Double(params.distance)) * params.inverseScale + 0.5
+	}
+
+	@Test("the unclamped uniform quant stays below the storage limit")
+	func unclampedUniformQuantStaysBelowStorageLimit() throws {
+		// The finest distances normalise to 0.05, where the scale clamps at 1 << 15.
+		for input in [Float.leastNonzeroMagnitude, 0.03, 0.05] {
+			let params = try DistanceParams(distance: input)
+			#expect(params.globalScale == 32768)
+			#expect(params.inverseScale == 2)
+			#expect(unroundedUniformQuant(params) == Float(bitPattern: 0x4200_6666))
+			#expect(Int(unroundedUniformQuant(params)) < DistanceParams.quantMax)
+			#expect(params.uniformQuant == 32)
+		}
+		// The coarsest resamples to a distance near 8.5e37, where the scale
+		// clamps at 1 and the rounded quantizer is 0, lifted to 1 by the floor.
+		let coarse = try DistanceParams(distance: .greatestFiniteMagnitude)
+		#expect(coarse.globalScale == 1)
+		#expect(coarse.inverseScale == 65536)
+		#expect(unroundedUniformQuant(coarse) == Float(bitPattern: 0x3F00_0000))
+		#expect(Int(unroundedUniformQuant(coarse)) < DistanceParams.quantMax)
+		#expect(coarse.uniformQuant == 1)
+	}
 }

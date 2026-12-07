@@ -32,15 +32,7 @@ enum FramePlan: Equatable, Sendable {
 					ix: index % dim.widthInDCGroups,
 					iy: index / dim.widthInDCGroups,
 					dim: size)
-				let border = Geometry.blockDim
-				let x0 = max(crop.x0 - border, 0)
-				let y0 = max(crop.y0 - border, 0)
-				let patch = Rect(
-					x0: x0, y0: y0,
-					width: min(crop.x0 + crop.width + border, dim.width) - x0,
-					height: min(crop.y0 + crop.height + border, dim.height) - y0
-				)
-				return DCGroupLifecycle(index: index, crop: crop, patch: patch)
+				return DCGroupLifecycle(index: index, crop: crop)
 			})
 	}
 
@@ -75,35 +67,10 @@ enum FramePlan: Equatable, Sendable {
 	}
 }
 
-/// One DC group's pass through EncodeFrameStreaming: the pixels it owns and
-/// the bordered patch it is processed from (enc_frame.cc:1563-1567,
-/// 1634-1635).
+/// One DC group of a streaming frame: its raster index and the pixels it owns.
 struct DCGroupLifecycle: Equatable, Sendable {
 	/// Raster index, which is also its histogram set.
 	let index: Int
 	/// The DC group's own pixels.
 	let crop: Rect
-	/// `crop` extended by `Geometry.blockDim` on every side, clipped to the
-	/// frame.
-	let patch: Rect
-
-	/// Only the first DC group computes frame-global state.
-	var initializesGlobalState: Bool { index == 0 }
-
-	/// `patch` rounded up to whole blocks.
-	var paddedWidth: Int { Geometry.roundUp(patch.width, to: Geometry.blockDim) }
-
-	var paddedHeight: Int { Geometry.roundUp(patch.height, to: Geometry.blockDim) }
-
-	/// `crop` relative to `patch`, its size rounded up to whole blocks.
-	var groupRect: Rect {
-		Rect(
-			x0: crop.x0 - patch.x0, y0: crop.y0 - patch.y0,
-			width: Geometry.roundUp(crop.width, to: Geometry.blockDim),
-			height: Geometry.roundUp(crop.height, to: Geometry.blockDim))
-	}
-
-	var widthInBlocks: Int { groupRect.width / Geometry.blockDim }
-
-	var heightInBlocks: Int { groupRect.height / Geometry.blockDim }
 }

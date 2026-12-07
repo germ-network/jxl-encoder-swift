@@ -188,7 +188,7 @@ struct SynchronousParallelEncodeTests {
 		#expect(metrics.completedRuns == [2, 2])
 
 		let operationState = Mutex((active: 0, maximumActive: 0))
-		let results = ParallelWork.drain(
+		let results = try ParallelWork.drain(
 			Array(0..<4), maximumWorkers: 2, runner: runner
 		) { value in
 			operationState.withLock { state in
@@ -205,7 +205,7 @@ struct SynchronousParallelEncodeTests {
 		#expect(operationMetrics.active == 0)
 
 		let serialRunner = InlineRunner(maximumWorkers: 2)
-		let serialResults = ParallelWork.drain(
+		let serialResults = try ParallelWork.drain(
 			Array(0..<4), maximumWorkers: 2, runner: serialRunner
 		) { $0 }
 		#expect(serialResults.sorted() == Array(0..<4))
@@ -231,7 +231,7 @@ struct SynchronousParallelEncodeTests {
 		#expect(encodeMetrics.active == 0)
 
 		let computeRunner = ConcurrentRunner(maximumWorkers: Int.max)
-		let computes = Encoder.computePixelGroups(
+		let computes = try Encoder.computePixelGroups(
 			pixelFrame: pixelFrame, params: params, runner: computeRunner,
 			maximumWorkers: computeRunner.maximumWorkers)
 		#expect(computes.count == pixelFrame.dim.groupCount)
@@ -250,7 +250,7 @@ struct SynchronousParallelEncodeTests {
 		let ledger = ReleaseLog()
 		let probes = (0..<4).map { DrainProbe(id: $0, ledger: ledger) }
 		let runner = InlineRunner(maximumWorkers: 1)
-		let results = ParallelWork.drain(
+		let results = try ParallelWork.drain(
 			consume probes, maximumWorkers: 1, runner: runner
 		) { probe in
 			ledger.state.withLock { $0.observations.append($0.released.count) }

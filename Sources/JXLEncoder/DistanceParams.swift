@@ -29,7 +29,6 @@ public struct DistanceParams: Equatable, Sendable {
 	public let quantDC: Int
 	public let scale: Float
 	public let inverseScale: Float
-	public let scaleDC: Float
 	public let xQuantMatrixScale: UInt32
 	/// Edge-preserving filter iterations the decoder will run.
 	public let epfIterations: UInt32
@@ -77,7 +76,6 @@ public struct DistanceParams: Equatable, Sendable {
 		self.scale = Float(globalScale) * (1.0 / Float(Self.globalScaleDenominator))
 		inverseScale = 1.0 / self.scale
 		quantDC = clamp1(Int(dcQuant * inverseScale + 0.5), 1, 1 << 16)
-		scaleDC = Float(quantDC) * self.scale
 
 		uniformQuant = UInt8(clamp1(Int(q * inverseScale + 0.5), 1, Self.quantMax))
 

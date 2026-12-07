@@ -25,7 +25,7 @@ enum ParallelWork {
 		_ inputs: consuming [Input], maximumWorkers: Int,
 		runner: any ParallelRunner,
 		operation: @Sendable (Input) -> Output
-	) -> [Output] {
+	) throws -> [Output] {
 		precondition(maximumWorkers > 0)
 		let inputCount = inputs.count
 		let state = Mutex<State<Input, Output>>(
@@ -33,6 +33,10 @@ enum ParallelWork {
 		runner.run(iterations: min(maximumWorkers, inputCount)) { _ in
 			work(state: state, operation: operation)
 		}
-		return state.withLock { $0.outputs }
+		let outputs = state.withLock { $0.outputs }
+		guard outputs.count == inputCount else {
+			throw EncoderError.incompleteParallelRun
+		}
+		return outputs
 	}
 }

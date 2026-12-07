@@ -358,7 +358,7 @@ struct StreamingEntropyTests {
 			contextMap: [0], prefixCodes: [PrefixCode(depths: [1], bits: [0])])
 		var global = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: params, code: dcCode,
+			globalScale: params.globalScale, quantDC: params.quantDC, code: dcCode,
 			modularTree: (tree: tree, code: treeCode),
 			blockContextMap: map, writer: &global)
 		var tail = BitWriter()

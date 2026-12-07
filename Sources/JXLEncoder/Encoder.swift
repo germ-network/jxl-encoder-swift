@@ -150,15 +150,14 @@ public enum Encoder {
 			// Keep the group's XYB so the AC pass sees the same values.
 			let rowOffset =
 				ty * Geometry.tileDimInBlocks * Geometry.blockDim
+			precondition(
+				padded.width <= paddedWidth
+					&& rowOffset + padded.height
+						<= groupDim.heightInBlocks * Geometry.blockDim,
+				"XYB stripe does not fit its AC group")
 			for c in 0..<3 {
 				for y in 0..<padded.height {
 					let destRow = (rowOffset + y) * paddedWidth
-					guard
-						destRow + padded.width
-							<= xybPlanes[c].count
-					else {
-						continue
-					}
 					for x in 0..<padded.width {
 						xybPlanes[c][destRow + x] =
 							padded.planes[c][
@@ -318,12 +317,14 @@ public enum Encoder {
 
 			for by in 0..<output.heightInBlocks {
 				for bx in 0..<output.widthInBlocks {
+					precondition(
+						blockX0 + bx < dcData[index].widthInBlocks
+							&& blockY0 + by
+								< dcData[index].heightInBlocks,
+						"AC group overruns its DC group")
 					let target =
 						(blockY0 + by) * dcData[index].widthInBlocks
 						+ blockX0 + bx
-					guard target < dcData[index].rawQuantField.count else {
-						continue
-					}
 					dcData[index].rawQuantField[target] =
 						output.quantField[by * output.widthInBlocks + bx]
 					for c in 0..<3 {
@@ -409,7 +410,8 @@ public enum Encoder {
 				contextCount: analysis.plan.histogramSetCount
 					* analysis.acContextsPerSet)
 			try FrameAssembly.writeDCGlobal(
-				params: params, code: dcCode,
+				globalScale: params.globalScale, quantDC: params.quantDC,
+				code: dcCode,
 				modularTree: (tree: tree, code: treeCode),
 				blockContextMap: analysis.blockContextMap, writer: &dcGlobal)
 		}
@@ -622,6 +624,52 @@ extension Encoder {
 		return (writer.take(), headerByteCount)
 	}
 
+	/// Copies one channel of an AC group's DC into its DC group's plane, with
+	/// the group's top-left block at `(x0, y0)`.
+	static func copyGroupDC(
+		_ source: [Int32], width: Int, height: Int,
+		into destination: inout [Int32], destWidth: Int, destHeight: Int,
+		x0: Int, y0: Int
+	) {
+		precondition(
+			x0 + width <= destWidth && y0 + height <= destHeight,
+			"group DC overruns its DC group plane")
+		for by in 0..<height {
+			for bx in 0..<width {
+				destination[(y0 + by) * destWidth + x0 + bx] =
+					source[by * width + bx]
+			}
+		}
+	}
+
+	/// The DC groups of a JPEG transcode, in raster order, on the same block grid
+	/// `encodeJPEGFrame` codes the frame on.
+	static func jpegDCGroups(_ transcode: JPEGTranscode) -> [DCGroupData] {
+		let alignment = (
+			x: 1 << transcode.subsampling.maxHorizontalShift,
+			y: 1 << transcode.subsampling.maxVerticalShift
+		)
+		let dim = ImageDim(
+			width: transcode.width, height: transcode.height,
+			blockAlignment: alignment)
+		return (0..<dim.dcGroupCount).map { i in
+			let rect = dim.pixelRect(
+				ix: i % dim.widthInDCGroups, iy: i / dim.widthInDCGroups,
+				dim: Geometry.dcGroupDim)
+			let groupDim = ImageDim(
+				width: rect.width, height: rect.height,
+				blockAlignment: alignment)
+			var data = DCGroupData(
+				widthInBlocks: groupDim.widthInBlocks,
+				heightInBlocks: groupDim.heightInBlocks,
+				subsampling: transcode.subsampling, epfSharpness: 0)
+			transcode.populateColorCorrelation(
+				data: &data, blockX0: rect.x0 / Geometry.blockDim,
+				blockY0: rect.y0 / Geometry.blockDim)
+			return data
+		}
+	}
+
 	/// Returns the entropy codes it settled on, which is what the globals
 	/// carry. Only the tests read them, to check the transmitted context maps
 	/// against the decoder's rules.
@@ -653,22 +701,7 @@ extension Encoder {
 
 		// DC groups collect the DC image; the AC pass fills it in as it goes,
 		// exactly as on the pixel path.
-		var dcData: [DCGroupData] = (0..<dim.dcGroupCount).map { i in
-			let rect = dim.pixelRect(
-				ix: i % dim.widthInDCGroups, iy: i / dim.widthInDCGroups,
-				dim: Geometry.dcGroupDim)
-			let groupDim = ImageDim(
-				width: rect.width, height: rect.height,
-				blockAlignment: alignment)
-			var data = DCGroupData(
-				widthInBlocks: groupDim.widthInBlocks,
-				heightInBlocks: groupDim.heightInBlocks,
-				subsampling: transcode.subsampling, epfSharpness: 0)
-			transcode.populateColorCorrelation(
-				data: &data, blockX0: rect.x0 / Geometry.blockDim,
-				blockY0: rect.y0 / Geometry.blockDim)
-			return data
-		}
+		var dcData = jpegDCGroups(transcode)
 
 		// Unlike the pixel path, a JPEG's coefficients are already fully parsed
 		// (`transcode`), so this only needs a read-only sweep, not a full
@@ -775,23 +808,16 @@ extension Encoder {
 					let sourceHeight = transcode.subsampling.blocksDown(
 						channel: c,
 						fullHeightInBlocks: groupDim.heightInBlocks)
-					let destWidth = dcData[dcIndex].planeWidths[c]
-					let destHeight = dcData[dcIndex].planeHeights[c]
-					let destX0 = transcode.subsampling.subsampledX(
-						channel: c, blockX: offsetX)
-					let destY0 = transcode.subsampling.subsampledY(
-						channel: c, blockY: offsetY)
-					for by in 0..<sourceHeight {
-						let destY = destY0 + by
-						guard destY < destHeight else { continue }
-						for bx in 0..<sourceWidth {
-							let destX = destX0 + bx
-							guard destX < destWidth else { continue }
-							dcData[dcIndex].quantDC[c][
-								destY * destWidth + destX] =
-								groupDC[c][by * sourceWidth + bx]
-						}
-					}
+					copyGroupDC(
+						groupDC[c], width: sourceWidth,
+						height: sourceHeight,
+						into: &dcData[dcIndex].quantDC[c],
+						destWidth: dcData[dcIndex].planeWidths[c],
+						destHeight: dcData[dcIndex].planeHeights[c],
+						x0: transcode.subsampling.subsampledX(
+							channel: c, blockX: offsetX),
+						y0: transcode.subsampling.subsampledY(
+							channel: c, blockY: offsetY))
 				}
 			}
 		}
@@ -828,11 +854,9 @@ extension Encoder {
 
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: try DistanceParams(distance: 1.0),
+			globalScale: FrameAssembly.jpegGlobalScale, quantDC: 1,
 			code: dcCode, modularTree: (tree: tree, code: treeCode),
 			dcQuantization: (0..<3).map { transcode.dcQuantization(channel: $0) },
-			globalScale: FrameAssembly.jpegGlobalScale,
-			quantDC: 1,
 			blockContextMap: blockContextMap, writer: &dcGlobal)
 		sections[0] = SectionWriter(prewritten: dcGlobal)
 
