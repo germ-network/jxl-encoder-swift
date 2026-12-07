@@ -66,7 +66,7 @@ non-empty, and `-` means "none" where a column allows it.
 | value | meaning |
 |---|---|
 | `diffed` | The Swift was read side by side against the cited upstream function and config. |
-| `cited` | The upstream function and config were identified and opened, but not compared line by line. |
+| `cited` | The upstream function and config were identified and opened, but not compared line by line. On a row whose `upstream` is `-` there is nothing to identify or compare, so `cited` means only that the Swift was read. |
 | `assumed` | Classified from lineage (for example a table libjxl-tiny shares with libjxl) without opening the upstream code. |
 
 ## Rules
