@@ -389,6 +389,17 @@ struct EntropyReferenceTests {
 					expected: huffman.expected)
 			}
 		}
+
+		let pastLimit = try EntropyReferenceFixture.load("huffman_tree_past_limit_5")
+		let wrongLimit = try SemanticDump(
+			parsing: pastLimit.input.serialized.replacingOccurrences(
+				of: "input.huffman.tree_limit i 1 5",
+				with: "input.huffman.tree_limit i 1 15"))
+		#expect(throws: Error.self) {
+			try EntropyReferenceFixture.validate(
+				name: "huffman_tree_past_limit_5", input: wrongLimit,
+				expected: pastLimit.expected)
+		}
 	}
 
 	@Test

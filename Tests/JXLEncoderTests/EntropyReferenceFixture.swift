@@ -59,6 +59,12 @@ struct EntropyReferenceFixture {
 		return Self(input: input, expected: expected)
 	}
 
+	/// Fixtures of libjxl's `CreateHuffmanTree` and the tree limit each uses.
+	private static let huffmanTreeLimits: [String: Int64] = [
+		"huffman_tree_full_reference": 15, "huffman_tree_past_limit_15": 15,
+		"huffman_tree_past_limit_5": 5,
+	]
+
 	static func validate(
 		name: String, input: SemanticDump, expected: SemanticDump
 	) throws {
@@ -1361,7 +1367,7 @@ struct EntropyReferenceFixture {
 				values.allSatisfy({ Int64(Int32.min)...Int64(Int32.max) ~= $0 }),
 				packed.allSatisfy({ (0...Int64(UInt32.max)).contains($0) })
 			else { throw SemanticDumpError.unsupportedEntropyFixture(name) }
-		} else if name == "huffman_tree_full_reference" {
+		} else if let treeLimit = Self.huffmanTreeLimits[name] {
 			inputFields = [
 				"input.huffman.tree_limit", "input.huffman.lengths",
 				"input.huffman.counts",
@@ -1375,7 +1381,7 @@ struct EntropyReferenceFixture {
 			let outputLengths = try integers(
 				expected, "entropy.huffman.lengths")
 			let depths = try integers(expected, "entropy.huffman.depths")
-			guard limit == [15], !lengths.isEmpty, lengths.count <= 16,
+			guard limit == [treeLimit], !lengths.isEmpty, lengths.count <= 16,
 				lengths.allSatisfy({ (1...256).contains($0) }),
 				checkedSum(lengths, limit: Int64.max) == Int64(counts.count),
 				counts.allSatisfy({ (0...Int64(UInt32.max)).contains($0) }),

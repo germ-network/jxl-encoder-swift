@@ -5,18 +5,45 @@ import Testing
 @Suite("prefix code construction: Huffman depth limit and empty histograms")
 struct PrefixCodeConstructionTests {
 	/// libjxl's CreateHuffmanTree retries with a raised count floor until every
-	/// depth fits the limit (enc_huffman_tree.cc:126-130); the first attempt on
-	/// this fixture exceeds 15.
-	@Test(
-		"depths match libjxl when the first tree exceeds limit 15",
-		.disabled("pending implementation"))
-	func depthsMatchLibjxlPastLimit15() throws {}
+	/// depth fits the limit (enc_huffman_tree.cc:126-130). Each histogram of
+	/// the fixture builds a deeper tree on its first pass, and the depths
+	/// libjxl settles on come from the retry.
+	private func expectDepthsMatchLibjxl(fixture name: String, limit: Int) throws {
+		let fixture = try EntropyReferenceFixture.load(name)
+		let fixtureLimit = try fixture.integers(fixture.input, "input.huffman.tree_limit")
+		#expect(fixtureLimit == [Int64(limit)])
+		let lengths = try fixture.integers(fixture.input, "input.huffman.lengths")
+		let counts = try fixture.integers(fixture.input, "input.huffman.counts")
+		let expectedDepths = try fixture.integers(
+			fixture.expected, "entropy.huffman.depths")
+		var offset = 0
+		for length in lengths {
+			let end = offset + Int(length)
+			let histogram = counts[offset..<end].map(UInt32.init)
+			// `createTree` compares depths against `UInt8(treeLimit)`, so this
+			// limit is high enough that the first pass is final.
+			let firstPass = HuffmanTree.createTree(
+				counts: histogram, length: histogram.count,
+				treeLimit: Int(UInt8.max))
+			#expect(Int(firstPass.max() ?? 0) > limit)
+			let actual = HuffmanTree.createTree(
+				counts: histogram, length: histogram.count, treeLimit: limit)
+			#expect(actual.map(Int64.init) == Array(expectedDepths[offset..<end]))
+			offset = end
+		}
+		#expect(offset == expectedDepths.count)
+	}
+
+	@Test("depths match libjxl when the first tree exceeds limit 15")
+	func depthsMatchLibjxlPastLimit15() throws {
+		try expectDepthsMatchLibjxl(fixture: "huffman_tree_past_limit_15", limit: 15)
+	}
 
 	/// Same retry at the tighter limit libjxl uses for small codes.
-	@Test(
-		"depths match libjxl when the first tree exceeds limit 5",
-		.disabled("pending implementation"))
-	func depthsMatchLibjxlPastLimit5() throws {}
+	@Test("depths match libjxl when the first tree exceeds limit 5")
+	func depthsMatchLibjxlPastLimit5() throws {
+		try expectDepthsMatchLibjxl(fixture: "huffman_tree_past_limit_5", limit: 5)
+	}
 
 	/// An all-zero histogram builds an all-zero code instead of trapping, as
 	/// libjxl returns early for an alphabet of at most one symbol

@@ -1,0 +1,4 @@
+jxl-semantic-dump 1
+input.huffman.tree_limit i 1 5
+input.huffman.lengths i 2 7 16
+input.huffman.counts i 23 1 1 2 3 5 8 13 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987
