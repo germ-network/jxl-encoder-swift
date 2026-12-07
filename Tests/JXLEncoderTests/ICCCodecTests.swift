@@ -493,6 +493,21 @@ struct ICCCodecTests {
 		}
 	}
 
+	/// lumi, bkpt and kXYZ take the 20-byte size and tag-name predictions, the
+	/// three platforms the vendor completions of `ICCPredictHeader`, and the
+	/// 3-in/4-out mBA CLUT the tag-data paths. The expected streams are pinned
+	/// libjxl `PredictICC` output (Reference/make_icc_codec_fixtures.sh).
+	@Test(
+		"lumi, bkpt, kXYZ, platform and mBA profiles predict as libjxl does",
+		arguments: ["msft", "sgi", "sunw"])
+	func vendorAndTagPredictionsMatchLibjxl(name: String) throws {
+		let profile = try JPEGParserTests.fixture("icc_codec/\(name)", "icc")
+		let expected = try JPEGParserTests.fixture("icc_codec/\(name)", "predicted")
+		#expect(expected.count == 402, "pinned libjxl PredictICC size")
+		#expect(ICCCodec.predict(profile) == expected)
+		#expect(try Self.decode(expected).bytes == profile)
+	}
+
 	/// The reader checks at multiples of 65,536 decoded bytes, so the edge is
 	/// 256 coded bytes there (icc_codec.cc:400-404).
 	@Test("the reader's 256:1 check passes at exactly 256 coded bytes")
