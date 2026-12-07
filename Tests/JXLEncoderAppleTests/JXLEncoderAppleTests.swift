@@ -111,8 +111,9 @@
 			#expect(worst < 40, "worst sample error \(worst)")
 		}
 
-		/// cjxl's default distance is 1 (cjxl_main.cc:692-696) except for GIF,
-		/// which it codes losslessly; every entry point here defaults to 1.
+		/// cjxl defaults to distance 1 except for JPEG and GIF input, which it
+		/// codes losslessly (cjxl_main.cc:692-696). Every entry point here
+		/// defaults to 1, so GIF is lossy (D-3: no lossless).
 		@Test("every entry point defaults to distance 1")
 		func defaultDistanceIsOne() async throws {
 			let image = Self.gradient(width: 96, height: 64)

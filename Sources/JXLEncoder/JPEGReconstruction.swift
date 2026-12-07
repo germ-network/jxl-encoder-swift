@@ -60,9 +60,10 @@ struct JPEGReconstructionData: Equatable, Sendable {
 	var comData: [[UInt8]] = []
 	var quantDefinitions: [QuantDefinition] = []
 	/// Per frame component, the position in `quantDefinitions` of the
-	/// definition active when its scan began (T.81 semantics; the first of a
-	/// run of identical redefinitions), or at EOI for a component no scan
-	/// selects.
+	/// definition active when its scan began (T.81 B.2.2 requires the table
+	/// installed by then), or at EOI for a component no scan selects. Of a run
+	/// of identical redefinitions it names the first, as libjxl's first-match
+	/// binding does.
 	var componentQuantDefinitions: [Int] = []
 	var huffmanCodes: [HuffmanCode] = []
 	var scans: [Scan] = []

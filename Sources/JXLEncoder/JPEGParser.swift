@@ -2,13 +2,13 @@
 //  JPEGParser.swift
 //  JXLEncoder
 //
-//  Baseline JPEG parsing down to quantized DCT coefficients — ISO/IEC 10918-1
-//  Annexes B and F.
+//  Baseline JPEG parsing down to quantized DCT coefficients: the marker syntax
+//  of ISO/IEC 10918-1 Annex B and the Huffman decoding of F.2.2.
 //
 //  The output stops at the coefficients: no dequantization, no inverse DCT, no
 //  colour transform. Everything outside sequential Huffman coding is rejected
-//  with a specific error rather than approximated, because the caller's
-//  fallback is a full decoder and a wrong answer is worse than no answer.
+//  rather than approximated, because the caller's fallback is a full decoder
+//  and a wrong answer is worse than no answer.
 //
 
 public enum JPEGParseError: Error, Equatable, Sendable {
@@ -672,6 +672,10 @@ private struct JPEGSegmentParser {
 
 	private mutating func bindQuantTable(for componentIndex: Int, frame: JPEGFrame) throws {
 		let destination = frame.components[componentIndex].quantTableIndex
+		// T.81 B.2.2: the table "shall have been installed in this destination
+		// by the time the decoder is ready to decode the scan(s) containing
+		// component Ci". libjxl binds after EOI and would accept a later DQT;
+		// declining it is D-2.
 		guard let values = activeQuantTables[destination] else {
 			throw JPEGParseError.undefinedQuantTable(index: destination)
 		}

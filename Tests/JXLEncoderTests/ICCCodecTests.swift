@@ -494,7 +494,7 @@ struct ICCCodecTests {
 	}
 
 	/// The reader checks at multiples of 65,536 decoded bytes, so the edge is
-	/// 256 coded bytes there (icc_codec.cc:399-403).
+	/// 256 coded bytes there (icc_codec.cc:400-404).
 	@Test("the reader's 256:1 check passes at exactly 256 coded bytes")
 	func readerAcceptanceBoundary() {
 		#expect(ICCCodec.readerAccepts(symbols: 65_536, bits: 2_048))
