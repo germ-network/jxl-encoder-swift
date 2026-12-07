@@ -901,7 +901,9 @@ struct JPEGParserTests {
 		#expect(JPEGParser.coefficientBytes(blockCounts: [10, 20]) == 30 * 256)
 		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 256]) != nil)
 		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 256 + 1]) == nil)
-		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 2, Int.max / 2 + 2]) == nil)
+		#expect(
+			JPEGParser.coefficientBytes(blockCounts: [Int.max / 2, Int.max / 2 + 2])
+				== nil)
 		#expect(JPEGParser.coefficientBytes(blockCounts: [1 << 54, 1 << 54]) == nil)
 	}
 

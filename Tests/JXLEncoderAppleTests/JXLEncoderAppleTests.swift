@@ -126,15 +126,23 @@
 
 			let fromImage = try JXLEncoderApple.encode(image: image, distance: 1)
 			#expect(try JXLEncoderApple.encode(image: image) == fromImage)
-			#expect(try JXLEncoderApple.encode(image: image, distance: 1.5) != fromImage)
+			#expect(
+				try JXLEncoderApple.encode(image: image, distance: 1.5) != fromImage
+			)
 			let fromData = try JXLEncoderApple.encode(data: data, distance: 1)
 			#expect(try JXLEncoderApple.encode(data: data) == fromData)
-			#expect(try await JXLEncoderApple.encodeConcurrently(data: data) == fromData)
+			#expect(
+				try await JXLEncoderApple.encodeConcurrently(data: data) == fromData
+			)
 			#expect(try JXLEncoderApple.encode(data: data, distance: 1.5) != fromData)
 			if #available(iOS 18, macOS 15, *) {
 				let runner = SerialRunner()
-				#expect(try JXLEncoderApple.encode(image: image, runner: runner) == fromImage)
-				#expect(try JXLEncoderApple.encode(data: data, runner: runner) == fromData)
+				#expect(
+					try JXLEncoderApple.encode(image: image, runner: runner)
+						== fromImage)
+				#expect(
+					try JXLEncoderApple.encode(data: data, runner: runner)
+						== fromData)
 			}
 		}
 

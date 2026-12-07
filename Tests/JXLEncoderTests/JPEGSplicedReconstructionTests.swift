@@ -12,18 +12,21 @@
 			"djxl rebuilds a bare XMP before XMP, and unlisted marker bytes, byte for byte",
 			.enabled(if: ExternalDecoder.binary(variable: "DJXL_REFERENCE") != nil))
 		func reconstructsSplicedInputs() throws {
-			let binary = try #require(ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
+			let binary = try #require(
+				ExternalDecoder.binary(variable: "DJXL_REFERENCE"))
 			let sources = [
 				try JXLContainerTests.jpeg(withAPP1: [
 					JXLContainerTests.xmpTag,
 					JXLContainerTests.xmpTag + JXLContainerTests.xmpPayload,
 				]),
-				try JPEGParserTests.withUnlistedMarkers(JPEGParserTests.fixture("small_444")),
+				try JPEGParserTests.withUnlistedMarkers(
+					JPEGParserTests.fixture("small_444")),
 			]
 			for source in sources {
 				let container = try #require(Encoder.recompressJPEG(source))
 				#expect(
-					try DJXLReconstructionTests.reconstruct(container, binary: binary)
+					try DJXLReconstructionTests.reconstruct(
+						container, binary: binary)
 						== source)
 			}
 		}

@@ -126,7 +126,9 @@ public struct ICCProfile: Equatable, Sendable {
 			// Unapplied, a PQ or HLG curve replaces the TRCs only with colorants
 			// (skcms.cc:2852-2858), which `parsed.source` records; an A2B-only
 			// source keeps its lookup table.
-			if case .highDynamicRange = parsed.source { throw .highDynamicRangeTransfer }
+			if case .highDynamicRange = parsed.source {
+				throw .highDynamicRangeTransfer
+			}
 			guard !applied || (cicp.transfer != 16 && cicp.transfer != 18) else {
 				throw .highDynamicRangeTransfer
 			}

@@ -302,7 +302,8 @@
 				guard let source = CGImageSourceCreateWithData(data as CFData, nil),
 					let size = declaredSize(source),
 					decodedSize(
-						width: size.width, height: size.height, maxPixelSize: maxPixelSize)
+						width: size.width, height: size.height,
+						maxPixelSize: maxPixelSize)
 						== size
 				else { return nil }
 			}
