@@ -119,7 +119,7 @@ public enum DCGroupEncoder {
 							channel == 0
 							? ACGroupEncoder.xFactor
 							: ACGroupEncoder.bFactor
-						// libjxl's `dc - quant * (y_factor * cfl_factor)` is FMA-contracted (one rounding).
+						// Upstream's `row[x] - quant_row_y[x] * (y_factor * cfl_factor)` is FMA-contracted.
 						let corrected = rawDC[channel][index].addingProduct(
 							-Float(data.quantDC[1][index]),
 							yFactor * cflFactor)
