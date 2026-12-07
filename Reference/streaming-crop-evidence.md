@@ -1,6 +1,6 @@
 # Streaming cropped processing: evidence at `-e 4`
 
-libjxl streams frames above eight groups (`NumGroupsForFrame > 8`, resampling 1) one DC group at a time, each from a patch: the DC group's crop extended by one block per side and clipped to the frame (`lib/jxl/enc_frame.cc:1559-1567`), padded to a block multiple by replicating the last column and row (`lib/jxl/enc_frame.cc:1629`, `lib/jxl/image_ops.cc:21-42`), with the group rectangle taken relative to the patch (`lib/jxl/enc_frame.cc:1633-1634`; one-shot uses `Rect(color)`, `lib/jxl/enc_frame.cc:1656-1658`). Swift converts the full frame lazily by stripe and does not build patches (`Sources/JXLEncoder/Encoder.swift:115-197`). This note records why the source gates leave the patch border unused at the encoder's fixed `-e 4 kCheetah` configuration, and exactly how far the evidence reaches.
+libjxl streams frames above eight groups (`NumGroupsForFrame > 8`, resampling 1) one DC group at a time, each from a patch: the DC group's crop extended by one block per side and clipped to the frame (`lib/jxl/enc_frame.cc:1559-1567`), padded to a block multiple by replicating the last column and row (`lib/jxl/enc_frame.cc:1629`, `lib/jxl/image_ops.cc:21-42`), with the group rectangle taken relative to the patch (`lib/jxl/enc_frame.cc:1633-1634`; one-shot uses `Rect(color)`, `lib/jxl/enc_frame.cc:1656-1658`). Swift converts the full frame lazily by stripe and does not build patches (`Sources/JXLEncoder/Encoder.swift:114-195`). This note records why the source gates leave the patch border unused at the encoder's fixed `-e 4 kCheetah` configuration, and exactly how far the evidence reaches.
 
 ## Source gates
 
@@ -17,7 +17,7 @@ The border exists "when computing inverse Gaborish and adaptive quantization map
 | Quantizer search | skipped when streaming; no-op at `kCheetah` regardless | `lib/jxl/enc_heuristics.cc:1210-1216`, `lib/jxl/enc_adaptive_quantization.cc:1273-1289` |
 | Chromacity adjustments | first group only; at e4 distance-only `x_qm_scale`, `b_qm_scale` 2 | `lib/jxl/enc_frame.cc:1636-1639`, `lib/jxl/enc_frame.cc:665-692` |
 
-The first-group-only settings therefore resolve to the same values as one-shot at the cited configuration. Swift applies the same constants to every group (`Sources/JXLEncoder/DistanceParams.swift:84-88`, `Sources/JXLEncoder/FrameAssembly.swift:68`).
+The first-group-only settings therefore resolve to the same values as one-shot at the cited configuration. Swift applies the same constants to every group (`Sources/JXLEncoder/DistanceParams.swift:82-86`, `Sources/JXLEncoder/FrameAssembly.swift:68`).
 
 ## Observed differences
 

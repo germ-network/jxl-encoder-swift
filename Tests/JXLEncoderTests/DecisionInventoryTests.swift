@@ -337,7 +337,7 @@ struct DecisionInventoryTests {
 		#expect(
 			DecisionInventory.isSettled(
 				classification: settledCase.classification,
-				verification: settledCase.verification, hasFixture: false)
+				verification: settledCase.verification)
 				== settledCase.settled)
 		var fields = [
 			"classification": settledCase.classification.rawValue,
@@ -352,6 +352,28 @@ struct DecisionInventoryTests {
 		for owner in DecisionInventory.replacementIssues.sorted() + ["GER-3389,GER-3617"] {
 			fields["replacement"] = owner
 			#expect(Self.check([Self.row(fields)]).isEmpty, "\(owner)")
+		}
+	}
+
+	@Test("a consumed fixture alone does not settle a cited row")
+	func fixtureAloneDoesNotSettleCitedRow() {
+		for classification in ["faithful", "adapted"] {
+			let inventory = DecisionInventory(
+				inventoryTSV: Self.header + "\n"
+					+ Self.row([
+						"classification": classification,
+						"verification": "cited",
+						"notes":
+							"Swift Float order retains source terms; low-order output deltas expected",
+						"fixture":
+							"Tests/JXLEncoderTests/Fixtures/semantic/example.sem#frame",
+					]) + "\n",
+				exemptTSV: Self.exemptHeader + "\n")
+			let violations = inventory.violations(
+				fileExists: { _ in true }, fixtureStatus: { _ in .verifies })
+			#expect(
+				violations.map(\.rule) == [.replacementRequired],
+				"\(classification)")
 		}
 	}
 
@@ -442,12 +464,13 @@ struct DecisionInventoryTests {
 		.enabled(if: PackageCheckout.isAvailable))
 	func selectedJPEGContainerDecisionsRemainInventoried() throws {
 		let rows = try Self.committed().rows
-		let ih04 = try #require(rows.first { $0.id == "IH-04" })
-		#expect(ih04.swiftSymbol == "ImageHeader.write")
-		#expect(ih04.path == "both")
-		#expect(ih04.classification == "adapted")
-		#expect(ih04.verification == "diffed")
-		#expect(ih04.replacement == "-")
+		let enc24 = try #require(rows.first { $0.id == "ENC-24" })
+		#expect(enc24.swiftFile == "Sources/JXLEncoder/Encoder.swift")
+		#expect(enc24.swiftSymbol == "Encoder.encodeJPEG")
+		#expect(enc24.path == "jpeg")
+		#expect(enc24.classification == "adapted")
+		#expect(enc24.verification == "diffed")
+		#expect(enc24.replacement == "-")
 
 		let enc23 = try #require(rows.first { $0.id == "ENC-23" })
 		#expect(enc23.classification == "faithful")
