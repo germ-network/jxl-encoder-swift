@@ -130,8 +130,10 @@ enum TreeLearner {
 		// increments it by 1 per gathered pixel (enc_encoding.cc:598-640).
 		let totalPixels = pixelCount * 2
 		// Match C++ float-to-double promotion before narrowing back to Float.
+		// Upstream's `pixel_fraction * 0.9 + 0.1` is FMA-contracted.
 		let requiredCost = Float(
-			Double(Float(samples.count) / Float(totalPixels)) * 0.9 + 0.1)
+			(0.1 as Double).addingProduct(
+				Double(Float(samples.count) / Float(totalPixels)), 0.9))
 		let threshold: Float = 159.0 * requiredCost
 		let paddedSymbols = (maxToken + 1 + 3) & ~3
 		return buildNode(

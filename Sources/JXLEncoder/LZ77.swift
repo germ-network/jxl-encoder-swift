@@ -90,14 +90,15 @@ enum LZ77 {
 	}
 
 	private static func savesEnough(_ bitDecrease: Float, tokenCount: Int) -> Bool {
-		Double(bitDecrease) > Double(tokenCount) * 0.2 + 16
+		// Upstream's `total_symbols * 0.2 + 16` is FMA-contracted.
+		Double(bitDecrease) > (16 as Double).addingProduct(Double(tokenCount), 0.2)
 	}
 
 	private static let literalConfiguration = HybridUintConfiguration(
 		splitExponent: 4, msbInToken: 2, lsbInToken: 0)
 
 	/// `SymbolCostEstimator` (enc_lz77.cc:28-95).
-	private struct SymbolCosts {
+	struct SymbolCosts {
 		let lz77: Parameters
 		/// One row per context, each as wide as the widest context's
 		/// histogram; like the source, a symbol past its own row's histogram
@@ -144,9 +145,13 @@ enum LZ77 {
 						cost = Float(ANSConstants.logTabSize)
 					}
 					bits[context * rowWidth + symbol] = cost
-					totalCost += cost * Float(count)
+					// Upstream's `total_cost += cost * count` is FMA-contracted.
+					totalCost = totalCost.addingProduct(cost, Float(count))
 				}
-				addSymbolCosts.append(max(0, 6 - totalCost * inverseTotal))
+				// Upstream's `6.0f - total_cost * inv_total` is FMA-contracted.
+				addSymbolCosts.append(
+					max(0, (6 as Float).addingProduct(-totalCost, inverseTotal))
+				)
 			}
 			self.lz77 = lz77
 			self.rowWidth = rowWidth

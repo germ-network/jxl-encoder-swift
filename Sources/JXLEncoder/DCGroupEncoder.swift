@@ -119,10 +119,10 @@ public enum DCGroupEncoder {
 							channel == 0
 							? ACGroupEncoder.xFactor
 							: ACGroupEncoder.bFactor
-						let corrected =
-							rawDC[channel][index]
-							- Float(data.quantDC[1][index])
-							* (yFactor * cflFactor)
+						// Upstream's `row[x] - quant_row_y[x] * (y_factor * cfl_factor)` is FMA-contracted.
+						let corrected = rawDC[channel][index].addingProduct(
+							-Float(data.quantDC[1][index]),
+							yFactor * cflFactor)
 						value = corrected * inverseFactors[channel]
 					}
 					let quantized = try quantizedValue(

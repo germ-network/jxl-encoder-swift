@@ -1032,9 +1032,10 @@ enum PixelDownsampler {
 						for kx in 0..<12 {
 							let ix = clampIndex(
 								x * 2 + kx - 5, limit: xyb.width)
-							sum +=
-								input[inputRow + ix]
-								* Self.kernel[ky * 12 + kx]
+							// Upstream's `sum += row_in * kernel` is FMA-contracted.
+							sum = sum.addingProduct(
+								input[inputRow + ix],
+								Self.kernel[ky * 12 + kx])
 						}
 					}
 

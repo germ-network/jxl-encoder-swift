@@ -312,7 +312,9 @@ coefficient-stage observations as absolute-group/channel-major AC and
 full-frame channel-major DC arrays. Pixel semantic tests compare every Swift
 AC and DC integer against these observations after sorting lifecycle metadata
 by absolute group ID and mapping AC groups into full-frame coordinates.
-Every AC and DC integer matches. Separate synthetic values continue to verify
+Pixel fixtures cover d=1, d=2 (a crop whose CfL DC correction is
+FMA-contracted) and d=10 (a resampled frame), and every AC and DC integer
+matches at each. Separate synthetic values continue to verify
 placement of channel, group, and block identity; metadata checks full-frame
 group extents and lifecycle.
 

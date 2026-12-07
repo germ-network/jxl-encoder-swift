@@ -75,9 +75,13 @@ public struct DistanceParams: Equatable, Sendable {
 
 		self.scale = Float(globalScale) * (1.0 / Float(Self.globalScaleDenominator))
 		inverseScale = 1.0 / self.scale
-		quantDC = clamp1(Int(dcQuant * inverseScale + 0.5), 1, 1 << 16)
+		// Upstream's `quant_dc * inv_global_scale_ + 0.5f` (and the quant-field form) is FMA-contracted.
+		quantDC = clamp1(
+			Int((0.5 as Float).addingProduct(dcQuant, inverseScale)), 1, 1 << 16)
 
-		uniformQuant = UInt8(clamp1(Int(q * inverseScale + 0.5), 1, Self.quantMax))
+		uniformQuant = UInt8(
+			clamp1(Int((0.5 as Float).addingProduct(q, inverseScale)), 1, Self.quantMax)
+		)
 
 		var xScale: UInt32 = 3
 		for step in [Float(2.5), 5.5, 9.5] where originalDistance > step {
