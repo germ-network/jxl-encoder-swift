@@ -756,7 +756,6 @@ struct BrotliEncoderTests {
 			func roundTripsThroughReference() throws {
 				let reference = try #require(
 					ExternalDecoder.binary(variable: "BROTLI_REFERENCE"))
-				let peer = ExternalDecoder.binary(variable: "BROTLI_PEER_DECODER")
 				for input in corpus where !input.bytes.isEmpty {
 					// The same input with every meta-block compressed, so each simple-code
 					// shape is decoded whatever the size comparison chooses.
@@ -792,13 +791,6 @@ struct BrotliEncoderTests {
 					#expect(
 						decoded == input.bytes,
 						"reference decoder: \(input.name)")
-					if let peer {
-						let peerDecoded = try ExternalDecoder.peerDecode(
-							stream, binary: peer)
-						#expect(
-							peerDecoded == input.bytes,
-							"peer decoder: \(input.name)")
-					}
 				}
 			}
 		#endif

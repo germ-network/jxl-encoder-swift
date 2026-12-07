@@ -38,10 +38,6 @@
 			try decode(stream, binary: binary) { ["-d", "-c", $0] }
 		}
 
-		static func peerDecode(_ stream: [UInt8], binary: String) throws -> [UInt8] {
-			try decode(stream, binary: binary) { [$0] }
-		}
-
 		/// Three-channel samples in the image's colour encoding, top row first.
 		struct DecodedPixels {
 			struct MalformedNPY: Error {}

@@ -5,10 +5,13 @@ import Foundation
 /// so the provenance tests read them from the source tree.
 enum RepositoryLayout {
 	static var root: URL {
-		let file = URL(fileURLWithPath: #filePath).standardizedFileURL
+		// Resolved so callers can strip `root.path` from enumerated URLs, which
+		// resolve the same way, under a symlinked checkout (/tmp -> /private/tmp).
+		let file = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
 		let workingDirectory = URL(
 			fileURLWithPath: FileManager.default.currentDirectoryPath,
-			isDirectory: true)
+			isDirectory: true
+		).resolvingSymlinksInPath()
 		for start in [file.deletingLastPathComponent(), workingDirectory] {
 			var directory = start
 			while directory.path != directory.deletingLastPathComponent().path {

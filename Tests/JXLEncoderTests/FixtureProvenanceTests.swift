@@ -29,8 +29,8 @@ struct FixtureProvenanceTests {
 				{
 					continue
 				}
-				let rel = fileURL.path.replacingOccurrences(
-					of: root.path + "/", with: "")
+				let rel = fileURL.resolvingSymlinksInPath().path
+					.replacingOccurrences(of: root.path + "/", with: "")
 				diskFixtures.append(rel)
 			}
 		}

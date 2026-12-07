@@ -3,7 +3,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-HARNESS="${PIXEL_MODEL_HARNESS:-$ROOT/plans/pixel-model/reference-selected/jxl-harness}"
+HARNESS="${PIXEL_MODEL_HARNESS:-$HERE/build/harness/jxl-harness}"
 OUT="$ROOT/Tests/JXLEncoderTests/Fixtures/semantic/e4_pixel_block_model_ties.sem"
 COUNTS="${TMPDIR:-/tmp}/e4_pixel_block_model_ties.counts"
 python3 - "$COUNTS" <<'PY'

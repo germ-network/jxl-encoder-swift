@@ -75,7 +75,7 @@ Reference/build.sh [DIR]
 ```
 
 This builds three binaries and generates the revision report into `Reference/build/`:
-- **`cjxl`** (Release): the reference encoder used for corridor tests (`cjxl -e 4`).
+- **`cjxl`** (Release): the reference encoder (`cjxl -e 4`).
 - **`djxl`** (Release): the release reference decoder.
 - **`djxl-dbg`** (Debug): the debug reference decoder with assertion logging enabled.
 - **`REVISION.txt`**: records the git commit, tag, date, compiler version, and build flags.
@@ -121,9 +121,12 @@ Any version mismatch causes `make_jpeg_fixtures.sh` to abort.
 
 ## Internal reference harness
 
-Set `JPEG_PREFIX` to the pinned libjpeg-turbo 3.2.1 installation, then run
-`Reference/build-harness.sh` and `Reference/harness/test-harness.sh`. The build
-checks `include/jconfig.h` and links `lib/libjpeg.dylib` from that prefix.
+Set `JPEG_PREFIX` to the pinned libjpeg-turbo 3.2.1 installation (it defaults
+to Homebrew's `jpeg-turbo`), then run `Reference/build-harness.sh` and
+`Reference/harness/test-harness.sh`. The build checks `include/jconfig.h` and
+links `lib/libjpeg.dylib` from that prefix. It builds `jxl-harness`,
+`jxl-ans-histogram-probe`, `jxl-skcms-goldens`, `jxl-icc-detect` and the pinned
+`libjxl/tools/cjxl` and `libjxl/tools/djxl`.
 The build adds the pinned checkout as a CMake subproject, links its internal
 libraries, and writes all build output to `Reference/build/harness/`. It never
 patches or writes into the checkout; pin-check runs before and after building.
@@ -154,3 +157,51 @@ checks malformed padding, stream-boundary, and final-ANS-state mutations.
 `Reference/harness/test-harness.sh` runs this receipt gate after building the
 harness. The Swift tests separately bind current `SectionWriter` output bytes
 and bit counts to the same committed receipts.
+
+## Local gate run
+
+Of the gates below, CI runs only the `DJXL_REFERENCE` and `BROTLI_REFERENCE`
+suites, on Linux. Every gated Swift test reads its tool from the environment and
+is reported as skipped, not passed, when the variable is unset. Run them all
+locally on macOS after building the harness:
+
+```bash
+export LIBJXL_DIR=<pinned libjxl checkout>
+Reference/build-harness.sh
+Reference/make_corpus.sh
+H="$PWD/Reference/build/harness"
+JXL_HARNESS_PATH="$H/jxl-harness" JXL_DJPEG_PATH="$(brew --prefix jpeg-turbo)/bin/djpeg" \
+	DJXL_REFERENCE="$H/libjxl/tools/djxl" BROTLI_REFERENCE="$(command -v brotli)" \
+	swift test
+Reference/harness/test-harness.sh
+Reference/semantic-crosscheck.sh
+Reference/regenerate-fixtures.sh
+```
+
+| Variable | Gates |
+|---|---|
+| `JXL_HARNESS_PATH` | Native suites (ModularDC, CoeffOrder, JPEGRecompression, JPEGReconstruction, NativeContextMap) and `CorpusParityTests`. The `libjxl/tools/djxl` beside the harness decodes for CoeffOrder and corpus parity. |
+| `JXL_REQUIRE_NATIVE_INTEROP=1` | `NativeContextMapInteropTests` fail instead of skipping when the harness is missing or not executable. |
+| `JXL_DJPEG_PATH` | With the harness, the grayscale JPEG pixel check in `CoeffOrderNativeIntegrationTests` (libjpeg-turbo `djpeg`). |
+| `JXL_CROSSCHECK_DIR` | `SemanticCrossCheckTests` and `EntropyReferenceTests.streamingLayoutMatchesReferenceAboveEightGroups`. `Reference/semantic-crosscheck.sh` sets it; don't set it by hand. `jpeg-cfl-crosscheck.sh` and `jpeg-sharpness-crosscheck.sh` set `JXL_CFL_*`, `JXL_RGB_*` and `JXL_SHARPNESS_*` the same way. |
+| `DJXL_REFERENCE` | Decode gates: `PixelDecodeGateTests`, `JXLContainerTests`, `ImageHeaderReferenceTests`, `ICCFamilyFixtureTests`. |
+| `BROTLI_REFERENCE` | `brotli` round trips in `BrotliEncoderTests` and `JPEGReconstructionTests`. |
+
+Linux CI sets `DJXL_REFERENCE` and `BROTLI_REFERENCE` to Ubuntu's packages. That
+djxl is libjxl 0.7.0, so it is evidence only that an independent decoder
+accepts the output. Reconstruction evidence uses the pinned djxl at `a7a9c787`
+(`$H/libjxl/tools/djxl`).
+
+`CorpusParityTests` encodes the six corpus images at nine distances (0.5 to 10)
+with Swift and with `jxl-harness encode` (libjxl's API at effort 4), and
+recompresses the two corpus JPEGs with each. Cases must be byte-identical. The
+exceptions are the rows in `Reference/corpus-parity-divergences.tsv`, each with
+a reason and a pixel bound. A listed case must still differ, decode to the same
+semantic dump apart from section placement, and stay within its bound; delete
+its row once it is byte-identical. The corpus is drawn through CoreGraphics, so
+the suite runs on macOS only and takes a few minutes.
+
+`Reference/regenerate-fixtures.sh` reruns every `Reference/make_*.sh` in place
+and fails if any committed fixture or provenance row changes. A new generator
+joins it by running with no arguments; the script's `exceptions` list covers
+the rest.
