@@ -8,10 +8,6 @@
 // Usage:
 //   swift make_corpus.swift normalize <input-image> <out-dir> <name>
 //   swift make_corpus.swift gradient <out-dir>
-//   swift make_corpus.swift compare <reference-image> <decoded-image>
-//
-// `compare` prints "<width> <height> <mean absolute error>" over the RGB
-// channels in 0-255, after redrawing both images exactly as `normalize` does.
 
 import CoreGraphics
 import Foundation
@@ -77,20 +73,6 @@ case "gradient":
 		gradient, start: .zero, end: CGPoint(x: size, y: size), options: [])
 	writePNG(context.makeImage()!, to: "\(outDir)/gradient.png")
 	print("gradient: \(size)x\(size)")
-
-case "compare":
-	let reference = redraw(CommandLine.arguments[2])
-	let decoded = redraw(CommandLine.arguments[3])
-	guard reference.width == decoded.width, reference.height == decoded.height else {
-		FileHandle.standardError.write(Data("dimension mismatch\n".utf8))
-		exit(1)
-	}
-	var total = 0
-	for i in 0..<reference.bytes.count where i % 4 != 3 {
-		total += abs(Int(reference.bytes[i]) - Int(decoded.bytes[i]))
-	}
-	let samples = reference.width * reference.height * 3
-	print(reference.width, reference.height, Double(total) / Double(samples))
 
 default:
 	FileHandle.standardError.write(Data("unknown mode\n".utf8))
