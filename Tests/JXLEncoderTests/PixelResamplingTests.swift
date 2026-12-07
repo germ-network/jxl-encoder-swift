@@ -79,9 +79,10 @@ struct PixelResamplingTests {
 			PaddedStripe(
 				width: 24, height: 24,
 				planes: [asymmetric, asymmetric, asymmetric]))
+		// The kernel sum is FMA-contracted, matching libjxl's arm64 build.
 		#expect(
 			asymmetricResult.planes[0][6 * asymmetricResult.width + 6].bitPattern
-				== 0xBF20_2D23)
+				== 0xBF20_2D22)
 	}
 
 	@Test
