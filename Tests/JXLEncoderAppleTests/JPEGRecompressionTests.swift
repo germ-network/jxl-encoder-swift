@@ -42,7 +42,8 @@
 				let source = try Self.fixture(name)
 				let output = try JXLEncoderApple.encode(data: source)
 				#expect(
-					JXLEncoderApple.recompressedJPEG(source) == output,
+					JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil)
+						== output,
 					"\(name)")
 				#expect(
 					Self.colorModel(output) == Self.colorModel(source),
@@ -234,12 +235,16 @@
 
 		@Test("recompressible fixtures take the transcode", arguments: recompressible)
 		func takesTranscode(name: String) throws {
-			#expect(JXLEncoderApple.recompressedJPEG(try Self.fixture(name)) != nil)
+			#expect(
+				JXLEncoderApple.recompressedJPEG(
+					try Self.fixture(name), maxPixelSize: nil) != nil)
 		}
 
 		@Test("unsupported fixtures decline it", arguments: mustFallBack)
 		func declinesTranscode(name: String) throws {
-			#expect(JXLEncoderApple.recompressedJPEG(try Self.fixture(name)) == nil)
+			#expect(
+				JXLEncoderApple.recompressedJPEG(
+					try Self.fixture(name), maxPixelSize: nil) == nil)
 		}
 
 		/// Declining must not mean failing: the pixel path still has to produce a
@@ -260,7 +265,7 @@
 		@Test("a size cap forces the pixel path")
 		func thumbnailBypassesTranscode() throws {
 			let source = try Self.fixture("hopper_444")
-			#expect(JXLEncoderApple.recompressedJPEG(source) != nil)
+			#expect(JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil) != nil)
 			let encoded = try JXLEncoderApple.encode(data: source, maxPixelSize: 64)
 			let decoded = try #require(Self.samples(encoded))
 			#expect(max(decoded.width, decoded.height) == 64)
@@ -288,7 +293,7 @@
 		@Test("RGB with uniform non-1x1 sampling falls back to the pixel path")
 		func rgbUniformSamplingFallsBack() throws {
 			let source = try Self.fixture("rgb_uniform_2x1")
-			#expect(JXLEncoderApple.recompressedJPEG(source) == nil)
+			#expect(JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil) == nil)
 			let encoded = try JXLEncoderApple.encode(data: source)
 			let decoded = try #require(Self.samples(encoded))
 			#expect(decoded.width == 64 && decoded.height == 64)
@@ -299,9 +304,10 @@
 		@Test("non-JPEG input skips the transcode")
 		func nonJPEGSkipped() throws {
 			#expect(
-				JXLEncoderApple.recompressedJPEG(Data([0x89, 0x50, 0x4E, 0x47]))
+				JXLEncoderApple.recompressedJPEG(
+					Data([0x89, 0x50, 0x4E, 0x47]), maxPixelSize: nil)
 					== nil)
-			#expect(JXLEncoderApple.recompressedJPEG(Data()) == nil)
+			#expect(JXLEncoderApple.recompressedJPEG(Data(), maxPixelSize: nil) == nil)
 		}
 
 		// MARK: - Multi-group geometry
@@ -359,7 +365,8 @@
 		@Test("multi-group subsampled JPEGs recompress correctly", arguments: [600, 2200])
 		func multiGroupFidelity(size: Int) throws {
 			let source = Self.checkerboardJPEG(size: size)
-			let encoded = try #require(JXLEncoderApple.recompressedJPEG(source))
+			let encoded = try #require(
+				JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil))
 			let error = try Self.meanError(encoded, against: source)
 			#expect(error < 2.5, "\(size)x\(size): mean absolute error \(error)")
 		}
@@ -395,7 +402,8 @@
 			arguments: recompressible.filter { $0 != "hopper_gray_odd" })
 		func fidelity(name: String) throws {
 			let source = try Self.fixture(name)
-			let encoded = try #require(JXLEncoderApple.recompressedJPEG(source))
+			let encoded = try #require(
+				JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil))
 			let error = try Self.meanError(encoded, against: source)
 			#expect(error < 2.5, "\(name): mean absolute error \(error)")
 		}
@@ -409,7 +417,8 @@
 			arguments: ["hopper_444", "hopper_422"])
 		func publicEntryPointRecompresses(name: String) throws {
 			let source = try Self.fixture(name)
-			let direct = try #require(JXLEncoderApple.recompressedJPEG(source))
+			let direct = try #require(
+				JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil))
 			let viaEncode = try JXLEncoderApple.encode(data: source)
 			#expect(viaEncode == direct)
 		}
@@ -542,7 +551,8 @@
 		@Test("a rotated JPEG recompresses and keeps its orientation", arguments: 1...8)
 		func rotatedRecompresses(orientation: Int) throws {
 			let source = try Self.orientedJPEG(orientation: orientation)
-			let recompressed = try #require(JXLEncoderApple.recompressedJPEG(source))
+			let recompressed = try #require(
+				JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil))
 			let encoded = try JXLEncoderApple.encode(data: source)
 			#expect(encoded == recompressed)
 			#expect(Self.orientationTag(encoded) == orientation)
@@ -605,7 +615,8 @@
 			arguments: profiled)
 		func profiledDecodeMatchesColorManagedSource(name: String) throws {
 			let source = try Self.fixture(name)
-			let output = try #require(JXLEncoderApple.recompressedJPEG(source))
+			let output = try #require(
+				JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil))
 			let error = try Self.meanError(output, against: source, in: Self.displayP3)
 			#expect(error < 2.5, "\(name): mean absolute error \(error)")
 		}
@@ -617,8 +628,10 @@
 			let source = try Self.fixture(name)
 			let stripped = Self.withoutICC(source)
 			#expect(stripped != source)
-			let output = try #require(JXLEncoderApple.recompressedJPEG(source))
-			let control = try #require(JXLEncoderApple.recompressedJPEG(stripped))
+			let output = try #require(
+				JXLEncoderApple.recompressedJPEG(source, maxPixelSize: nil))
+			let control = try #require(
+				JXLEncoderApple.recompressedJPEG(stripped, maxPixelSize: nil))
 			let error = try Self.meanError(output, against: source, in: Self.displayP3)
 			let controlError = try Self.meanError(
 				control, against: source, in: Self.displayP3)

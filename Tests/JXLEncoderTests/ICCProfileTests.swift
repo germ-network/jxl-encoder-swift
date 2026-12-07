@@ -679,7 +679,7 @@ struct ICCProfileTests {
 		}
 	}
 
-	/// skcms evaluates a cicp PQ/HLG curve only for a profile with colorants
+	/// skcms evaluates a cicp PQ/HLG curve only with `has_toXYZD50`
 	/// (skcms.cc:2852-2858), so an A2B-only profile whose cicp `ApplyCICP`
 	/// declines keeps its A2B: jxl-icc-detect at the pin reports these as
 	/// linear, as with no cicp. A cicp `ApplyCICP` applies is PQ or HLG there

@@ -294,7 +294,7 @@
 
 		/// `Encoder.recompressJPEG` when `data` starts with a JPEG SOI marker and
 		/// `maxPixelSize` leaves its declared size unchanged.
-		static func recompressedJPEG(_ data: Data, maxPixelSize: Int? = nil) -> Data? {
+		static func recompressedJPEG(_ data: Data, maxPixelSize: Int?) -> Data? {
 			guard data.count >= 2, data[data.startIndex] == 0xFF,
 				data[data.startIndex + 1] == 0xD8
 			else { return nil }  // not a JPEG; skip the parse entirely
