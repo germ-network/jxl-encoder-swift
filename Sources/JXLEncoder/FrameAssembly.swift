@@ -260,17 +260,16 @@ enum FrameAssembly {
 
 		for section in sections {
 			let size = Geometry.divCeil(section.bitsWritten, 8)
-			if let entry = tocEntry(size: size) {
-				writer.write(2, UInt64(entry.selector))
-				writer.write(entry.bits, UInt64(entry.value))
-			}
+			let entry = tocEntry(size: size)
+			writer.write(2, UInt64(entry.selector))
+			writer.write(entry.bits, UInt64(entry.value))
 		}
 		writer.zeroPadToByte()
 	}
 
 	/// The TOC entry for a section of `size` bytes: a two-bit selector, then
 	/// `value` in `bits` bits, counted from the selected band's offset.
-	static func tocEntry(size: Int) -> (selector: Int, bits: Int, value: Int)? {
+	static func tocEntry(size: Int) -> (selector: Int, bits: Int, value: Int) {
 		var offset = 0
 		for (selector, bits) in [10, 14, 22, 30].enumerated() {
 			if size < offset + (1 << bits) {
@@ -278,7 +277,7 @@ enum FrameAssembly {
 			}
 			offset += 1 << bits
 		}
-		return nil
+		preconditionFailure("section of \(size) bytes exceeds the largest TOC band")
 	}
 
 	/// Concatenates the sections behind their table of contents.

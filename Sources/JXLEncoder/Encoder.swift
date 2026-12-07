@@ -150,15 +150,14 @@ public enum Encoder {
 			// Keep the group's XYB so the AC pass sees the same values.
 			let rowOffset =
 				ty * Geometry.tileDimInBlocks * Geometry.blockDim
+			precondition(
+				padded.width <= paddedWidth
+					&& rowOffset + padded.height
+						<= groupDim.heightInBlocks * Geometry.blockDim,
+				"XYB stripe does not fit its AC group")
 			for c in 0..<3 {
 				for y in 0..<padded.height {
 					let destRow = (rowOffset + y) * paddedWidth
-					guard
-						destRow + padded.width
-							<= xybPlanes[c].count
-					else {
-						continue
-					}
 					for x in 0..<padded.width {
 						xybPlanes[c][destRow + x] =
 							padded.planes[c][
@@ -318,12 +317,14 @@ public enum Encoder {
 
 			for by in 0..<output.heightInBlocks {
 				for bx in 0..<output.widthInBlocks {
+					precondition(
+						blockX0 + bx < dcData[index].widthInBlocks
+							&& blockY0 + by
+								< dcData[index].heightInBlocks,
+						"AC group overruns its DC group")
 					let target =
 						(blockY0 + by) * dcData[index].widthInBlocks
 						+ blockX0 + bx
-					guard target < dcData[index].rawQuantField.count else {
-						continue
-					}
 					dcData[index].rawQuantField[target] =
 						output.quantField[by * output.widthInBlocks + bx]
 					for c in 0..<3 {
@@ -630,13 +631,13 @@ extension Encoder {
 		into destination: inout [Int32], destWidth: Int, destHeight: Int,
 		x0: Int, y0: Int
 	) {
+		precondition(
+			x0 + width <= destWidth && y0 + height <= destHeight,
+			"group DC overruns its DC group plane")
 		for by in 0..<height {
-			let destY = y0 + by
-			guard destY < destHeight else { continue }
 			for bx in 0..<width {
-				let destX = x0 + bx
-				guard destX < destWidth else { continue }
-				destination[destY * destWidth + destX] = source[by * width + bx]
+				destination[(y0 + by) * destWidth + x0 + bx] =
+					source[by * width + bx]
 			}
 		}
 	}

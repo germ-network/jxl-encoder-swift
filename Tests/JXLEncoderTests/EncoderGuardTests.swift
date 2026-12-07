@@ -17,7 +17,7 @@ struct EncoderGuardTests {
 			(4_211_712, 3, 30, 0), (largest, 3, 30, (1 << 30) - 1),
 		]
 		for row in expected {
-			let entry = try #require(FrameAssembly.tocEntry(size: row.size))
+			let entry = FrameAssembly.tocEntry(size: row.size)
 			#expect(
 				entry == (row.selector, row.bits, row.value),
 				"size \(row.size)")
@@ -35,10 +35,12 @@ struct EncoderGuardTests {
 		@Test("an oversized XYB stripe traps")
 		func computeACGroupTrapsOnOversizedStripe() async {
 			await #expect(processExitsWith: .failure) {
+				// Twice the group's width: each row wraps onto the next rather
+				// than leaving the array.
 				let wide = PaddedStripe(
-					width: 16, height: 8,
+					width: 16, height: 4,
 					planes: [[Float]](
-						repeating: [Float](repeating: 0, count: 16 * 8),
+						repeating: [Float](repeating: 0, count: 16 * 4),
 						count: 3))
 				_ = Encoder.computeACGroup(
 					xybAt: { _ in wide }, dim: ImageDim(width: 8, height: 8),
@@ -74,8 +76,10 @@ struct EncoderGuardTests {
 		func copyGroupDCTrapsOnOverrun() async {
 			await #expect(processExitsWith: .failure) {
 				var destination = [Int32](repeating: 0, count: 2 * 2)
+				// Three blocks across a two-block plane: the third wraps onto the
+				// next row rather than leaving the array.
 				Encoder.copyGroupDC(
-					[Int32](repeating: 1, count: 3 * 3), width: 3, height: 3,
+					[Int32](repeating: 1, count: 3), width: 3, height: 1,
 					into: &destination, destWidth: 2, destHeight: 2, x0: 0,
 					y0: 0)
 			}
