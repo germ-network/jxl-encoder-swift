@@ -187,6 +187,8 @@ extension ACGroupEncoder {
 		blockProvider: (Int, Int, Int) throws -> [Int32]
 	) rethrows {
 		let subsampling = transcode.subsampling
+		let lumaBlocksPerLine = transcode.blocksPerLine(channel: 1)
+		let lumaBlocksPerColumn = transcode.blocksPerColumn(channel: 1)
 		// Nonzero-neighbour bookkeeping runs over the coded block grid, which
 		// rounds up; the DC planes use the decoder's floor. They are separate
 		// numbers and mixing them misplaces DC on an odd block count.
@@ -251,14 +253,20 @@ extension ACGroupEncoder {
 								block[0], channel: channel))
 				}
 
-				// Every channel's context at this position shares the same
-				// bucket: it comes from luma's own DC value, read once here,
-				// not resampled per channel (confirmed at the source —
-				// `row_qdc[bx]` is indexed by the full-resolution position).
+				// Every channel at this full-resolution position shares one
+				// bucket, taken from luma at luma's own subsampled position —
+				// also where luma codes no block, as when luma is the
+				// subsampled component (libjxl DequantDC reads
+				// `quant_row_y[x >> HShift(1)]` on row `y >> VShift(1)`).
+				let lumaX = subsampling.subsampledX(
+					channel: 1, blockX: blockX0 + bx)
+				let lumaY = subsampling.subsampledY(
+					channel: 1, blockY: blockY0 + by)
+				let lumaDC =
+					lumaX < lumaBlocksPerLine && lumaY < lumaBlocksPerColumn
+					? transcode.dc(channel: 1, x: lumaX, y: lumaY) : 0
 				let dcBucket = blockContextMap.bucket(
-					dc: quantized[1].isEmpty
-						? 0 : transcode.codedDC(quantized[1][0], channel: 1)
-				)
+					dc: transcode.codedDC(lumaDC, channel: 1))
 
 				for channel in ACTokenizer.channelOrder {
 					guard

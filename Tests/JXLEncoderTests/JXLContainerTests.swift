@@ -419,6 +419,7 @@ struct JPEGCodestreamSplitTests {
 			"hopper_420_sof1", "semantic/jpeg_flower_513x267_420",
 			"small_422", "scan_422_21",
 			"small_440", "scan_440_12", "semantic/jpeg_flower_513x267_440",
+			"semantic/jpeg_tiles_736x720_luma_subsampled",
 			"hopper_gray_odd", "hopper_gray_2x2_odd",
 			"rgb_color", "rgb_coded_dc",
 			"display_p3_profile", "p3_desc4_profile", "p3_desc1000_profile_420",
