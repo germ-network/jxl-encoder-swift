@@ -156,8 +156,8 @@ public enum JPEGBlockContextMap {
 	}
 
 	/// Port of `kDCThresholdDist` (entropy_coder.h): the 4-way selector code
-	/// DC thresholds are written with. `kQFThresholdDist` has no counterpart
-	/// here — qf_thresholds is always empty for a JPEG transcode.
+	/// DC thresholds are written with. Pixel frames write qf_thresholds with
+	/// `QuantThresholdCoder` (`kQFThresholdDist`); a JPEG transcode writes none.
 	enum ThresholdCoder {
 		static func write(_ value: UInt32, writer: inout BitWriter) {
 			let (selector, bits, offset): (UInt64, Int, UInt32) =
