@@ -142,6 +142,14 @@ struct TreeLearnerTests {
 		#expect(sawTwoDCGroups)
 	}
 
+	/// A split whose cost difference is below the rounding of a different
+	/// 4-lane reduction order, so only libjxl's NEON order
+	/// (l0 + l1) + (l2 + l3) reproduces libjxl's tree.
+	@Test(
+		"near-tie fixture learns libjxl's tree under its NEON reduction order",
+		.disabled("pending implementation"))
+	func nearTieFixtureMatchesLibjxl() throws {}
+
 	@Test("learned quant-table subtree matches libjxl for each tree fixture")
 	func learnedTreeMatchesReference() throws {
 		for name in Self.fixtureNames {
