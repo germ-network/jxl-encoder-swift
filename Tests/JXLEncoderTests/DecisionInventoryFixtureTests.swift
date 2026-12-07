@@ -119,22 +119,6 @@ struct DecisionInventoryFixtureTests {
 		#expect(DecisionInventory.columns.count == 14)
 	}
 
-	@Test("a cited source and consumed fixture cover a bounded witness")
-	func citedFixtureCoversBoundedWitness() {
-		for classification in ["faithful", "adapted"] {
-			let notes =
-				classification == "adapted"
-				? "Swift Float order retains source terms; low-order output deltas expected"
-				: "Source algorithm/config cited; bounded witness only"
-			#expect(
-				Self.check([
-					"classification": classification, "verification": "cited",
-					"notes": notes,
-					"fixture": Self.path,
-				]).isEmpty)
-		}
-	}
-
 	@Test(.enabled(if: PackageCheckout.isAvailable))
 	func histogramCostReferencesHaveTypedProofs() throws {
 		let inventory = try DecisionInventoryTests.committed()

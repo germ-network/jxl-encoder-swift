@@ -328,12 +328,10 @@ struct DecisionInventory {
 		case missing
 	}
 
-	/// A source review or consumed bounded fixture can support this row's claim.
-	static func isSettled(
-		classification: Classification, verification: Verification, hasFixture: Bool
-	) -> Bool {
+	/// Only a source review settles a row; a fixture covers just its finite witness.
+	static func isSettled(classification: Classification, verification: Verification) -> Bool {
 		(classification == .faithful || classification == .adapted)
-			&& (verification == .diffed || hasFixture)
+			&& verification == .diffed
 	}
 
 	/// Every rule violation except coverage, with each `fixture` reference
@@ -427,7 +425,6 @@ struct DecisionInventory {
 				)
 			}
 
-			var hasFixture = false
 			if row.fixture != "-" {
 				for text in row.fixture.components(separatedBy: ",") {
 					guard let reference = FixtureReference(text) else {
@@ -437,9 +434,7 @@ struct DecisionInventory {
 						continue
 					}
 					let status = fixtureStatus(reference)
-					if status == .verifies {
-						hasFixture = true
-					} else {
+					if status != .verifies {
 						add(
 							.fixtureReference, row,
 							"fixture \(text): \(status)")
@@ -454,8 +449,7 @@ struct DecisionInventory {
 			}
 			if let classification, let verification,
 				let message = Self.replacementShortfall(
-					classification, verification, hasFixture: hasFixture,
-					named: Set(named))
+					classification, verification, named: Set(named))
 			{
 				add(.replacementRequired, row, message)
 			}
@@ -574,13 +568,9 @@ struct DecisionInventory {
 	}
 
 	private static func replacementShortfall(
-		_ classification: Classification, _ verification: Verification, hasFixture: Bool,
-		named: Set<String>
+		_ classification: Classification, _ verification: Verification, named: Set<String>
 	) -> String? {
-		if isSettled(
-			classification: classification, verification: verification,
-			hasFixture: hasFixture)
-		{
+		if isSettled(classification: classification, verification: verification) {
 			return nil
 		}
 		return named.isEmpty

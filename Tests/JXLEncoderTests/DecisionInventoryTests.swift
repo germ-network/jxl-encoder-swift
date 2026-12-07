@@ -337,7 +337,7 @@ struct DecisionInventoryTests {
 		#expect(
 			DecisionInventory.isSettled(
 				classification: settledCase.classification,
-				verification: settledCase.verification, hasFixture: false)
+				verification: settledCase.verification)
 				== settledCase.settled)
 		var fields = [
 			"classification": settledCase.classification.rawValue,
@@ -352,6 +352,28 @@ struct DecisionInventoryTests {
 		for owner in DecisionInventory.replacementIssues.sorted() + ["GER-3389,GER-3617"] {
 			fields["replacement"] = owner
 			#expect(Self.check([Self.row(fields)]).isEmpty, "\(owner)")
+		}
+	}
+
+	@Test("a consumed fixture alone does not settle a cited row")
+	func fixtureAloneDoesNotSettleCitedRow() {
+		for classification in ["faithful", "adapted"] {
+			let inventory = DecisionInventory(
+				inventoryTSV: Self.header + "\n"
+					+ Self.row([
+						"classification": classification,
+						"verification": "cited",
+						"notes":
+							"Swift Float order retains source terms; low-order output deltas expected",
+						"fixture":
+							"Tests/JXLEncoderTests/Fixtures/semantic/example.sem#frame",
+					]) + "\n",
+				exemptTSV: Self.exemptHeader + "\n")
+			let violations = inventory.violations(
+				fileExists: { _ in true }, fixtureStatus: { _ in .verifies })
+			#expect(
+				violations.map(\.rule) == [.replacementRequired],
+				"\(classification)")
 		}
 	}
 
