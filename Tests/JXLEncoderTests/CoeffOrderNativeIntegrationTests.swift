@@ -215,7 +215,7 @@
 			"custom JPEG orders decode to the source coefficients",
 			.enabled(if: harness != nil))
 		func coefficientOrderSerializationDecodes() throws {
-			guard let harness = Self.harness else { return }
+			let harness = try #require(Self.harness)
 			for (name, expectedCustomChannels) in [
 				("small_422", 2), ("hopper_420_odd", 3),
 				("hopper_420_restart", 3),

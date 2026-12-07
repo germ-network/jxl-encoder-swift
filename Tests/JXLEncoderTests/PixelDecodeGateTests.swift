@@ -26,9 +26,10 @@
 			for (expected, actual) in zip(source.samples, decoded.samples) {
 				total += abs(Double(expected) - Double(actual) * 255)
 			}
-			// MAE on 0-255 is 10.89 with pinned djxl. Signalling the quant field one
-			// step off (it still decodes) gives 13.02.
+			// MAE on 0-255 is 10.89 on arm64 with pinned djxl. Signalling the quant
+			// field one step off (it still decodes) gives 13.02.
 			let mae = total / Double(source.samples.count)
+			print("level10ContainerDecodesWithDjxl: MAE \(mae)")
 			#expect(mae < 12, "MAE \(mae) against the source")
 		}
 
