@@ -70,8 +70,9 @@ jxl::Status WritePixelStages(const std::string& ppm_path,
   state.cparams.speed_tier = jxl::SpeedTier::kCheetah;
   state.cparams.butteraugli_distance = distance;
   JXL_RETURN_IF_ERROR(jxl::ParamsPostInit(&state.cparams));
-  if (state.cparams.resampling != 1 && full.num_dc_groups > 1) return false;
-  const bool streaming = state.cparams.resampling == 1 && full.num_groups > 8;
+  const bool resampled = state.cparams.resampling != 1;
+  if (resampled && full.num_dc_groups > 1) return false;
+  const bool streaming = !resampled && full.num_groups > 8;
   state.streaming_mode = streaming;
   JXL_ASSIGN_OR_RETURN(auto modular,
                        jxl::ModularFrameEncoder::Create(
@@ -83,8 +84,10 @@ jxl::Status WritePixelStages(const std::string& ppm_path,
     const size_t gy = dc_index / dc_groups_x;
     const size_t x0 = gx * full.dc_group_dim;
     const size_t y0 = gy * full.dc_group_dim;
-    const size_t xsize = std::min(full.dc_group_dim, width - x0);
-    const size_t ysize = std::min(full.dc_group_dim, height - y0);
+    // A resampled frame has one DC group whose patch is the whole image;
+    // frame_size stays in original pixels while dc_group_dim counts coded ones.
+    const size_t xsize = resampled ? width : std::min(full.dc_group_dim, width - x0);
+    const size_t ysize = resampled ? height : std::min(full.dc_group_dim, height - y0);
     state.streaming_mode = streaming;
     state.initialize_global_state = dc_index == 0;
     state.dc_group_index = dc_index;
@@ -247,7 +250,7 @@ int RunPixelStages(const std::vector<std::string>& args) {
 }
 
 const RegisterSubcommand kRegister(
-    {"pixel-stages", "<input.ppm> <reference.jxl> <ac.bin> <dc.bin> <out.sem>", RunPixelStages});
+    {"pixel-stages", "<input.ppm> <reference.jxl> <ac.bin> <dc.bin> <out.sem> [distance]", RunPixelStages});
 
 }  // namespace
 }  // namespace harness
