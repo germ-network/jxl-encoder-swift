@@ -395,8 +395,12 @@ enum HistogramCluster {
 		histograms.map { histogram in
 			var length = histogram.counts.count
 			while length > 0 && histogram.counts[length - 1] == 0 { length -= 1 }
-			let depths = HuffmanTree.createTree(
-				counts: histogram.counts, length: length, treeLimit: 15)
+			// With no symbol there is no tree to build (enc_ans.cc:640).
+			let depths =
+				length == 0
+				? []
+				: HuffmanTree.createTree(
+					counts: histogram.counts, length: length, treeLimit: 15)
 			let bits = HuffmanTree.convertBitDepthsToSymbols(
 				depth: depths, length: length)
 			// Pad back to the histogram's width; unused trailing symbols have depth 0.
