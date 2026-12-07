@@ -385,4 +385,6 @@ extension DistanceParamsTests {
 		}
 	}
 
+	@Test("the unclamped uniform quant stays below the storage limit", .disabled("pending"))
+	func unclampedUniformQuantStaysBelowStorageLimit() throws {}
 }

@@ -338,4 +338,7 @@ struct DCGroupSharpnessTests {
 				))
 		}
 	}
+
+	@Test("production JPEG DC groups signal zero sharpness", .disabled("pending"))
+	func jpegDCGroupsSignalZeroSharpness() throws {}
 }
