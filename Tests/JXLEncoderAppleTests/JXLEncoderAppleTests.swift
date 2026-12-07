@@ -9,6 +9,13 @@
 
 	@testable import JXLEncoderApple
 
+	private struct SerialRunner: ParallelRunner {
+		let maximumWorkers = 2
+		func run(iterations: Int, _ operation: @Sendable (Int) -> Void) {
+			for index in 0..<iterations { operation(index) }
+		}
+	}
+
 	/// The shim is the seam between ImageIO and the portable core, so these tests
 	/// close the loop: encode through it, then decode with ImageIO and check the
 	/// result is what went in.
@@ -102,6 +109,32 @@
 			let mean = Double(total) / Double(original.count)
 			#expect(mean < 3.0, "mean absolute error \(mean)")
 			#expect(worst < 40, "worst sample error \(worst)")
+		}
+
+		/// cjxl's default distance is 1 (cjxl_main.cc:692-696) except for GIF,
+		/// which it codes losslessly; every entry point here defaults to 1.
+		@Test("every entry point defaults to distance 1")
+		func defaultDistanceIsOne() async throws {
+			let image = Self.gradient(width: 96, height: 64)
+			let png = NSMutableData()
+			let destination = CGImageDestinationCreateWithData(
+				png, UTType.png.identifier as CFString, 1, nil)!
+			CGImageDestinationAddImage(destination, image, nil)
+			#expect(CGImageDestinationFinalize(destination))
+			let data = png as Data
+
+			let fromImage = try JXLEncoderApple.encode(image: image, distance: 1)
+			#expect(try JXLEncoderApple.encode(image: image) == fromImage)
+			#expect(try JXLEncoderApple.encode(image: image, distance: 1.5) != fromImage)
+			let fromData = try JXLEncoderApple.encode(data: data, distance: 1)
+			#expect(try JXLEncoderApple.encode(data: data) == fromData)
+			#expect(try await JXLEncoderApple.encodeConcurrently(data: data) == fromData)
+			#expect(try JXLEncoderApple.encode(data: data, distance: 1.5) != fromData)
+			if #available(iOS 18, macOS 15, *) {
+				let runner = SerialRunner()
+				#expect(try JXLEncoderApple.encode(image: image, runner: runner) == fromImage)
+				#expect(try JXLEncoderApple.encode(data: data, runner: runner) == fromData)
+			}
 		}
 
 		@Test("maxPixelSize caps the longest edge")
