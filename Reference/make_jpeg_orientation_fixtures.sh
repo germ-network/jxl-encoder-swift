@@ -5,12 +5,12 @@
 #
 #   Reference/make_jpeg_orientation_fixtures.sh [cjxl-binary]
 #
-# Defaults to Reference/build/cjxl (built by Reference/build.sh).
+# Defaults to the cjxl Reference/build-harness.sh builds.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$HERE/../Tests/JXLEncoderTests/Fixtures"
-CJXL="${1:-$HERE/build/cjxl}"
+CJXL="${1:-$HERE/build/harness/libjxl/tools/cjxl}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
