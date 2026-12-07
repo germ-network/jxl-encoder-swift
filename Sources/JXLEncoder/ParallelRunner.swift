@@ -18,9 +18,9 @@ extension Encoder {
 	static func computePixelGroups(
 		pixelFrame: PixelFrameInput, params: DistanceParams,
 		runner: any ParallelRunner, maximumWorkers: Int
-	) -> [ACGroupCompute] {
+	) throws -> [ACGroupCompute] {
 		let dim = pixelFrame.dim
-		return ParallelWork.drain(
+		return try ParallelWork.drain(
 			Array(0..<dim.groupCount), maximumWorkers: maximumWorkers,
 			runner: runner
 		) { index in
@@ -36,8 +36,8 @@ extension Encoder {
 		computes: consuming [ACGroupCompute], dim: ImageDim,
 		analysis: PixelFrameAnalysis,
 		runner: any ParallelRunner, maximumWorkers: Int
-	) -> [ACGroupOutput] {
-		ParallelWork.drain(
+	) throws -> [ACGroupOutput] {
+		try ParallelWork.drain(
 			consume computes, maximumWorkers: maximumWorkers, runner: runner
 		) { compute in
 			tokenizeACGroup(compute, analysis: analysis)
@@ -68,12 +68,12 @@ extension Encoder {
 		try ImageHeader.write(
 			width: image.width, height: image.height, to: &writer)
 		var sections = initialPixelSections(dim: dim)
-		let computes = Self.computePixelGroups(
+		let computes = try Self.computePixelGroups(
 			pixelFrame: pixelFrame, params: params, runner: runner,
 			maximumWorkers: maximumWorkers)
 		let analysis = analyzePixelFrame(
 			computes: computes, dim: dim, params: params)
-		let outputs = Self.tokenizePixelGroups(
+		let outputs = try Self.tokenizePixelGroups(
 			computes: consume computes, dim: dim, analysis: analysis,
 			runner: runner, maximumWorkers: maximumWorkers)
 		try finishPixelFrame(
