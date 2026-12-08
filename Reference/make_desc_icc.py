@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuilds Display-P3.icc with its 'desc' text repeated N times.
+"""Rebuilds a Display P3 profile (make_display_p3_icc.py) with its 'desc' text repeated N times.
 
 Usage: make_desc_icc.py <Display-P3.icc> <N> <out.icc> [seed prefix suffix]
 

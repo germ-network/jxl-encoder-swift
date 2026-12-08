@@ -188,7 +188,8 @@ add_detect icc_pq_hlg_gray_pq icc_pq_hlg_gray_pq "$FX/pq-gray-d65" pq
 add_detect icc_pq_hlg_rec2020_pq_scaled icc_pq_hlg_rec2020_pq_scaled "$FX/pq-rec2020-nocicp-scaled" pq
 add_detect icc_pq_hlg_rec2020_pq_unscaled icc_pq_hlg_rec2020_pq_unscaled "$FX/pq-rec2020-nocicp-unscaled" unknown
 add_detect icc_pq_hlg_rgb_e_srgb_pq_perturbed icc_pq_hlg_rgb_e_srgb_pq_perturbed "$FX/pq-rgb-e-srgb-perturbed" unknown
-add_detect display_p3 - "$FX/Display-P3" -
+python3 "$HERE/make_display_p3_icc.py" "$WORK/Display-P3.icc"
+add_detect display_p3 - "$WORK/Display-P3" -
 add_detect icc_rec2020_g24_v4 icc_rec2020_g24_v4 "$FX/Rec2020-g24-v4" -
 add_detect icc_srgb_v2_curv icc_srgb_v2_curv "$FX/sRGB-v2-nano" -
 add_detect icc_sgrey_v4_gray icc_sgrey_v4_gray "$FX/sGrey-v4" -

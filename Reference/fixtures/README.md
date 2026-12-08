@@ -1,8 +1,20 @@
 # Color profiles
 
-`Display-P3.icc` is the Display P3 profile distributed by the [ICC Display P3 registry](https://registry.color.org/rgb-registry/displayp3). The registry identifies Apple as the responsible organization and provides the profile. It is stored here so the test JPEG generator does not depend on a host's installed ColorSync profile.
+## Display P3
 
-SHA-256: `20789fdbea9835251a4f0796c8bf45cbd964896044886540da21ffc7457af0ab`
+`Reference/make_display_p3_icc.py` writes the Display P3 profile the test JPEGs carry. It is a v4 matrix/TRC profile computed from published constants: the DCI-P3 primaries, a D65 white adapted to the D50 PCS with Bradford (recorded in `chad`), and the sRGB transfer function as a parametric curve. The generators write it to a temporary directory, so the repository holds no copy of any distributed Display P3 profile. The `Display-P3-*.icc` profiles here are rebuilds of it by `make_desc_icc.py`, which `make_jpeg_fixtures.sh` describes.
+
+### Checking a real Display P3 profile
+
+`RealDisplayP3Tests` embeds a profile you supply in a JPEG, checks that it is admitted and recompresses, that pinned libjxl decodes the same profile bytes, and that libjxl reads them as P3 primaries, a D65 white and the sRGB transfer function. It is skipped unless `JXL_REAL_P3_ICC` is set, and CI does not set it. After `Reference/build-harness.sh`:
+
+```bash
+H="$PWD/Reference/build/harness"
+JXL_HARNESS_PATH="$H/jxl-harness" JXL_REAL_P3_ICC="/System/Library/ColorSync/Profiles/Display P3.icc" \
+	swift test --filter RealDisplayP3Tests
+```
+
+On macOS, use the ColorSync copy; elsewhere, download the profile from the [ICC Display P3 registry](https://registry.color.org/rgb-registry/displayp3). Copies differ: a ColorSync copy seen in testing is 536 bytes with SHA-256 `0ff6958f…`, and the registry copy has SHA-256 `20789fdb…`. Run it against both when the profile handling changes.
 
 ## ICC family profiles
 

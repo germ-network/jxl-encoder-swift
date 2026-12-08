@@ -186,6 +186,7 @@ Reference/regenerate-fixtures.sh
 | `JXL_CROSSCHECK_DIR` | `SemanticCrossCheckTests` and `EntropyReferenceTests.streamingLayoutMatchesReferenceAboveEightGroups`. `Reference/semantic-crosscheck.sh` sets it; don't set it by hand. `jpeg-cfl-crosscheck.sh` and `jpeg-sharpness-crosscheck.sh` set `JXL_CFL_*`, `JXL_RGB_*` and `JXL_SHARPNESS_*` the same way. |
 | `DJXL_REFERENCE` | Decode gates: `PixelDecodeGateTests`, `JXLContainerTests`, `ImageHeaderReferenceTests`, `ICCFamilyFixtureTests`. |
 | `BROTLI_REFERENCE` | `brotli` round trips in `BrotliEncoderTests` and `JPEGReconstructionTests`. |
+| `JXL_REAL_P3_ICC` | With the harness, `RealDisplayP3Tests` against a Display P3 profile the repository does not carry; see `Reference/fixtures/README.md`. |
 
 Linux CI sets `DJXL_REFERENCE` and `BROTLI_REFERENCE` to Ubuntu's packages. That
 djxl is libjxl 0.7.0, so it is evidence only that an independent decoder
