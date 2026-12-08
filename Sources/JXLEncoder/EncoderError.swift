@@ -12,6 +12,8 @@ public enum EncoderError: Error, Equatable, Sendable {
 	case invalidDistance(Float)
 	/// The requested number of parallel workers must be positive.
 	case invalidWorkerCount(Int)
+	/// A `ParallelRunner` returned before its iterations finished the work.
+	case incompleteParallelRun
 	/// DC preparation cannot represent a sample or residual safely.
 	case unsupportedDCRange
 	case pixelCountMismatch(expected: Int, actual: Int)

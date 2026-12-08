@@ -44,10 +44,15 @@ cp "$SCRATCH/distance_params.sem" "$OUT/distance_params.sem"
 cp "$SCRATCH/distance_filters.sem" "$OUT/distance_filters.sem"
 cp "$SCRATCH/dc_boundary.sem" "$OUT/dc_boundary.sem"
 cp "$SCRATCH/dc_boundary.ppm" "$OUT/dc_boundary.ppm"
-for name in flower_1024 pixel_lifecycle_2057x521; do
-  "$HARNESS" encode "$OUT/$name.ppm" 1 "$SCRATCH/$name.jxl"
+FLOWER="$LINKED/testdata/jxl/flower/flower.pnm"
+python3 "$HERE/crop_ppm.py" "$FLOWER" "$OUT/flower_cfl_dc_d2_48x24.ppm" 1816 296 48 24
+python3 "$HERE/crop_ppm.py" "$FLOWER" "$OUT/flower_resampled_d10_48x48.ppm" 1904 272 48 48
+for spec in flower_1024:1 pixel_lifecycle_2057x521:1 flower_cfl_dc_d2_48x24:2 flower_resampled_d10_48x48:10; do
+  name="${spec%%:*}"
+  distance="${spec##*:}"
+  "$HARNESS" encode "$OUT/$name.ppm" "$distance" "$SCRATCH/$name.jxl"
   "$HARNESS" pixel-stages "$OUT/$name.ppm" "$SCRATCH/$name.jxl" \
-    "$SCRATCH/$name.ac.bin" "$SCRATCH/$name.dc.bin" "$SCRATCH/$name.stages.sem"
+    "$SCRATCH/$name.ac.bin" "$SCRATCH/$name.dc.bin" "$SCRATCH/$name.stages.sem" "$distance"
   cp "$SCRATCH/$name.ac.bin" "$OUT/$name.ac.bin"
   cp "$SCRATCH/$name.dc.bin" "$OUT/$name.dc.bin"
   cp "$SCRATCH/$name.stages.sem" "$OUT/$name.stages.sem"

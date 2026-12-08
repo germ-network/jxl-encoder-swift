@@ -2,8 +2,9 @@
 //  JPEGHuffman.swift
 //  JXLEncoder
 //
-//  Huffman tables and the entropy-coded bit reader for baseline JPEG —
-//  ISO/IEC 10918-1 Annex F.
+//  Huffman tables and the entropy-coded bit reader for baseline JPEG: tables
+//  from a DHT segment as ISO/IEC 10918-1 C.2 derives them, read as F.2.2.3 to
+//  F.2.2.5 decode.
 //
 
 /// Two-level lookup built from a DHT segment's per-length code counts.

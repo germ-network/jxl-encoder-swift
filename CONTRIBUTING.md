@@ -2,26 +2,21 @@
 
 Contributions are welcomed and encouraged, within a deliberately narrow scope.
 
-## Scope
+## What fits
 
-**This package is a reimplementation, not a new encoder.** It follows
-[libjxl](https://github.com/libjxl/libjxl) at one pinned version (`v0.12.0`)
-and configuration (`cjxl -e 4`), reproducing published algorithms and bitstream
-decisions in Swift and making **no novel contributions** to the JPEG XL format
-or to the coding techniques it uses.
-
-Where this port and libjxl disagree, libjxl is right and this is a bug. Gates
-run against the pinned `cjxl -e 4` binary (decode-exactness, size corridor,
-quality metrics) and against committed fixtures whose origin is recorded in
-`Reference/provenance.tsv`.
+This package reimplements one pinned libjxl configuration; the README's
+[Scope](README.md#scope) defines it. Where this port and libjxl disagree, libjxl
+is right and this is a bug. The gates that check this are described under
+[Development](README.md#development).
 
 So the contributions that fit are:
 
 - **Closing gaps against the reference** — a stage not yet ported, a case it
   handles and this does not, a place the output diverges.
 - **Correctness, safety and portability** — bugs, memory behaviour, keeping the
-  core free of platform dependencies, keeping output deterministic across
-  architectures.
+  core free of platform dependencies, following the pinned arm64 build's
+  floating-point behaviour on every target (see
+  [Determinism](README.md#determinism)).
 - **Tests, tooling and documentation**, especially anything that makes a
   divergence from the reference easier to find.
 
@@ -43,11 +38,11 @@ well. For more, see the [Code of Conduct](./CODE_OF_CONDUCT.md)
 ## Reporting Bugs
 
 Reporting bugs is a great way for anyone to help improve these libraries.
-Please report them using [Github Issues](./issues)
+Please report them using [Github Issues](https://github.com/germ-network/jxl-encoder-swift/issues)
 The open source Swift project uses GitHub Issues for tracking bugs.
 
 Because these libraries are under very active development, we receive a lot of bug reports.
-Before opening a new issue, take a moment to [browse our existing issues](./issues) to reduce the chance of reporting a duplicate.
+Before opening a new issue, take a moment to [browse our existing issues](https://github.com/germ-network/jxl-encoder-swift/issues) to reduce the chance of reporting a duplicate.
 
 ## Linting
 The repo has a .editorconfig and .swift-format setup. We use both swift

@@ -441,7 +441,8 @@ jxl::Status Witness(const std::string& jpeg_path, const std::string& jxl_path,
       }
       for (int threshold : block_map.dc_thresholds[1]) {
         threshold_equalities +=
-            input.channel[0].Row(y)[x] == threshold;
+            input.channel[0].Row(y >> cs.VShift(1))[x >> cs.HShift(1)] ==
+            threshold;
       }
     }
   }

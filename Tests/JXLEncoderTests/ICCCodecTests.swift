@@ -276,9 +276,9 @@ struct ICCCodecTests {
 			#expect(try Self.decode(ICCCodec.predict(profile)).bytes == profile)
 		}
 		let libjxlSizes = [
-			"display_p3_profile": 390, "p3_desc4_profile": 450,
-			"p3_desc1000_profile_420": 20_378, "p3_random40000_profile_420": 80_378,
-			"p3_desc3300_profile_420": 66_378,
+			"display_p3_profile": 398, "p3_desc4_profile": 458,
+			"p3_desc1000_profile_420": 20_387, "p3_random40000_profile_420": 80_387,
+			"p3_desc3300_profile_420": 66_387,
 		]
 		for (fixture, transformedSize) in libjxlSizes {
 			let stream = ICCCodec.predict(try Self.profile(fixture))
@@ -297,20 +297,21 @@ struct ICCCodecTests {
 				try Self.decode(ICCCodec.predict(profile)).predictions
 					== predictions)
 		}
-		// desc and cprt are mluc, then four XYZ, para with its parameters
-		// inserted, and sf32 with its matrix inserted (enc_icc_codec.cc:293, 401, 415, 425).
+		// desc and cprt are mluc, cprt's two padding bytes inserted, then four
+		// XYZ, para with its parameters inserted, and sf32 with its matrix
+		// inserted (enc_icc_codec.cc:293, 401, 415, 425).
 		#expect(
 			try Self.decode(ICCCodec.predict(Self.displayP3())).contentCommands == [
-				19, 2, 19, 2, 10, 10, 10, 10, 20, 1, 22, 1,
+				19, 2, 19, 2, 1, 10, 10, 10, 10, 20, 1, 22, 1,
 			])
 	}
 
 	@Test("the stream opens with varint profile size then varint command count")
 	func predictionStartsWithVarintSizeAndCommandCount() throws {
 		let profile = try Self.displayP3()
-		#expect(profile.count == 536)
+		#expect(profile.count == 540)
 		let stream = ICCCodec.predict(profile)
-		#expect(Array(stream.prefix(2)) == [0x98, 0x04])
+		#expect(Array(stream.prefix(2)) == [0x9C, 0x04])
 		let decoded = try Self.decode(stream)
 		#expect(stream[3] == 11, "the first command is the varint tag count + 1")
 		#expect(stream.count > 3 + decoded.commandCount)
@@ -328,10 +329,18 @@ struct ICCCodecTests {
 		for range in [0..<4, 8..<9, 12..<24, 36..<40, 41..<44, 68..<84] {
 			#expect(residual[range].allSatisfy { $0 == 0 }, "bytes \(range)")
 		}
+		var vendor = Builder()
+		vendor.setHeader(4, Builder.ascii("cmm1"))
+		vendor.setHeader(40, Builder.ascii("APPL"))
+		vendor.setHeader(80, Builder.ascii("cmm1"))
+		let vendorResidual = try Self.decode(ICCCodec.predict(vendor.bytes)).headerResidual
 		#expect(
-			profile[80..<84].elementsEqual("appl".utf8),
+			vendorResidual[80..<84].allSatisfy { $0 == 0 },
 			"creator predicted from the CMM")
-		#expect(residual[40] == UInt8(ascii: "A"), "platform's first byte is unpredicted")
+		#expect(
+			vendorResidual[40] == UInt8(ascii: "A"),
+			"platform's first byte is unpredicted")
+		#expect(vendorResidual[41..<44].allSatisfy { $0 == 0 }, "APPL completed from A")
 	}
 
 	@Test("a TRC shared by all three channels collapses to the shared-tag command")
@@ -406,7 +415,7 @@ struct ICCCodecTests {
 	func lz77MethodSwitchesAt16384() {
 		#expect(ICCCodec.lz77Method(transformedSize: 16_383) == .optimal)
 		#expect(ICCCodec.lz77Method(transformedSize: 16_384) == .lz77)
-		#expect(ICCCodec.lz77Method(transformedSize: 390) == .optimal)
+		#expect(ICCCodec.lz77Method(transformedSize: 398) == .optimal)
 	}
 
 	/// Forced prefix codes put LZ77 lengths at min_symbol 512, U32 selector 1
@@ -493,8 +502,23 @@ struct ICCCodecTests {
 		}
 	}
 
+	/// lumi, bkpt and kXYZ take the 20-byte size and tag-name predictions, the
+	/// three platforms the vendor completions of `ICCPredictHeader`, and the
+	/// 3-in/4-out mBA CLUT the tag-data paths. The expected streams are pinned
+	/// libjxl `PredictICC` output (Reference/make_icc_codec_fixtures.sh).
+	@Test(
+		"lumi, bkpt, kXYZ, platform and mBA profiles predict as libjxl does",
+		arguments: ["msft", "sgi", "sunw"])
+	func vendorAndTagPredictionsMatchLibjxl(name: String) throws {
+		let profile = try JPEGParserTests.fixture("icc_codec/\(name)", "icc")
+		let expected = try JPEGParserTests.fixture("icc_codec/\(name)", "predicted")
+		#expect(expected.count == 402, "pinned libjxl PredictICC size")
+		#expect(ICCCodec.predict(profile) == expected)
+		#expect(try Self.decode(expected).bytes == profile)
+	}
+
 	/// The reader checks at multiples of 65,536 decoded bytes, so the edge is
-	/// 256 coded bytes there (icc_codec.cc:399-403).
+	/// 256 coded bytes there (icc_codec.cc:400-404).
 	@Test("the reader's 256:1 check passes at exactly 256 coded bytes")
 	func readerAcceptanceBoundary() {
 		#expect(ICCCodec.readerAccepts(symbols: 65_536, bits: 2_048))

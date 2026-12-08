@@ -11,31 +11,26 @@
 		static var decoder: String? { ExternalDecoder.binary(variable: "DJXL_REFERENCE") }
 
 		@Test(
-			.enabled(if: decoder != nil),
-			arguments: [(2048, 256), (2304, 256), (2057, 257)])
-		func streamingOutputDecodesWithDjxl(size: (Int, Int)) throws {
-			let decoder = try #require(Self.decoder)
-			let (width, height) = size
-			let image = try ConcurrentEncodeTests.image(width: width, height: height)
-			let decoded = try ExternalDecoder.decodePixels(
-				try Encoder.encode(image, distance: 1), binary: decoder)
-			#expect(decoded.width == width)
-			#expect(decoded.height == height)
-			#expect(decoded.samples.allSatisfy { $0.isFinite })
-		}
-
-		@Test(
 			"djxl decodes the level 10 container a side over 2^18 produces",
 			.enabled(if: decoder != nil))
 		func level10ContainerDecodesWithDjxl() throws {
 			let decoder = try #require(Self.decoder)
 			let width = (1 << 18) + 1
+			let source = try JXLContainerTests.level10Image.get()
 			let bytes = try JXLContainerTests.level10Encoding.get()
 			#expect(bytes.starts(with: JXLSignature.container))
 			let decoded = try ExternalDecoder.decodePixels(bytes, binary: decoder)
-			#expect(decoded.width == width)
-			#expect(decoded.height == 8)
-			#expect(decoded.samples.allSatisfy { $0.isFinite })
+			try #require(decoded.width == width && decoded.height == 8)
+			try #require(decoded.samples.count == source.samples.count)
+			var total = 0.0
+			for (expected, actual) in zip(source.samples, decoded.samples) {
+				total += abs(Double(expected) - Double(actual) * 255)
+			}
+			// MAE on 0-255 is 10.89 on arm64 with pinned djxl. Signalling the quant
+			// field one step off (it still decodes) gives 13.02.
+			let mae = total / Double(source.samples.count)
+			print("level10ContainerDecodesWithDjxl: MAE \(mae)")
+			#expect(mae < 12, "MAE \(mae) against the source")
 		}
 
 		@Test(.enabled(if: decoder != nil))
@@ -381,7 +376,11 @@
 		/// under 2x the lower median full-group MAE + 4 on 0-255: the constants of
 		/// the seam bound in `encodedPixelDCDecodesAcrossGroups`, with the median group
 		/// in place of the overall MAE. It detects fewer than half the full groups
-		/// being misplaced. Smaller frames check dimensions and finiteness only.
+		/// being misplaced. The median full-group MAE must also stay under an
+		/// absolute cap, so a uniformly wrong reconstruction fails too: measured
+		/// medians are 2.04 (d1) and 4.98 (d3); signalling the quant field one step
+		/// off gives 4.46 and 6.80. Smaller frames check dimensions and finiteness
+		/// only.
 		@Test(.enabled(if: decoder != nil), arguments: placementCases)
 		func groupPlacement(_ placement: PlacementCase) throws {
 			let decoder = try #require(Self.decoder)
@@ -441,6 +440,8 @@
 				meanAbsoluteError(decodedValues, group: $0, sourceValues, group: $0)
 			}
 			let median = errors.sorted()[(errors.count - 1) / 2]
+			let medianCap: Double = placement.distance == 1 ? 3 : 6
+			#expect(median < medianCap, "median group MAE \(median)")
 			let bound = 2 * median + 4
 
 			var separation = Double.infinity

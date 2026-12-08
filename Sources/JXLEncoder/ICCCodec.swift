@@ -15,7 +15,7 @@ enum ICCCodec {
 
 	/// The transformed stream a decoder's `UnpredictICC` maps back to `icc`
 	/// byte for byte: varint size, varint command count, commands, then data.
-	/// Ports `PredictICC` (enc_icc_codec.cc:119-446).
+	/// Ports `PredictICC` (enc_icc_codec.cc:119-453).
 	static func predict(_ icc: [UInt8]) -> [UInt8] {
 		precondition(icc.count <= sizeLimit, "ICC profile is too large")
 		let size = icc.count
@@ -258,7 +258,7 @@ enum ICCCodec {
 	/// Whether libjxl's ICC reader accepts a stream that has decoded `symbols`
 	/// transformed bytes (a multiple of 65,536) from `bits` coded bits since
 	/// the length field. It fails any stream coded more than 256:1 at such a
-	/// point (icc_codec.cc:399-403), in float arithmetic.
+	/// point (icc_codec.cc:400-404), in float arithmetic.
 	static func readerAccepts(symbols: Int, bits: Int) -> Bool {
 		!(Float(symbols) > Float(bits) / 8 * 256)
 	}

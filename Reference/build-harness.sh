@@ -18,6 +18,9 @@ source "$PIN_FILE"
 TARGET_DIR="${1:-${LIBJXL_DIR:-$HOME/tmp/automation/libjxl-v0.12.0}}"
 OUT="$HERE/build/harness"
 JPEG_PREFIX="${JPEG_PREFIX:-}"
+if [ -z "$JPEG_PREFIX" ] && command -v brew >/dev/null; then
+	JPEG_PREFIX="$(brew --prefix jpeg-turbo 2>/dev/null || true)"
+fi
 if [ -z "$JPEG_PREFIX" ]; then
 	echo "Set JPEG_PREFIX to the pinned libjpeg-turbo 3.2.1 installation." >&2
 	exit 1
@@ -67,7 +70,9 @@ cmake -S "$HERE/harness" -B "$OUT" $CMAKE_FLAGS_RELEASE \
 	-DJPEG_INCLUDE_DIR="$JPEG_PREFIX/include" \
 	-DJPEG_LIBRARY_RELEASE="$JPEG_PREFIX/lib/libjpeg.dylib" \
 	${MAKE_FLAGS[@]+"${MAKE_FLAGS[@]}"} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON >/dev/null
-cmake --build "$OUT" --target jxl-harness cjxl jxl-skcms-goldens jxl-icc-detect -j"$NCPU" >/dev/null
+cmake --build "$OUT" --target jxl-harness cjxl djxl jxl-ans-histogram-probe \
+	jxl-skcms-goldens jxl-icc-detect -j"$NCPU" >/dev/null
 
 "$HERE/pin-check.sh" "$TARGET_DIR"
-echo "Built $OUT/jxl-harness, $OUT/jxl-skcms-goldens, $OUT/jxl-icc-detect and $OUT/libjxl/tools/cjxl"
+echo "Built jxl-harness, jxl-ans-histogram-probe, jxl-skcms-goldens, jxl-icc-detect,"
+echo "libjxl/tools/cjxl and libjxl/tools/djxl in $OUT"

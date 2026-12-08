@@ -29,6 +29,10 @@ struct JPEGSemanticCorpusEntry: Sendable, CustomTestStringConvertible {
 		("jpeg_flower_513x267_420", "jpeg_flower_513x267_420"),
 		("jpeg_flower_513x267_422", "ac_entropy_jpeg_2x1"),
 		("jpeg_flower_513x267_440", "jpeg_flower_513x267_440"),
+		(
+			"jpeg_tiles_736x720_luma_subsampled",
+			"jpeg_tiles_736x720_luma_subsampled"
+		),
 	].map { name, fixture in
 		JPEGSemanticCorpusEntry(name: name, jpegFixture: fixture)
 	}
@@ -87,7 +91,8 @@ struct JPEGSemanticCase: Sendable, CustomTestStringConvertible {
 			}
 		)
 		.union([
-			"Tests/JXLEncoderTests/Fixtures/semantic/distinct_quant_tables_context.sem#jpeg_context"
+			"Tests/JXLEncoderTests/Fixtures/semantic/distinct_quant_tables_context.sem#jpeg_context",
+			"Tests/JXLEncoderTests/Fixtures/semantic/jpeg_tiles_736x720_luma_subsampled_context.sem#jpeg_context",
 		])
 	}
 	static func contextWitnessContains(_ category: String, fixture: String) -> Bool {
@@ -229,7 +234,7 @@ struct JPEGSemanticFixtureTests {
 		"the JPEG corpus covers sampling, odd bounds and partial multigroup edges",
 	)
 	func jpegCorpusCoversSamplingAndEdges() throws {
-		#expect(JPEGSemanticCorpusEntry.all.count == 12)
+		#expect(JPEGSemanticCorpusEntry.all.count == 13)
 		#expect(JPEGSemanticCorpusEntry.rejectedJPEGFixtures == ["small_411"])
 		let sampling = Set(
 			try JPEGSemanticCorpusEntry.all.map {
@@ -239,7 +244,7 @@ struct JPEGSemanticFixtureTests {
 				)
 				.subsampling.channelMode
 			})
-		#expect(sampling.count >= 4)
+		#expect(sampling.count >= 5)
 		for (name, horizontal, vertical) in [
 			("jpeg_flower_513x267_420", 1, 1),
 			("jpeg_flower_513x267_422", 1, 0),
@@ -267,7 +272,7 @@ struct JPEGSemanticFixtureTests {
 		"JPEG corpus references cover applicable categories and exclude rejected inputs",
 	)
 	func jpegReferencesWellFormed() throws {
-		#expect(JPEGSemanticCase.references.count == 158)
+		#expect(JPEGSemanticCase.references.count == 172)
 		#expect(
 			Set(JPEGSemanticCorpusEntry.categories)
 				== SemanticDump.decoderObservableCategories)
@@ -404,9 +409,9 @@ struct JPEGSemanticFixtureTests {
 	}
 
 	@Test(
-		"JPEG tokens use full-resolution luma DC buckets at sampled chroma positions",
+		"JPEG tokens at sampled chroma positions share the luma DC bucket",
 	)
-	func jpegContextsUseFullResolutionLumaDCBuckets() throws {
+	func jpegContextsShareLumaDCBucketAtSampledChromaPositions() throws {
 		for suffix in ["420", "422", "440"] {
 			let name = "jpeg_flower_513x267_\(suffix)"
 			let entry = try #require(
@@ -437,6 +442,74 @@ struct JPEGSemanticFixtureTests {
 				expected.fields["jpeg_context.threshold_equalities"]
 					== .integers([Int64(equalities)]))
 		}
+	}
+
+	@Test(
+		"JPEG chroma tokens read luma DC at luma's subsampled position where luma codes no block",
+	)
+	func jpegContextsReadSubsampledLumaDCWhereLumaCodesNoBlock() throws {
+		let name = "jpeg_tiles_736x720_luma_subsampled"
+		let entry = try #require(
+			JPEGSemanticCorpusEntry.all.first { $0.name == name })
+		let transcode = try JPEGTranscode(
+			JPEGParser.parse(
+				JPEGSemanticCorpusEntry.jpegBytes(entry.jpegFixture)))
+		let subsampling = transcode.subsampling
+		#expect(subsampling.horizontalShift(1) == 1 && subsampling.verticalShift(1) == 1)
+		for chroma in [0, 2] {
+			#expect(
+				subsampling.horizontalShift(chroma) == 0
+					&& subsampling.verticalShift(chroma) == 0)
+		}
+		let reference = try SemanticDump(fixture: name)
+		let expected = try SemanticDump(fixture: "\(name)_context")
+		let actual = try SwiftJPEGSemanticEncoding.contextWitness(
+			transcode, reference: reference)
+		#expect(
+			expected.fields["jpeg_context.reconstructed_coefficients_exact"]
+				== .integers([1]))
+		let (expectedContext, expectedCfL) = Self.splitContextWitness(expected)
+		#expect(actual.fields == expectedContext, "\(name) context witness differs")
+		#expect(Self.colorCorrelationFields(transcode) == expectedCfL)
+		#expect(expected.fields["jpeg_context.group_count"] == .integers([9]))
+		#expect(expected.fields["jpeg_context.bucket_count"] == .integers([3]))
+
+		// The witness separates luma's own DC from the DC-0 fallback only if
+		// some chroma block, at a position where luma codes none, lands in a
+		// different context under the two.
+		guard
+			case .integers(let thresholds)? = reference.fields[
+				"block_context.dc_thresholds.c1"],
+			case .integers(let contextMap)? = reference.fields["block_context.ctx_map"],
+			case .integers(let contextCount)? = reference.fields[
+				"block_context.num_ctxs"]
+		else {
+			Issue.record("\(name) reference lacks block_context")
+			return
+		}
+		let map = JPEGBlockContextMap.Result(
+			thresholds: thresholds.map(Int.init),
+			contextMap: contextMap.map(UInt8.init),
+			numContexts: Int(contextCount[0]))
+		let fallbackBucket = map.bucket(dc: transcode.codedDC(0, channel: 1))
+		var separating = 0
+		for y in 0..<transcode.blocksPerColumn(channel: 0) {
+			for x in 0..<transcode.blocksPerLine(channel: 0)
+			where !subsampling.codesBlock(channel: 1, blockX: x, blockY: y) {
+				let bucket = map.bucket(
+					dc: transcode.dc(
+						channel: 1,
+						x: subsampling.subsampledX(channel: 1, blockX: x),
+						y: subsampling.subsampledY(channel: 1, blockY: y)))
+				for channel in [0, 2]
+				where map.category(channel: channel, dcBucket: bucket)
+					!= map.category(channel: channel, dcBucket: fallbackBucket)
+				{
+					separating += 1
+				}
+			}
+		}
+		#expect(separating > 0)
 	}
 
 	@Test(

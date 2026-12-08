@@ -10,7 +10,6 @@
 			"serialized scan-derived frames preserve source coefficients",
 			.enabled(if: harness != nil))
 		func readerSerializationPreservesSourceCoefficients() throws {
-			guard Self.harness != nil else { return }
 			for (name, expected) in [
 				("scan_420_111", "scan_420_111"),
 				("scan_420_111_restart", "scan_420_111_restart"),
@@ -37,7 +36,6 @@
 			.enabled(if: harness != nil),
 			arguments: ["hopper_gray_odd", "hopper_gray_2x2_odd"])
 		func actualGrayscaleJPEGSerializationCrossCheck(name: String) throws {
-			guard Self.harness != nil else { return }
 			let source = try JPEGParserTests.fixture(name)
 			let codestream = try #require(Encoder.recompressJPEG(source))
 			let witness = try Self.jpegWitness(
@@ -53,7 +51,7 @@
 			.enabled(if: nativePixelDecoders != nil),
 			arguments: ["hopper_gray_odd", "hopper_gray_2x2_odd"])
 		func nativeGrayscalePixels(name: String) throws {
-			guard let nativePixelDecoders = Self.nativePixelDecoders else { return }
+			let nativePixelDecoders = try #require(Self.nativePixelDecoders)
 			let source = try JPEGParserTests.fixture(name)
 			let codestream = try #require(Encoder.recompressJPEG(source))
 			let directory = FileManager.default.temporaryDirectory
@@ -217,7 +215,7 @@
 			"custom JPEG orders decode to the source coefficients",
 			.enabled(if: harness != nil))
 		func coefficientOrderSerializationDecodes() throws {
-			guard let harness = Self.harness else { return }
+			let harness = try #require(Self.harness)
 			for (name, expectedCustomChannels) in [
 				("small_422", 2), ("hopper_420_odd", 3),
 				("hopper_420_restart", 3),

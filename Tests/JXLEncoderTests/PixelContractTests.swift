@@ -169,199 +169,230 @@ struct PixelSemanticFixtureTests {
 		}
 	}
 
-	@Test("upstream group extents match Swift full-frame geometry")
-	func quantizedCoefficientLayoutMatchesReference() throws {
-		for (name, width, height) in [
-			("flower_1024", 1024, 1024),
-			("pixel_lifecycle_2057x521", 2057, 521),
-		] {
-			let pixels = try loadPPM(fixture: name)
-			let encoded = try SwiftSemanticEncoding.encode(pixels, distance: 1)
-			let groups = try #require(encoded.decisions.pixelGroups)
-			let dim = ImageDim(width: width, height: height)
-			let metadata = try SemanticDump(fixture: name + ".stages")
+	/// Pinned pixel-stage cases. The crops at d=2 and d=10 pin CfL DC and
+	/// downsampled-frame integers where upstream's arithmetic is FMA-contracted.
+	struct StageCase: Sendable, CustomTestStringConvertible {
+		let name: String
+		let width: Int
+		let height: Int
+		let distance: Float
+		let upsampling: Int
+		let cropSensitiveCount: Int?
+		var coded: ImageDim {
+			ImageDim(
+				width: (width + upsampling - 1) / upsampling,
+				height: (height + upsampling - 1) / upsampling)
+		}
+		var testDescription: String { name }
+	}
+
+	static let stageCases = [
+		StageCase(
+			name: "flower_1024", width: 1024, height: 1024, distance: 1,
+			upsampling: 1, cropSensitiveCount: 255),
+		StageCase(
+			name: "pixel_lifecycle_2057x521", width: 2057, height: 521,
+			distance: 1, upsampling: 1, cropSensitiveCount: 453),
+		StageCase(
+			name: "flower_cfl_dc_d2_48x24", width: 48, height: 24, distance: 2,
+			upsampling: 1, cropSensitiveCount: nil),
+		StageCase(
+			name: "flower_resampled_d10_48x48", width: 48, height: 48,
+			distance: 10, upsampling: 2, cropSensitiveCount: nil),
+	]
+
+	@Test("upstream group extents match Swift full-frame geometry", arguments: stageCases)
+	func quantizedCoefficientLayoutMatchesReference(stageCase: StageCase) throws {
+		let name = stageCase.name
+		let pixels = try loadPPM(fixture: name)
+		let encoded = try SwiftSemanticEncoding.encode(
+			pixels, distance: stageCase.distance)
+		let groups = try #require(encoded.decisions.pixelGroups)
+		let dim = stageCase.coded
+		let metadata = try SemanticDump(fixture: name + ".stages")
+		#expect(
+			metadata.fields["pixel_stages.dimensions"]
+				== .integers([
+					Int64(stageCase.width), Int64(stageCase.height),
+					Int64(dim.widthInBlocks),
+					Int64(dim.heightInBlocks), Int64(dim.groupCount),
+					Int64(dim.dcGroupCount),
+				]))
+		#expect(
+			metadata.fields["pixel_stages.quant_field_mismatches"]
+				== .integers([0]))
+		#expect(
+			metadata.fields["pixel_stages.resampling"]
+				== .integers([Int64(stageCase.upsampling)]))
+		#expect(
+			metadata.fields["pixel_stages.streaming_mode"]
+				== .integers([
+					stageCase.upsampling == 1 && dim.groupCount > 8 ? 1 : 0
+				]))
+		if name == "pixel_lifecycle_2057x521" {
 			#expect(
-				metadata.fields["pixel_stages.dimensions"]
+				metadata.fields["pixel_stages.dc_group_lifecycle"]
 					== .integers([
-						Int64(width), Int64(height),
-						Int64(dim.widthInBlocks),
-						Int64(dim.heightInBlocks), Int64(dim.groupCount),
-						Int64(dim.dcGroupCount),
+						0, 1, 0, 0, 2056, 521, 2056, 528, 0, 0, 256,
+						66,
+						1, 0, 2040, 0, 17, 521, 24, 528, 8, 0, 2,
+						66,
 					]))
-			#expect(
-				metadata.fields["pixel_stages.quant_field_mismatches"]
-					== .integers([0]))
-			#expect(metadata.fields["pixel_stages.resampling"] == .integers([1]))
-			#expect(
-				metadata.fields["pixel_stages.streaming_mode"]
-					== .integers([dim.groupCount > 8 ? 1 : 0]))
-			if name == "pixel_lifecycle_2057x521" {
-				#expect(
-					metadata.fields["pixel_stages.dc_group_lifecycle"]
-						== .integers([
-							0, 1, 0, 0, 2056, 521, 2056, 528, 0, 0, 256,
-							66,
-							1, 0, 2040, 0, 17, 521, 24, 528, 8, 0, 2,
-							66,
-						]))
-			}
-			let groupsByIndex = Dictionary(
-				uniqueKeysWithValues: groups.map {
-					($0.groupY * dim.widthInGroups + $0.groupX, $0)
-				})
-			let groupDimValues: [Int64]
-			switch try SemanticDump(fixture: name + ".stages").fields[
-				"pixel_stages.ac_group_block_dims"]
-			{
-			case .integers(let values): groupDimValues = values
-			default:
-				Issue.record("missing AC group dimensions")
-				continue
-			}
-			var referenceGroupDims: [Int: (Int64, Int64)] = [:]
-			for offset in stride(from: 0, to: groupDimValues.count, by: 3) {
-				referenceGroupDims[Int(groupDimValues[offset])] =
-					(groupDimValues[offset + 1], groupDimValues[offset + 2])
-			}
-			for groupIndex in 0..<dim.groupCount {
-				let group = try #require(groupsByIndex[groupIndex])
-				let reference = try #require(referenceGroupDims[groupIndex])
-				#expect(reference.0 == group.widthInBlocks)
-				#expect(reference.1 == group.heightInBlocks)
-			}
+		}
+		let groupsByIndex = Dictionary(
+			uniqueKeysWithValues: groups.map {
+				($0.groupY * dim.widthInGroups + $0.groupX, $0)
+			})
+		let groupDimValues: [Int64]
+		switch try SemanticDump(fixture: name + ".stages").fields[
+			"pixel_stages.ac_group_block_dims"]
+		{
+		case .integers(let values): groupDimValues = values
+		default:
+			Issue.record("missing AC group dimensions")
+			return
+		}
+		var referenceGroupDims: [Int: (Int64, Int64)] = [:]
+		for offset in stride(from: 0, to: groupDimValues.count, by: 3) {
+			referenceGroupDims[Int(groupDimValues[offset])] =
+				(groupDimValues[offset + 1], groupDimValues[offset + 2])
+		}
+		for groupIndex in 0..<dim.groupCount {
+			let group = try #require(groupsByIndex[groupIndex])
+			let reference = try #require(referenceGroupDims[groupIndex])
+			#expect(reference.0 == group.widthInBlocks)
+			#expect(reference.1 == group.heightInBlocks)
 		}
 	}
 
-	@Test("every Swift AC and DC integer is compared with pinned upstream stages")
-	func coefficientIntegersMatchPinnedStages() throws {
-		for (name, width, height) in [
-			("flower_1024", 1024, 1024),
-			("pixel_lifecycle_2057x521", 2057, 521),
-		] {
-			let encoded = try SwiftSemanticEncoding.encode(
-				loadPPM(fixture: name), distance: 1)
-			let groups = try #require(encoded.decisions.pixelGroups)
-			let swift = try SwiftSemanticEncoding.coefficients(
-				from: groups, dimension: ImageDim(width: width, height: height),
-				globalScale: try DistanceParams(distance: 1).globalScale,
-				quantDC: try DistanceParams(distance: 1).quantDC)
-			let dimension = ImageDim(width: width, height: height)
-			let metadata = try SemanticDump(fixture: name + ".stages")
-			let groupValues: [Int64]
-			switch metadata.fields["pixel_stages.ac_group_block_dims"] {
-			case .integers(let values): groupValues = values
-			default:
-				Issue.record("missing AC group dimensions for \(name)")
-				continue
-			}
-			let referenceGroups = stride(
-				from: 0, to: groupValues.count, by: 3
-			).map { offset in
-				(
-					index: Int(groupValues[offset]),
-					width: Int(groupValues[offset + 1]),
-					height: Int(groupValues[offset + 2])
-				)
-			}.sorted { $0.index < $1.index }
-			// The binary is ordered by absolute group ID; lifecycle metadata is not.
-			#expect(referenceGroups.map(\.index) == Array(0..<dimension.groupCount))
-			let upstreamAC = try UInt32Fixture(
-				name: name + ".ac", subdirectory: "Fixtures/semantic"
-			).values.map {
-				Int32(bitPattern: $0)
-			}
-			let upstreamDC = try UInt32Fixture(
-				name: name + ".dc", subdirectory: "Fixtures/semantic"
-			).values.map {
-				Int32(bitPattern: $0)
-			}
-			var expectedAC = Array(
-				repeating: Array(
-					repeating: Int32(0),
-					count: dimension.widthInBlocks * dimension.heightInBlocks
-						* 64),
-				count: 3)
-			var sourceOffset = 0
-			for referenceGroup in referenceGroups {
-				let group = try #require(
-					groups.first {
-						$0.groupY * dimension.widthInGroups + $0.groupX
-							== referenceGroup.index
-					})
-				let groupWidth = referenceGroup.width
-				let groupHeight = referenceGroup.height
-				let groupCoefficients = groupWidth * groupHeight * 64
-				for channel in 0..<3 {
-					for y in 0..<groupHeight {
-						for x in 0..<groupWidth {
-							let source =
-								sourceOffset + channel
-								* groupCoefficients
-								+ (y * groupWidth + x) * 64
-							let destination =
-								((group.groupY
-									* Geometry.groupDimInBlocks
-									+ y)
-									* dimension.widthInBlocks
-									+ group.groupX
-									* Geometry.groupDimInBlocks
-									+ x) * 64
-							expectedAC[channel][
-								destination..<(destination + 64)] =
-								upstreamAC[source..<(source + 64)]
-						}
+	@Test(
+		"every Swift AC and DC integer is compared with pinned upstream stages",
+		arguments: stageCases)
+	func coefficientIntegersMatchPinnedStages(stageCase: StageCase) throws {
+		let name = stageCase.name
+		let encoded = try SwiftSemanticEncoding.encode(
+			loadPPM(fixture: name), distance: stageCase.distance)
+		let groups = try #require(encoded.decisions.pixelGroups)
+		let params = try DistanceParams(distance: stageCase.distance)
+		let dimension = stageCase.coded
+		let swift = try SwiftSemanticEncoding.coefficients(
+			from: groups, dimension: dimension,
+			globalScale: params.globalScale, quantDC: params.quantDC)
+		let metadata = try SemanticDump(fixture: name + ".stages")
+		let groupValues: [Int64]
+		switch metadata.fields["pixel_stages.ac_group_block_dims"] {
+		case .integers(let values): groupValues = values
+		default:
+			Issue.record("missing AC group dimensions for \(name)")
+			return
+		}
+		let referenceGroups = stride(
+			from: 0, to: groupValues.count, by: 3
+		).map { offset in
+			(
+				index: Int(groupValues[offset]),
+				width: Int(groupValues[offset + 1]),
+				height: Int(groupValues[offset + 2])
+			)
+		}.sorted { $0.index < $1.index }
+		// The binary is ordered by absolute group ID; lifecycle metadata is not.
+		#expect(referenceGroups.map(\.index) == Array(0..<dimension.groupCount))
+		let upstreamAC = try UInt32Fixture(
+			name: name + ".ac", subdirectory: "Fixtures/semantic"
+		).values.map {
+			Int32(bitPattern: $0)
+		}
+		let upstreamDC = try UInt32Fixture(
+			name: name + ".dc", subdirectory: "Fixtures/semantic"
+		).values.map {
+			Int32(bitPattern: $0)
+		}
+		var expectedAC = Array(
+			repeating: Array(
+				repeating: Int32(0),
+				count: dimension.widthInBlocks * dimension.heightInBlocks
+					* 64),
+			count: 3)
+		var sourceOffset = 0
+		for referenceGroup in referenceGroups {
+			let group = try #require(
+				groups.first {
+					$0.groupY * dimension.widthInGroups + $0.groupX
+						== referenceGroup.index
+				})
+			let groupWidth = referenceGroup.width
+			let groupHeight = referenceGroup.height
+			let groupCoefficients = groupWidth * groupHeight * 64
+			for channel in 0..<3 {
+				for y in 0..<groupHeight {
+					for x in 0..<groupWidth {
+						let source =
+							sourceOffset + channel
+							* groupCoefficients
+							+ (y * groupWidth + x) * 64
+						let destination =
+							((group.groupY
+								* Geometry.groupDimInBlocks
+								+ y)
+								* dimension.widthInBlocks
+								+ group.groupX
+								* Geometry.groupDimInBlocks
+								+ x) * 64
+						expectedAC[channel][
+							destination..<(destination + 64)] =
+							upstreamAC[source..<(source + 64)]
 					}
 				}
-				sourceOffset += groupCoefficients * 3
 			}
-			#expect(sourceOffset == upstreamAC.count)
-			#expect(
-				upstreamDC.count == dimension.widthInBlocks
-					* dimension.heightInBlocks * 3)
-			let cropSensitive = Self.cropSensitiveBlocks(dimension)
-			#expect(
-				cropSensitive.count
-					== (name == "flower_1024" ? 255 : 453))
-			for channel in 0..<3 {
-				for block in cropSensitive {
-					let offset =
-						(block.row * dimension.widthInBlocks + block.col)
-						* 64
-					#expect(
-						swift.ac[channel][offset..<(offset + 64)]
-							== expectedAC[channel][
-								offset..<(offset + 64)],
-						"\(name)#ac.c\(channel) crop-sensitive block \(block)"
-					)
-				}
-			}
-			for channel in 0..<3 {
-				let acDifferences = zip(swift.ac[channel], expectedAC[channel])
-					.enumerated().filter { $0.element.0 != $0.element.1 }
-				let acDifferenceCount = acDifferences.count
-				let firstACDifference = acDifferences.first?.offset
-				#expect(swift.ac[channel].count == expectedAC[channel].count)
+			sourceOffset += groupCoefficients * 3
+		}
+		#expect(sourceOffset == upstreamAC.count)
+		#expect(
+			upstreamDC.count == dimension.widthInBlocks
+				* dimension.heightInBlocks * 3)
+		let cropSensitive = Self.cropSensitiveBlocks(dimension)
+		if let expectedCount = stageCase.cropSensitiveCount {
+			#expect(cropSensitive.count == expectedCount)
+		}
+		for channel in 0..<3 {
+			for block in cropSensitive {
+				let offset =
+					(block.row * dimension.widthInBlocks + block.col)
+					* 64
 				#expect(
-					acDifferenceCount == 0,
-					"\(name)#ac.c\(channel): \(acDifferenceCount) differences; first \(firstACDifference?.description ?? "none")"
+					swift.ac[channel][offset..<(offset + 64)]
+						== expectedAC[channel][
+							offset..<(offset + 64)],
+					"\(name)#ac.c\(channel) crop-sensitive block \(block)"
 				)
-				let dcStart =
-					channel * dimension.widthInBlocks * dimension.heightInBlocks
-				let expectedChannelDC = upstreamDC[
-					dcStart..<(dcStart + dimension.widthInBlocks
-						* dimension.heightInBlocks)]
-				let actualChannelDC = swift.dc[channel]
-				let dcDifferences = zip(actualChannelDC, expectedChannelDC)
-					.enumerated().filter { $0.element.0 != $0.element.1 }
-				let dcDifferenceCount = dcDifferences.count
-				let firstDCDifference = dcDifferences.first?.offset
-				#expect(actualChannelDC.count == expectedChannelDC.count)
-				#expect(
-					dcDifferenceCount == 0,
-					"\(name)#dc.c\(channel): \(dcDifferenceCount) differences; first \(firstDCDifference?.description ?? "none")"
-				)
-				#expect(Array(actualChannelDC) == Array(expectedChannelDC))
 			}
+		}
+		for channel in 0..<3 {
+			let acDifferences = zip(swift.ac[channel], expectedAC[channel])
+				.enumerated().filter { $0.element.0 != $0.element.1 }
+			let acDifferenceCount = acDifferences.count
+			let firstACDifference = acDifferences.first?.offset
+			#expect(swift.ac[channel].count == expectedAC[channel].count)
+			#expect(
+				acDifferenceCount == 0,
+				"\(name)#ac.c\(channel): \(acDifferenceCount) differences; first \(firstACDifference?.description ?? "none")"
+			)
+			let dcStart =
+				channel * dimension.widthInBlocks * dimension.heightInBlocks
+			let expectedChannelDC = upstreamDC[
+				dcStart..<(dcStart + dimension.widthInBlocks
+					* dimension.heightInBlocks)]
+			let actualChannelDC = swift.dc[channel]
+			let dcDifferences = zip(actualChannelDC, expectedChannelDC)
+				.enumerated().filter { $0.element.0 != $0.element.1 }
+			let dcDifferenceCount = dcDifferences.count
+			let firstDCDifference = dcDifferences.first?.offset
+			#expect(actualChannelDC.count == expectedChannelDC.count)
+			#expect(
+				dcDifferenceCount == 0,
+				"\(name)#dc.c\(channel): \(dcDifferenceCount) differences; first \(firstDCDifference?.description ?? "none")"
+			)
+			#expect(Array(actualChannelDC) == Array(expectedChannelDC))
 		}
 	}
 

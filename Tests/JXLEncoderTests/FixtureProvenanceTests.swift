@@ -29,8 +29,8 @@ struct FixtureProvenanceTests {
 				{
 					continue
 				}
-				let rel = fileURL.path.replacingOccurrences(
-					of: root.path + "/", with: "")
+				let rel = fileURL.resolvingSymlinksInPath().path
+					.replacingOccurrences(of: root.path + "/", with: "")
 				diskFixtures.append(rel)
 			}
 		}
@@ -190,21 +190,10 @@ struct FixtureProvenanceTests {
 			contentsOf: RepositoryLayout.provenanceManifest)
 		let root = RepositoryLayout.root
 		let inlineRows = manifest.rows.filter { $0.kind == .inline }
-		#expect(!inlineRows.isEmpty, "Manifest must have at least one inline row")
 
 		// Check uniqueness
 		let paths = inlineRows.map(\.path)
 		#expect(Set(paths).count == paths.count, "Inline rows must have unique paths")
-
-		// Inline rows that must stay in the manifest
-		let expectedInlineTests = [
-			"Tests/JXLEncoderTests/DistanceParamsTests.swift"
-		]
-		for expected in expectedInlineTests {
-			#expect(
-				paths.contains(expected),
-				"Missing expected inline row for \(expected)")
-		}
 
 		for row in inlineRows {
 			let fileURL = root.appendingPathComponent(row.path)

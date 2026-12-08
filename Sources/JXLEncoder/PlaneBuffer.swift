@@ -95,9 +95,10 @@ public enum PlaneBuffer {
 	}
 
 	/// Pads a plane whose top-left `width`×`height` samples are filled, in
-	/// place, by repeating the last real column, then the last real row.
-	/// Rows first, so the bottom-right corner comes from the last real pixel
-	/// (libjxl image_ops.cc PadImageToBlockMultipleInPlace).
+	/// place. Each real row's tail repeats its last sample, then the last real
+	/// row is copied down over the remaining rows, so the bottom-right corner
+	/// comes from the last real pixel (libjxl image_ops.cc
+	/// PadImageToBlockMultipleInPlace).
 	static func replicateEdges(
 		_ plane: inout [Float],
 		width: Int,

@@ -1,0 +1,4 @@
+# Corpus cases where Swift and libjxl (jxl-harness encode, e4) are expected to differ.
+# Columns: image, distance, max_sample_delta (|Swift - libjxl| over djxl-decoded samples, 0-255), reason.
+# CorpusParityTests checks each row: bytes still differ, semantic dumps match apart from
+# section placement, decoded samples stay within the bound. Delete a row once its case is byte-identical.

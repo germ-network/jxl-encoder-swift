@@ -106,11 +106,44 @@ struct JPEGParserTests {
 		#expect(throws: JPEGParseError.unexpectedEndOfData) {
 			try JPEGParser.parse(Array(data.dropLast(2)) + [0, 0])
 		}
+		let dhp = try JPEGParser.parse(Self.withMarker(0xDE, payload: [], in: data))
+		#expect(dhp.components == baseline.components)
+		#expect(dhp.reconstruction.interMarkerData == [[0xFF, 0xDE, 0, 2]])
+	}
+
+	/// libjxl's `kIsValidMarker` (enc_jpeg_data_reader.cc:905-918) lists no
+	/// C3, C5-CF, DE or DF, so `FindNextMarker` keeps those bytes as
+	/// inter-marker data (:945-951) and the image recompresses.
+	@Test("FF C8, FF DE and FF C5 between segments are inter-marker data")
+	func unlistedMarkersAreInterMarkerData() throws {
+		let source = try Self.fixture("small_444")
+		let data = try Self.withUnlistedMarkers(source)
+		let image = try JPEGParser.parse(data)
+		let baseline = try JPEGParser.parse(source)
+		#expect(image.components == baseline.components)
+		#expect(image.quantTables == baseline.quantTables)
 		#expect(
-			throws: JPEGParseError.unsupportedFrameType(marker: 0xDE)
-		) {
-			try JPEGParser.parse(Self.withMarker(0xDE, payload: [], in: data))
+			image.reconstruction.interMarkerData == [
+				[0xFF, 0xC8, 0x01, 0x02], [0xFF, 0xDE], [0xFF, 0xC5, 0x00, 0x11],
+			])
+		#expect(
+			image.reconstruction.markerOrder.filter { $0 == 0xFF }.count == 3)
+		#expect(Encoder.recompressJPEG(data) != nil)
+	}
+
+	/// `small_444` with `FF C8 01 02` after APP0, `FF DE` after the first DQT
+	/// and `FF C5 00 11` after SOF0, the bytes libjxl at the pin keeps and
+	/// djxl rebuilds.
+	static func withUnlistedMarkers(_ source: [UInt8]) throws -> [UInt8] {
+		func end(_ marker: UInt8, in data: [UInt8]) throws -> Int {
+			let offset = try #require(segmentOffset(data, marker: marker))
+			return offset + (Int(data[offset]) << 8 | Int(data[offset + 1]))
 		}
+		var data = source
+		data.insert(contentsOf: [0xFF, 0xC5, 0x00, 0x11], at: try end(0xC0, in: data))
+		data.insert(contentsOf: [0xFF, 0xDE], at: try end(0xDB, in: data))
+		data.insert(contentsOf: [0xFF, 0xC8, 0x01, 0x02], at: try end(0xE0, in: data))
+		return data
 	}
 
 	@Test("segment fields stay inside their declared payloads")
@@ -860,6 +893,20 @@ struct JPEGParserTests {
 		#expect(stuffed > 0)
 	}
 
+	/// A 32-bit `Int` (armv7) overflows at 2^23 blocks, well inside the
+	/// frame header's range, so the sum is only reachable past `Int.max` on
+	/// 64-bit through this seam.
+	@Test("a coefficient size past Int.max is nil, never a wrapped value")
+	func coefficientBytesOverflow() {
+		#expect(JPEGParser.coefficientBytes(blockCounts: [10, 20]) == 30 * 256)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 256]) != nil)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [Int.max / 256 + 1]) == nil)
+		#expect(
+			JPEGParser.coefficientBytes(blockCounts: [Int.max / 2, Int.max / 2 + 2])
+				== nil)
+		#expect(JPEGParser.coefficientBytes(blockCounts: [1 << 54, 1 << 54]) == nil)
+	}
+
 	// MARK: - Rejection
 
 	@Test("rejects progressive")
@@ -870,39 +917,33 @@ struct JPEGParserTests {
 		}
 	}
 
-	@Test("rejects arithmetic coding")
-	func rejectsArithmetic() throws {
-		let data = try Self.fixture("reject_arithmetic")
-		#expect(throws: JPEGParseError.arithmeticCodingNotSupported) {
-			try JPEGParser.parse(data)
+	/// The SOF9 and SOF3 segments are inter-marker data to libjxl's reader,
+	/// so the scan finds no frame; cjxl refuses both files too.
+	@Test("rejects arithmetic coding and lossless as frameless")
+	func rejectsArithmeticAndLossless() throws {
+		for name in ["reject_arithmetic", "reject_lossless"] {
+			let data = try Self.fixture(name)
+			#expect(throws: JPEGParseError.missingFrameHeader, "\(name)") {
+				try JPEGParser.parse(data)
+			}
 		}
 	}
 
-	@Test("rejects lossless")
-	func rejectsLossless() throws {
-		let data = try Self.fixture("reject_lossless")
-		#expect(throws: JPEGParseError.losslessNotSupported) {
-			try JPEGParser.parse(data)
-		}
-	}
-
-	/// Differential and hierarchical frames have no fixture — no encoder to
-	/// hand produces them — so the SOF marker is substituted directly.
+	/// Differential, hierarchical and arithmetic frames have no listed marker
+	/// in libjxl's reader (enc_jpeg_data_reader.cc:905-918), so their SOF
+	/// segment is inter-marker data and the scan finds no frame. No encoder
+	/// to hand produces most of them, so the SOF marker is substituted.
 	@Test(
-		"rejects the remaining frame types",
+		"a frame type libjxl does not list leaves the scan without a frame",
 		arguments: [
-			(UInt8(0xC5), JPEGParseError.differentialNotSupported),
-			(UInt8(0xC6), JPEGParseError.differentialNotSupported),
-			(UInt8(0xC7), JPEGParseError.differentialNotSupported),
-			(UInt8(0xCB), JPEGParseError.arithmeticCodingNotSupported),
-			(UInt8(0xCD), JPEGParseError.arithmeticCodingNotSupported),
-			(UInt8(0xDE), JPEGParseError.unsupportedFrameType(marker: 0xDE)),
-		])
-	func rejectsOtherFrameTypes(marker: UInt8, expected: JPEGParseError) throws {
+			0xC3, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF,
+			0xDE, 0xDF,
+		] as [UInt8])
+	func rejectsOtherFrameTypes(marker: UInt8) throws {
 		var data = try Self.fixture("small_444")
 		let offset = try #require(Self.segmentOffset(data, marker: 0xC0))
 		data[offset - 1] = marker
-		#expect(throws: expected) { try JPEGParser.parse(data) }
+		#expect(throws: JPEGParseError.missingFrameHeader) { try JPEGParser.parse(data) }
 	}
 
 	@Test("rejects a sample precision other than 8 bits")

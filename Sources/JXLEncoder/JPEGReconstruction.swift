@@ -60,9 +60,10 @@ struct JPEGReconstructionData: Equatable, Sendable {
 	var comData: [[UInt8]] = []
 	var quantDefinitions: [QuantDefinition] = []
 	/// Per frame component, the position in `quantDefinitions` of the
-	/// definition active when its scan began (T.81 semantics; the first of a
-	/// run of identical redefinitions), or at EOI for a component no scan
-	/// selects.
+	/// definition active when its scan began (T.81 B.2.2 requires the table
+	/// installed by then), or at EOI for a component no scan selects. Of a run
+	/// of identical redefinitions it names the first, as libjxl's first-match
+	/// binding does.
 	var componentQuantDefinitions: [Int] = []
 	var huffmanCodes: [HuffmanCode] = []
 	var scans: [Scan] = []
@@ -92,7 +93,8 @@ struct JPEGReconstruction: Equatable, Sendable {
 	let jbrd: [UInt8]
 	/// Payload of the APP1 typed `exif`, after its `Exif\0\0` tag.
 	let exif: [UInt8]?
-	/// Payload of the APP1 typed `xmp`, after its XMP namespace tag.
+	/// Payload of the first APP1 holding more than the XMP namespace tag,
+	/// after the tag; the APP1 typed `xmp` can be an earlier bare tag.
 	let xmp: [UInt8]?
 
 	/// Throws when libjxl's `JPEGData` cannot express `transcode`'s source, or
@@ -114,7 +116,11 @@ struct JPEGReconstruction: Equatable, Sendable {
 			}
 		}
 		exif = payload(.exif, tagLength: JPEGParser.exifTag.count)
-		xmp = payload(.xmp, tagLength: Self.xmpTag.count)
+		// `SetBlobsFromJpegData` (enc_jpeg_data.cc:374-408) keeps the first XMP
+		// with a payload, so a bare tag the typing above claims is passed over.
+		xmp = data.appData.lazy.filter { $0[0] == 0xE1 }.map { $0.dropFirst(3) }
+			.first { $0.count > Self.xmpTag.count && $0.starts(with: Self.xmpTag) }
+			.map { Array($0.dropFirst(Self.xmpTag.count)) }
 	}
 
 	/// `app_marker_type` for each of `appData`, by libjxl `DetectIccProfile`

@@ -150,7 +150,8 @@ enum SwiftSemanticEncoding {
 				sections[1 + index] = SectionWriter(prewritten: section)
 			}
 			try FrameAssembly.writeDCGlobal(
-				params: params, code: modularDCCode,
+				globalScale: params.globalScale, quantDC: params.quantDC,
+				code: modularDCCode,
 				modularTree: (tree: tree, code: treeCode),
 				blockContextMap: blockContextMap, writer: &dcGlobal)
 		}

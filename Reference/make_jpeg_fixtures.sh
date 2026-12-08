@@ -121,23 +121,27 @@ with open(sys.argv[2], "w") as output:
 PY
 cjpeg -rgb -qtables "$WORK/rgb-witness.qtables" -qslots 0,1,2 \
 	-outfile "$CORE/rgb_coded_dc.jpg" "$WORK/rgb-witness.ppm"
-cjpeg -quality 90 -icc "$HERE/fixtures/Display-P3.icc" -outfile "$CORE/display_p3_profile.jpg" "$WORK/colors.ppm"
-cjpeg -rgb -quality 90 -icc "$HERE/fixtures/Display-P3.icc" -outfile "$CORE/rgb_p3_profile.jpg" "$WORK/colors.ppm"
-# Repeated-desc rebuilds of Display-P3.icc (make_desc_icc.py): N=4 is the
-# smallest that enables LZ77 in the coded ICC, N=1000 passes the 16,384-byte
-# kLZ77 switch. N=3300 spans several APP2 chunks and compresses past the
-# ratio libjxl's ICC reader accepts, so it must decline. The seeded profile
-# has 40,000 incompressible desc characters over two APP2 chunks.
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 4 "$HERE/fixtures/Display-P3-desc4.icc"
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-desc3300.icc"
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 1000 "$HERE/fixtures/Display-P3-desc1000.icc"
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 0 "$HERE/fixtures/Display-P3-random40000.icc" 1 40000 0
-# N=3300 repeats behind 122 or 121 random characters straddle the reader's
-# 256:1 limit at the 65,536-byte checkpoint; 200 random characters after the
-# repeats leave the total above the limit while the checkpoint is below it.
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-ratio-below.icc" 1 122 0
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-ratio-above.icc" 1 121 0
-python3 "$HERE/make_desc_icc.py" "$HERE/fixtures/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-ratio-late.icc" 1 0 200
+# Display P3 is generated from published constants (make_display_p3_icc.py).
+python3 "$HERE/make_display_p3_icc.py" "$WORK/Display-P3.icc"
+cjpeg -quality 90 -icc "$WORK/Display-P3.icc" -outfile "$CORE/display_p3_profile.jpg" "$WORK/colors.ppm"
+cjpeg -rgb -quality 90 -icc "$WORK/Display-P3.icc" -outfile "$CORE/rgb_p3_profile.jpg" "$WORK/colors.ppm"
+# Repeated-desc rebuilds of Display-P3.icc (make_desc_icc.py), each measured
+# with pinned libjxl. The base profile's coded ICC leaves LZ77 off and N=4
+# enables it (N=2 is the smallest that does); N=1000 passes the 16,384-byte
+# kLZ77 switch. N=3300 spans two APP2 chunks and compresses past the ratio
+# libjxl's ICC reader accepts, so it must decline. The seeded profile has
+# 40,000 incompressible desc characters over two APP2 chunks.
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 4 "$HERE/fixtures/Display-P3-desc4.icc"
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-desc3300.icc"
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 1000 "$HERE/fixtures/Display-P3-desc1000.icc"
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 0 "$HERE/fixtures/Display-P3-random40000.icc" 1 40000 0
+# N=3300 repeats behind 128 or 129 random characters straddle the reader's
+# 256:1 limit at the 65,536-byte checkpoint (128 declines, 129 does not);
+# 200 random characters after the repeats leave the total above the limit
+# while the checkpoint is below it.
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-ratio-below.icc" 1 128 0
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-ratio-above.icc" 1 129 0
+python3 "$HERE/make_desc_icc.py" "$WORK/Display-P3.icc" 3300 "$HERE/fixtures/Display-P3-ratio-late.icc" 1 0 200
 for edge in below above late; do
 	cjpeg -quality 90 -sample 2x2 -icc "$HERE/fixtures/Display-P3-ratio-$edge.icc" -outfile "$CORE/p3_ratio_${edge}_420.jpg" "$WORK/colors.ppm"
 done

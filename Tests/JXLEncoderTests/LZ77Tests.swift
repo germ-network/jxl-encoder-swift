@@ -115,6 +115,27 @@ struct LZ77Tests {
 					tokens, literals: 33..<34, length: 27, distanceSymbol: 33))
 	}
 
+	/// Expected bits come from an offline replica of `SymbolCostEstimator` built
+	/// with arm64 clang -O3, which contracts both statements as the pinned
+	/// reference build does; the two-rounding form gives 0x409B842A.
+	@Test("the add-symbol cost of counts 1, 9, 3 is libjxl's fused arithmetic")
+	func addSymbolCostMatchesContractedArithmetic() {
+		var tokens: [LZ77.EncodedToken] = []
+		for (symbol, count) in [UInt32(1), 9, 3].enumerated() {
+			for _ in 0..<count {
+				tokens.append(
+					LZ77.EncodedToken(
+						token: Token(context: 0, value: UInt32(symbol)),
+						isLength: false))
+			}
+		}
+		let costs = LZ77.SymbolCosts(
+			tokens, contextCount: 1,
+			lz77: LZ77.Parameters(minSymbol: 224, distanceContext: 1),
+			forcesPrefixCodes: false)
+		#expect(costs.addSymbolCosts[0].bitPattern == 0x409B_842B)
+	}
+
 	@Test(
 		"greedy LZ77 prices a copy with AddSymbolCost: 6 bits in a zero-entropy context rejects the short copy, so only the long one is coded"
 	)

@@ -205,10 +205,9 @@ enum SwiftJPEGSemanticEncoding {
 		for i in acRange { sections[i].flush(code: d.acCode) }
 		var dcGlobal = BitWriter()
 		try FrameAssembly.writeDCGlobal(
-			params: try DistanceParams(distance: 1), code: d.dcCode,
+			globalScale: FrameAssembly.jpegGlobalScale, quantDC: 1, code: d.dcCode,
 			modularTree: (tree: tree, code: treeCode),
 			dcQuantization: (0..<3).map { t.dcQuantization(channel: $0) },
-			globalScale: FrameAssembly.jpegGlobalScale, quantDC: 1,
 			blockContextMap: d.blockContextMap, writer: &dcGlobal)
 		sections[0] = SectionWriter(prewritten: dcGlobal)
 		var acGlobal = BitWriter()
@@ -278,13 +277,18 @@ enum SwiftJPEGSemanticEncoding {
 		let bucketCount = thresholds.count + 1
 		var buckets = [Int64]()
 		buckets.reserveCapacity(dim.widthInBlocks * dim.heightInBlocks)
+		let subsampling = transcode.subsampling
+		func lumaDC(x: Int, y: Int) throws -> Int32 {
+			let lumaX = subsampling.subsampledX(channel: 1, blockX: x)
+			let lumaY = subsampling.subsampledY(channel: 1, blockY: y)
+			guard lumaX < transcode.blocksPerLine(channel: 1),
+				lumaY < transcode.blocksPerColumn(channel: 1)
+			else { throw JPEGSemanticCaptureError.invalidGeometry }
+			return transcode.dc(channel: 1, x: lumaX, y: lumaY)
+		}
 		for y in 0..<dim.heightInBlocks {
 			for x in 0..<dim.widthInBlocks {
-				guard x < transcode.blocksPerLine(channel: 1),
-					y < transcode.blocksPerColumn(channel: 1)
-				else { throw JPEGSemanticCaptureError.invalidGeometry }
-				buckets.append(
-					Int64(map.bucket(dc: transcode.dc(channel: 1, x: x, y: y))))
+				buckets.append(Int64(map.bucket(dc: try lumaDC(x: x, y: y))))
 			}
 		}
 		dump.record(
@@ -299,19 +303,19 @@ enum SwiftJPEGSemanticEncoding {
 		var equalities = 0
 		for y in 0..<dim.heightInBlocks {
 			for x in 0..<dim.widthInBlocks {
-				let luma = transcode.dc(channel: 1, x: x, y: y)
+				let luma = try lumaDC(x: x, y: y)
 				if thresholds.contains(where: { Int32($0) == luma }) {
 					equalities += 1
 				}
 				for channel in [0, 2]
-				where transcode.subsampling.codesBlock(
+				where subsampling.codesBlock(
 					channel: channel, blockX: x, blockY: y)
 				{
-					let wrongX = transcode.subsampling.subsampledX(
+					let wrongX = subsampling.subsampledX(
 						channel: channel, blockX: x)
-					let wrongY = transcode.subsampling.subsampledY(
+					let wrongY = subsampling.subsampledY(
 						channel: channel, blockY: y)
-					let wrongDC = transcode.dc(channel: 1, x: wrongX, y: wrongY)
+					let wrongDC = try lumaDC(x: wrongX, y: wrongY)
 					let correctContext = map.category(
 						channel: channel, dcBucket: map.bucket(dc: luma))
 					let wrongContext = map.category(

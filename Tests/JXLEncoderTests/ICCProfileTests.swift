@@ -8,7 +8,7 @@ import Testing
 @Suite("ICCProfile")
 struct ICCProfileTests {
 	/// Lays out an ICC profile from a header and tag list. The default is the
-	/// committed Display P3 profile's header and colour tags, so each test
+	/// generated Display P3 profile's header and colour tags, so each test
 	/// changes one property of an admitted profile.
 	struct Builder {
 		var header: [UInt8]
@@ -17,7 +17,7 @@ struct ICCProfileTests {
 		init() {
 			let srgb = Self.rawPara(3, [0x2_6666, 0xF2A7, 0x0D59, 0x13D0, 0x0A5B])
 			tags = [
-				("wtpt", Self.rawXYZ(0xF6D5, 0x1_0000, 0xD32C)),
+				("wtpt", Self.rawXYZ(0xF6D6, 0x1_0000, 0xD32D)),
 				("rXYZ", Self.rawXYZ(0x83DF, 0x3DBF, -0x45)),
 				("gXYZ", Self.rawXYZ(0x4ABF, 0xB137, 0x0AB9)),
 				("bXYZ", Self.rawXYZ(0x2838, 0x110B, 0xC8B9)),
@@ -25,8 +25,8 @@ struct ICCProfileTests {
 				(
 					"chad",
 					Self.sf32([
-						0x1_0C42, 0x05DE, -0x0CDA, 0x0793, 0xFD90, -0x045E,
-						-0x025D, 0x03DC,
+						0x1_0C42, 0x05DE, -0x0CDB, 0x0793, 0xFD90, -0x045F,
+						-0x025E, 0x03DC,
 						0xC06E,
 					])
 				),
@@ -179,7 +179,7 @@ struct ICCProfileTests {
 		return profile
 	}
 
-	@Test("the committed Display P3 profile is admitted")
+	@Test("the generated Display P3 profile is admitted")
 	func displayP3Accepted() throws {
 		let embedded = try #require(
 			try JPEGParser.parse(JPEGParserTests.fixture("display_p3_profile"))
@@ -676,6 +676,35 @@ struct ICCProfileTests {
 				profile.setTag("cicp", cicp)
 				Self.expectRejected(profile.bytes, .highDynamicRangeTransfer)
 			}
+		}
+	}
+
+	/// skcms evaluates a cicp PQ/HLG curve only with `has_toXYZD50`
+	/// (skcms.cc:2852-2858), so an A2B-only profile whose cicp `ApplyCICP`
+	/// declines keeps its A2B: jxl-icc-detect at the pin reports these as
+	/// linear, as with no cicp. A cicp `ApplyCICP` applies is PQ or HLG there
+	/// whatever the profile holds (jxl_cms.cc:1034-1041), so D-39 declines it.
+	@Test("an A2B-only profile is HDR only when ApplyCICP applies its PQ or HLG cicp")
+	func a2bOnlyHDRCICPFollowsApplyCICP() throws {
+		var base = Builder()
+		for name in ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"] {
+			base.removeTag(name)
+		}
+		base.setTag("A2B0", Self.matrixTable(columns: Self.srgbColumns))
+		let declined = [
+			Builder.cicp(9, 16, matrix: 1), Builder.cicp(9, 16, fullRange: 0),
+			Builder.cicp(2, 16), Builder.cicp(2, 18), Builder.cicp(9, 18, matrix: 9),
+		]
+		for cicp in declined {
+			var profile = base
+			profile.setTag("cicp", cicp)
+			Self.expectAccepted(profile.bytes)
+			#expect(try ICCProfile(validating: profile.bytes).colorSpace == .rgb)
+		}
+		for transfer: UInt8 in [16, 18] {
+			var profile = base
+			profile.setTag("cicp", Builder.cicp(9, transfer))
+			Self.expectRejected(profile.bytes, .highDynamicRangeTransfer)
 		}
 	}
 

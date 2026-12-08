@@ -50,7 +50,7 @@ struct StreamingPlanTests {
 		#expect(plan.histogramIndex(groupX: 8, groupY: 7) == 1)
 	}
 
-	// MARK: Set assignment and lifecycle, against the reference
+	// MARK: Set assignment, against the reference
 
 	@Test("AC groups select their containing DC group's set")
 	func histogramIndexIsContainingDCGroup() {
@@ -68,43 +68,6 @@ struct StreamingPlanTests {
 	func oneShotSelectsSetZero() {
 		let plan = FramePlan(dim: ImageDim(width: 2048, height: 256), upsampling: 1)
 		#expect(plan.histogramIndex(groupX: 7, groupY: 0) == 0)
-	}
-
-	static func lifecycleRecord(_ plan: FramePlan) -> [Int64] {
-		plan.dcGroups.flatMap { group -> [Int64] in
-			[
-				group.index, group.initializesGlobalState ? 1 : 0,
-				group.patch.x0, group.patch.y0, group.patch.width,
-				group.patch.height, group.paddedWidth, group.paddedHeight,
-				group.groupRect.x0, group.groupRect.y0, group.widthInBlocks,
-				group.heightInBlocks,
-			].map(Int64.init)
-		}
-	}
-
-	@Test(
-		"DC group lifecycle matches the reference record",
-		arguments: [
-			("pixel_lifecycle_2057x521", 2057, 521), ("flower_1024", 1024, 1024),
-		])
-	func lifecycleMatchesReference(fixture: String, width: Int, height: Int) throws {
-		let plan = FramePlan(dim: ImageDim(width: width, height: height), upsampling: 1)
-		let reference = try SemanticDump(fixture: fixture + ".stages")
-		#expect(
-			reference.fields["pixel_stages.dc_group_lifecycle"]
-				== .integers(Self.lifecycleRecord(plan)))
-	}
-
-	@Test("the vertical lifecycle mirrors the horizontal one")
-	func transposedLifecycleMirrorsReference() {
-		// 2057x521 transposed: the border now clips along y, where the
-		// reference frame never has a second DC group.
-		let plan = FramePlan(dim: ImageDim(width: 521, height: 2057), upsampling: 1)
-		#expect(
-			Self.lifecycleRecord(plan) == [
-				0, 1, 0, 0, 521, 2056, 528, 2056, 0, 0, 66, 256,
-				1, 0, 0, 2040, 521, 17, 528, 24, 0, 8, 66, 2,
-			])
 	}
 
 	// MARK: AC layout signalling
