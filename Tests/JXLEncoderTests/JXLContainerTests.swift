@@ -441,6 +441,7 @@ struct JPEGCodestreamSplitTests {
 			"entropy/tree_jpeg_prop9_512x256", "entropy/tree_jpeg_prop9_1024x512",
 			"entropy/tree_jpeg_prop9_768x768", "entropy/tree_jpeg_prop15_512x256",
 			"entropy/tree_jpeg_prop15_768x768", "entropy/tree_jpeg_ndc2_2304x256",
+			"entropy/tree_jpeg_neartie_512x256",
 		]
 
 		/// Writes `jxl` to a file, runs `binary in.jxl out.jpg`, and returns
