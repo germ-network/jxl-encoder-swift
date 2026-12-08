@@ -17,7 +17,8 @@ public struct EntropyCode: Sendable {
 	/// needs a map over the original context space, so the two compose when the
 	/// context map is written out.
 	public let originalContextMap: [UInt8]?
-	/// Built from `ansHistograms`, and non-nil exactly when they are. Non-nil
+	/// The per-histogram ANS encoding tables, or nil for a prefix-coded code;
+	/// built from `ansHistograms`, and non-nil exactly when they are. Non-nil
 	/// selects ANS over prefix coding — real libjxl's per-code
 	/// `use_prefix_code` bit. `prefixCodes` still holds a valid, unused
 	/// prefix encoding in this case; only `EntropyCodeWriter` and the

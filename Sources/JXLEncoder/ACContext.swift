@@ -46,7 +46,8 @@ public enum ACContext {
 			+ previous
 	}
 
-	/// `numCategories` is the frame's block category count.
+	/// Returns the first zero-density context for `blockContext`, past the
+	/// non-zero-count contexts of all `numCategories` block categories.
 	public static func zeroDensityContextsOffset(
 		blockContext: Int, numCategories: Int
 	) -> Int {
