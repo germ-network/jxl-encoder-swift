@@ -17,6 +17,7 @@ struct TreeLearnerTests {
 		"tree_jpeg_prop15_512x256",
 		"tree_jpeg_prop15_768x768",
 		"tree_jpeg_ndc2_2304x256",
+		"tree_jpeg_neartie_512x256",
 	]
 
 	static func jpegBytes(for fixtureName: String) throws -> Data {
@@ -142,38 +143,48 @@ struct TreeLearnerTests {
 		#expect(sawTwoDCGroups)
 	}
 
-	/// A split whose cost difference is below the rounding of a different
-	/// 4-lane reduction order, so only libjxl's NEON order
-	/// (l0 + l1) + (l2 + l3) reproduces libjxl's tree.
-	@Test(
-		"near-tie fixture learns libjxl's tree under its NEON reduction order",
-		.disabled("pending implementation"))
-	func nearTieFixtureMatchesLibjxl() throws {}
+	/// At the quant-table root the best split's cost plus the split threshold
+	/// equals the unsplit estimate exactly when the four lanes are summed
+	/// (l0 + l1) + (l2 + l3), so libjxl keeps a leaf. Another reduction order
+	/// breaks the tie and the learner splits.
+	@Test("near-tie fixture learns libjxl's tree under its NEON reduction order")
+	func nearTieFixtureMatchesLibjxl() throws {
+		let name = "tree_jpeg_neartie_512x256"
+		#expect(try Self.expectedQTSubtree(name) == .leaf(.gradient))
+		#expect(try Self.learnedQTSubtree(name) == Self.expectedQTSubtree(name))
+	}
+
+	static func expectedQTSubtree(_ name: String) throws -> ContextTree.Draft {
+		let fixture = try EntropyReferenceFixture.load(name)
+		return try qtSubtreeDraft(
+			nodes: try fixture.integers(fixture.expected, "entropy.tree_jpeg.nodes"),
+			dcGroupCount: try fixture.integers(
+				fixture.input, "input.tree_jpeg.dc_group_count")[0])
+	}
+
+	static func learnedQTSubtree(_ name: String) throws -> ContextTree.Draft {
+		let fixture = try EntropyReferenceFixture.load(name)
+		let streamCount = Int(
+			try fixture.integers(fixture.input, "input.tree_jpeg.stream_count")[0])
+		let dcGroups = try fixture.integers(
+			fixture.input, "input.tree_jpeg.dc_group_count")[0]
+		let jpeg = try JPEGParser.parse(Array(try jpegBytes(for: name)))
+		let transcode = try JPEGTranscode(jpeg)
+		let channels = (0..<3).map {
+			transcode.quantTable(channel: $0).map(Int32.init)
+		}
+		return TreeLearner.learn(
+			image: TreeLearner.Image(width: 8, height: 8, channels: channels),
+			streamID: 1 + 3 * Int(dcGroups),
+			properties: TreeLearner.properties(streamCount: streamCount))
+	}
 
 	@Test("learned quant-table subtree matches libjxl for each tree fixture")
 	func learnedTreeMatchesReference() throws {
 		for name in Self.fixtureNames {
-			let fixture = try EntropyReferenceFixture.load(name)
-			let streamCount = Int(
-				try fixture.integers(fixture.input, "input.tree_jpeg.stream_count")[
-					0])
-			let dcGroups = try fixture.integers(
-				fixture.input, "input.tree_jpeg.dc_group_count")[0]
-			let nodes = try fixture.integers(
-				fixture.expected, "entropy.tree_jpeg.nodes")
-			let expectedDraft = try Self.qtSubtreeDraft(
-				nodes: nodes, dcGroupCount: dcGroups)
-
-			let jpeg = try JPEGParser.parse(Array(try Self.jpegBytes(for: name)))
-			let transcode = try JPEGTranscode(jpeg)
-			let channels = (0..<3).map {
-				transcode.quantTable(channel: $0).map(Int32.init)
-			}
-			let image = TreeLearner.Image(width: 8, height: 8, channels: channels)
-			let actualDraft = TreeLearner.learn(
-				image: image, streamID: 1 + 3 * Int(dcGroups),
-				properties: TreeLearner.properties(streamCount: streamCount))
-			#expect(actualDraft == expectedDraft, Comment(rawValue: name))
+			#expect(
+				try Self.learnedQTSubtree(name) == Self.expectedQTSubtree(name),
+				Comment(rawValue: name))
 		}
 	}
 }

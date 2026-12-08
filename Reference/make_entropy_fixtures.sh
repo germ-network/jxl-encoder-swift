@@ -965,7 +965,8 @@ for spec in \
 	"tree_jpeg_prop9_768x768 prop9 768 768 9 1" \
 	"tree_jpeg_prop15_512x256 prop15 512 256 2 1" \
 	"tree_jpeg_prop15_768x768 prop15 768 768 9 1" \
-	"tree_jpeg_ndc2_2304x256 prop9 2304 256 9 2"
+	"tree_jpeg_ndc2_2304x256 prop9 2304 256 9 2" \
+	"tree_jpeg_neartie_512x256 neartie 512 256 2 1"
 do
 	read -r tname preset tw th tgroups tdc <<< "$spec"
 	python3 "$root/Reference/make_tree_jpeg_tables.py" \
