@@ -310,7 +310,7 @@ struct DecisionInventory {
 					.upstream, row,
 					"upstream_function and config must be - together")
 			}
-			if !hasUpstream && classification != .original {
+			if !hasUpstream, let classification, classification != .original {
 				add(.upstream, row, "only original rows may have no upstream")
 			}
 
@@ -349,7 +349,8 @@ struct DecisionInventory {
 					.swiftSymbol, row,
 					"\(row.swiftSymbol) is not declared in \(row.swiftFile)")
 			}
-			for token in Self.evidenceTokens(row) where token.hasPrefix("Sources/") {
+			for token in Self.evidenceTokens(row)
+			where token.hasPrefix("Sources/") && !token.contains(":") {
 				_ = checkSwiftFile(token, source: source) {
 					add(.swiftFile, row, $0)
 				}
@@ -465,6 +466,8 @@ struct DecisionInventory {
 		"func", "var", "let", "case", "struct", "enum", "class", "actor", "extension",
 		"typealias", "protocol",
 	]
+	/// Keywords whose declaration may name several members, `case a, b`.
+	static let listKeywords: Set<Substring> = ["case", "var", "let"]
 
 	/// Whether `source` declares `symbol`, written `Name(.Name)*` with optional
 	/// argument labels `(label:…)`. The last name must follow a declaration
@@ -492,10 +495,22 @@ struct DecisionInventory {
 		if member == "init" {
 			return words.contains { $0.text == "init" && "(<?!".contains($0.next) }
 		}
-		return words.indices.dropFirst().contains {
-			words[$0].text == member && words[$0].afterSpace
-				&& declarationKeywords.contains(words[$0 - 1].text)
+		var previous: Substring = ""
+		var declared = false
+		var listKeyword: Substring = ""
+		for word in words {
+			if word.separator == .space && declarationKeywords.contains(previous) {
+				declared = true
+				listKeyword = previous
+			} else {
+				declared =
+					word.separator == .comma && declared
+					&& listKeywords.contains(listKeyword)
+			}
+			if declared && word.text == member { return true }
+			previous = word.text
 		}
+		return false
 	}
 
 	private static func isIdentifierScalar(_ c: Unicode.Scalar) -> Bool {
@@ -503,14 +518,17 @@ struct DecisionInventory {
 			|| c == "_"
 	}
 
-	/// Identifier words of `source`, each with whether only whitespace separates
-	/// it from the previous word and the character that follows it.
+	enum Separator { case space, comma, other }
+
+	/// Identifier words of `source`, each with what separates it from the
+	/// previous word (whitespace, one comma, or anything else) and the
+	/// character that follows it.
 	private static func words(_ source: String) -> [(
-		text: Substring, afterSpace: Bool, next: Character
+		text: Substring, separator: Separator, next: Character
 	)] {
-		var result: [(text: Substring, afterSpace: Bool, next: Character)] = []
+		var result: [(text: Substring, separator: Separator, next: Character)] = []
 		var index = source.startIndex
-		var onlySpace = false
+		var separator = Separator.other
 		while index < source.endIndex {
 			let c = source.unicodeScalars[index]
 			if isIdentifierScalar(c) {
@@ -521,10 +539,14 @@ struct DecisionInventory {
 					index = source.unicodeScalars.index(after: index)
 				}
 				let next = index < source.endIndex ? source[index] : " "
-				result.append((source[start..<index], onlySpace, next))
-				onlySpace = true
+				result.append((source[start..<index], separator, next))
+				separator = .space
 			} else {
-				if !c.properties.isWhitespace { onlySpace = false }
+				if c == "," && separator == .space {
+					separator = .comma
+				} else if !c.properties.isWhitespace {
+					separator = .other
+				}
 				index = source.unicodeScalars.index(after: index)
 			}
 		}

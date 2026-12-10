@@ -224,13 +224,14 @@ struct DecisionInventoryTests {
 			"""
 		for symbol in [
 			"Coder.encode", "Coder.encode(data:distance:)", "Coder.init(validating:)",
-			"Coder.table", "Coder.first", "Coder",
+			"Coder.table", "Coder.first", "Coder.second", "Coder",
 		] {
 			#expect(DecisionInventory.declares(symbol, in: source), "\(symbol)")
 		}
 		for symbol in [
 			"Coder.decode", "Other.encode", "Coder.encode(stream:)", "Coder.shadow",
-			"Coder.ghost", "Coder.", "Coder.encode(data:", "Coder.init(bytes:)x",
+			"Coder.ghost", "Coder.distance", "Coder.", "Coder.encode(data:",
+			"Coder.init(bytes:)x",
 		] {
 			#expect(!DecisionInventory.declares(symbol, in: source), "\(symbol)")
 		}
