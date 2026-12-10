@@ -156,13 +156,4 @@ struct ANSHistogramProofCase: Sendable {
 			headerBits: 29, bytes: [168, 72, 48, 8],
 			decisions: [.omission, .generalSerialization]),
 	]
-
-	static func proves(_ reference: DecisionInventory.FixtureReference, decision: String)
-		-> Bool
-	{
-		all.contains {
-			$0.reference == "\(reference.path)#\(reference.category ?? "")"
-				&& $0.decisions.contains { $0.rawValue == decision }
-		}
-	}
 }

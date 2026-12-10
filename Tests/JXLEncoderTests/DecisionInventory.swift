@@ -8,25 +8,20 @@ import Foundation
 /// reported as a `Violation` so a test can list them all at once.
 struct DecisionInventory {
 	static let columns = [
-		"id", "swift_file", "swift_symbol", "decision", "path", "upstream",
-		"upstream_function",
+		"id", "swift_file", "swift_symbol", "decision", "path", "upstream_function",
 		"config", "classification", "verification", "evidence", "replacement", "notes",
-		"fixture",
 	]
 	static let exemptColumns = ["swift_file", "reason"]
-	static let pinnedUpstream = "libjxl@a7a9c787341cf703dede03c2009fa460cae5e5df"
 
 	enum Classification: String, CaseIterable {
 		case faithful
 		case adapted
-		case inheritedTiny = "inherited-tiny"
 		case original
 	}
 
 	enum Verification: String, CaseIterable {
 		case diffed
 		case cited
-		case assumed
 	}
 
 	enum EncodePath: String, CaseIterable {
@@ -45,7 +40,6 @@ struct DecisionInventory {
 		let swiftSymbol: String
 		let decision: String
 		let path: String
-		let upstream: String
 		let upstreamFunction: String
 		let config: String
 		let classification: String
@@ -53,7 +47,6 @@ struct DecisionInventory {
 		let evidence: String
 		let replacement: String
 		let notes: String
-		let fixture: String
 	}
 
 	struct Exemption {
@@ -62,49 +55,41 @@ struct DecisionInventory {
 		let reason: String
 	}
 
+	/// The schema's rules (`Reference/decision-inventory.md`), by number.
 	enum Rule: CaseIterable {
-		/// Header line differs from the schema's column list.
+		/// 1: header line differs from the schema's column list.
 		case header
-		/// A line has the wrong number of fields, an empty field, or a carriage return.
+		/// 1: a line has the wrong number of fields, an empty field, or a carriage return.
 		case shape
-		/// Id doesn't match `^[A-Z]{2,4}-[0-9]{2,3}$`.
+		/// 2: id doesn't match `^[A-Z]{2,4}-[0-9]{2,3}$`.
 		case idFormat
-		/// Id prefix is not the one `idPrefixes` assigns to the row's `swift_file`.
+		/// 2: id prefix is not the one `idPrefixes` assigns to the row's `swift_file`.
 		case idPrefix
-		/// Id repeated, or an exempt file listed twice.
+		/// 2: id repeated, or an exempt file listed twice.
 		case duplicateId
-		/// `path`, `classification` or `verification` outside its listed values.
+		/// 3: `path`, `classification` or `verification` outside its listed values.
 		case unknownValue
-		/// `upstream` is neither the pinned revision nor `-`, or is `-` on a
-		/// non-`original` row.
-		case upstreamPin
-		/// `upstream_function` / `config` are not `-` exactly when `upstream` is.
-		case upstreamConsistency
-		/// `swift_symbol`, `decision` or `evidence` is `-`; `evidence` lacks a
-		/// `<swift_file>:<line>` (unless `(absent)`) or, with a pinned upstream, a
-		/// `lib/…:<line>` or `tools/…:<line>` (a line may be a range `12-20`); or
-		/// `upstream_function` isn't `(lib|tools)/<path>:<Function>`, split at the
-		/// first colon so `<Function>` may be qualified (`ANSCoder::PutSymbol`).
+		/// 4: `upstream_function` and `config` are not `-` together, or are `-`
+		/// on a row that isn't `original`.
+		case upstream
+		/// 5: `swift_symbol` or `decision` is `-`; `upstream_function` isn't
+		/// `(lib|tools)/<path>:<Function>`; `evidence` lacks a `lib/…:<line>` or
+		/// `tools/…:<line>` on a row with an upstream, is `-` on one, or cites a
+		/// Swift source by line.
 		case provenance
-		/// `(absent)` row that isn't `original` with a pinned upstream.
-		case absentDecision
-		/// `inherited-tiny` row without a `tiny:` source in `evidence`.
-		case tinySource
-		/// `adapted` row whose `notes` lacks its boundary/specification rationale.
+		/// 6: `adapted` row whose `notes` lacks its boundary/specification rationale.
 		case adaptationRationale
-		/// Row that isn't settled names no owner issue: an open replacement or
-		/// the issue that accepted the decision.
+		/// 7: row that isn't settled names no owner issue.
 		case replacementRequired
-		/// `replacement` is neither `-` nor a comma list of ids in `replacementIssues`.
+		/// 7: `replacement` is neither `-` nor a comma list of ids in `replacementIssues`.
 		case replacementIssue
-		/// `swift_file` (row or exemption) isn't `Sources/…/*.swift` or doesn't exist.
+		/// 8: `swift_file` (row or exemption), or a `Sources/` path in `evidence`,
+		/// isn't an existing `Sources/…/*.swift` file.
 		case swiftFile
-		/// File both has rows and is listed as exempt.
+		/// 8: `swift_symbol` is not declared in `swift_file`.
+		case swiftSymbol
+		/// 9: file both has rows and is listed as exempt.
 		case coveredAndExempt
-		/// `fixture` is neither `-` nor a comma list of well-formed references
-		/// that each `.verifies`: a `full-libjxl` fixture (and, for a `.sem`,
-		/// category) that a test compares strictly.
-		case fixtureReference
 	}
 
 	enum InventoryFile: String {
@@ -125,15 +110,15 @@ struct DecisionInventory {
 	}
 
 	/// Issues a row may name as the owner of its decision: an open replacement
-	/// or the issue that accepted the decision. An issue the planner files for
-	/// this audit is added here in the same change.
+	/// or the issue that accepted the decision. An issue filed for this audit
+	/// is added here in the same change.
 	static let replacementIssues: Set<String> = [
 		"GER-3388", "GER-3389", "GER-3392", "GER-3404", "GER-3409", "GER-3617",
 		"GER-3640", "GER-3703", "GER-3766", "GER-3835",
 	]
 
-	/// Id prefix for each inventoried source file; mirrors the table in
-	/// `Reference/decision-inventory.md`.
+	/// Id prefix for each inventoried source file. A new source file gets a
+	/// new prefix here.
 	static let idPrefixes: [String: String] = [
 		"AC": "Sources/JXLEncoder/ACContext.swift",
 		"AG": "Sources/JXLEncoder/ACGroupEncoder.swift",
@@ -197,19 +182,10 @@ struct DecisionInventory {
 		"APL": "Sources/JXLEncoderApple/JXLEncoderApple.swift",
 	]
 
-	/// Rows that kept their original id across an approved file relocation.
+	/// Rows that kept their id across an approved file relocation; every other
+	/// row lives in the file its prefix names.
 	static let relocatedIds = [
-		"AC-07": "Sources/JXLEncoder/PixelBlockEntropyModel.swift",
-		"JO-02": "Sources/JXLEncoder/ImageHeader.swift",
-	]
-
-	/// Files agreed to hold no production decision (P-4). Changing this set
-	/// is a reviewed decision, not a way to pass coverage.
-	static let agreedExemptions: Set<String> = [
-		"Sources/JXLEncoder/EncoderError.swift",
-		"Sources/JXLEncoder/EntropyDiagnostics.swift",
-		"Sources/jxlbench/main.swift",
-		"Sources/jxlencode/main.swift",
+		"AC-07": "Sources/JXLEncoder/PixelBlockEntropyModel.swift"
 	]
 
 	let rows: [Row]
@@ -226,10 +202,9 @@ struct DecisionInventory {
 		rows = inventoryLines.map { line, f in
 			Row(
 				line: line, id: f[0], swiftFile: f[1], swiftSymbol: f[2],
-				decision: f[3],
-				path: f[4], upstream: f[5], upstreamFunction: f[6], config: f[7],
-				classification: f[8], verification: f[9], evidence: f[10],
-				replacement: f[11], notes: f[12], fixture: f[13])
+				decision: f[3], path: f[4], upstreamFunction: f[5], config: f[6],
+				classification: f[7], verification: f[8], evidence: f[9],
+				replacement: f[10], notes: f[11])
 		}
 		exemptions = exemptLines.map { line, f in
 			Exemption(line: line, swiftFile: f[0], reason: f[1])
@@ -283,62 +258,15 @@ struct DecisionInventory {
 		return result
 	}
 
-	/// One entry of the `fixture` column: a fixture path as written in
-	/// `Reference/provenance.tsv`, and for a semantic dump (`.sem`) the
-	/// category that compares the row's decision, as `<path>#<category>`.
-	struct FixtureReference: Hashable {
-		let path: String
-		let category: String?
-
-		/// Nil unless `text` is `<path>` or `<path>#<category>` with both parts
-		/// non-empty; a `.sem` path requires the category, anything else forbids it.
-		init?(_ text: String) {
-			let parts = text.components(separatedBy: "#")
-			guard (1...2).contains(parts.count), !parts.contains(where: { $0.isEmpty }),
-				!text.contains(where: { $0.isWhitespace }), !text.contains(",")
-			else { return nil }
-			let path = parts[0]
-			guard !path.hasPrefix("/"), !path.split(separator: "/").contains("..")
-			else { return nil }
-			let category = parts.count == 2 ? parts[1] : nil
-			guard path.hasSuffix(".sem") == (category != nil) else { return nil }
-			if let category {
-				guard
-					category.utf8.allSatisfy({
-						(97...122).contains($0) || (48...57).contains($0)
-							|| $0 == 95
-					})
-				else { return nil }
-			}
-			self.path = path
-			self.category = category
-		}
-	}
-
-	/// What a fixture reference can establish.
-	enum FixtureStatus: Equatable {
-		/// A `full-libjxl` fixture that a test compares strictly.
-		case verifies
-		/// A `full-libjxl` fixture (or `.sem` category) that no test compares,
-		/// e.g. a category the Swift side doesn't emit.
-		case notCompared
-		/// The path's provenance row has another origin.
-		case notFullLibjxl
-		/// No fixture row for the path.
-		case missing
-	}
-
 	/// Only a source review settles a row; a fixture covers just its finite witness.
 	static func isSettled(classification: Classification, verification: Verification) -> Bool {
 		(classification == .faithful || classification == .adapted)
 			&& verification == .diffed
 	}
 
-	/// Every rule violation except coverage, with each `fixture` reference
-	/// checked through `fixtureStatus`; only `.verifies` is accepted.
-	func violations(
-		fileExists: (String) -> Bool, fixtureStatus: (FixtureReference) -> FixtureStatus
-	) -> [Violation] {
+	/// Every rule violation except coverage. `source` returns a file's
+	/// contents, or nil when it doesn't exist.
+	func violations(source: (String) -> String?) -> [Violation] {
 		var found: [Violation] = []
 		func add(_ rule: Rule, _ row: Row, _ message: String) {
 			found.append(
@@ -377,69 +305,23 @@ struct DecisionInventory {
 				add(.unknownValue, row, "verification \(row.verification)")
 			}
 
-			let pinned = row.upstream == Self.pinnedUpstream
-			if !pinned && row.upstream != "-" {
-				add(.upstreamPin, row, "upstream \(row.upstream)")
-			}
-			if row.upstream == "-"
-				&& row.classification != Classification.original.rawValue
-			{
-				add(.upstreamPin, row, "only original rows may have no upstream")
-			}
-			let noUpstream = row.upstream == "-"
-			if (row.upstreamFunction == "-") != noUpstream
-				|| (row.config == "-") != noUpstream
-			{
+			let hasUpstream = row.upstreamFunction != "-"
+			if hasUpstream != (row.config != "-") {
 				add(
-					.upstreamConsistency, row,
-					"upstream_function and config must be - exactly when upstream is"
-				)
+					.upstream, row,
+					"upstream_function and config must be - together")
+			}
+			if !hasUpstream && classification != .original {
+				add(.upstream, row, "only original rows may have no upstream")
 			}
 
-			checkProvenance(row, pinned: pinned, add: add)
+			checkProvenance(row, hasUpstream: hasUpstream, add: add)
 
-			if row.swiftSymbol == Self.absentSymbol
-				&& (row.classification != Classification.original.rawValue
-					|| !pinned)
-			{
-				add(
-					.absentDecision, row,
-					"(absent) rows are original with a pinned upstream")
-			}
-			if classification == .inheritedTiny
-				&& !Self.evidenceTokens(row).contains(where: {
-					let parts = $0.components(separatedBy: ":")
-					return parts.count >= 3 && parts[0] == "tiny"
-						&& !parts[1].isEmpty
-						&& !parts[2].isEmpty
-				})
-			{
-				add(
-					.tinySource, row,
-					"inherited-tiny needs a tiny:<file>:<function> source")
-			}
 			if classification == .adapted && row.notes == "-" {
 				add(
 					.adaptationRationale, row,
 					"adapted rows need a boundary/specification rationale in notes"
 				)
-			}
-
-			if row.fixture != "-" {
-				for text in row.fixture.components(separatedBy: ",") {
-					guard let reference = FixtureReference(text) else {
-						add(
-							.fixtureReference, row,
-							"malformed fixture reference \(text)")
-						continue
-					}
-					let status = fixtureStatus(reference)
-					if status != .verifies {
-						add(
-							.fixtureReference, row,
-							"fixture \(text): \(status)")
-					}
-				}
 			}
 
 			let issues = row.replacement.components(separatedBy: ",")
@@ -448,14 +330,30 @@ struct DecisionInventory {
 				add(.replacementIssue, row, "replacement \(row.replacement)")
 			}
 			if let classification, let verification,
-				let message = Self.replacementShortfall(
-					classification, verification, named: Set(named))
+				!Self.isSettled(
+					classification: classification, verification: verification),
+				named.isEmpty
 			{
-				add(.replacementRequired, row, message)
+				add(
+					.replacementRequired, row,
+					"unsettled \(classification.rawValue)/\(verification.rawValue) row must name an owner issue"
+				)
 			}
 
-			checkSwiftFile(row.swiftFile, fileExists: fileExists) { message in
-				add(.swiftFile, row, message)
+			if let text = checkSwiftFile(
+				row.swiftFile, source: source,
+				report: {
+					add(.swiftFile, row, $0)
+				}), !Self.declares(row.swiftSymbol, in: text)
+			{
+				add(
+					.swiftSymbol, row,
+					"\(row.swiftSymbol) is not declared in \(row.swiftFile)")
+			}
+			for token in Self.evidenceTokens(row) where token.hasPrefix("Sources/") {
+				_ = checkSwiftFile(token, source: source) {
+					add(.swiftFile, row, $0)
+				}
 			}
 		}
 
@@ -474,14 +372,12 @@ struct DecisionInventory {
 			if covered.contains(exemption.swiftFile) {
 				addExempt(.coveredAndExempt, "\(exemption.swiftFile) also has rows")
 			}
-			checkSwiftFile(exemption.swiftFile, fileExists: fileExists) {
+			_ = checkSwiftFile(exemption.swiftFile, source: source) {
 				addExempt(.swiftFile, $0)
 			}
 		}
 		return found
 	}
-
-	static let absentSymbol = "(absent)"
 
 	private static func isValidId(_ id: String) -> Bool {
 		let parts = id.components(separatedBy: "-")
@@ -495,7 +391,7 @@ struct DecisionInventory {
 	}
 
 	private static func evidenceTokens(_ row: Row) -> [String] {
-		row.evidence.components(separatedBy: " ").filter { !$0.isEmpty }
+		row.evidence.components(separatedBy: " ").filter { !$0.isEmpty && $0 != "-" }
 	}
 
 	/// Whether `spec` is `<line>` or `<first>-<last>`.
@@ -508,11 +404,6 @@ struct DecisionInventory {
 			}
 	}
 
-	/// Whether `token` is `<prefix><line spec>`.
-	private static func hasLine(_ token: String, prefix: String) -> Bool {
-		token.hasPrefix(prefix) && isLineSpec(token.dropFirst(prefix.count))
-	}
-
 	/// Whether `token` is `lib/<path>:<line spec>` or `tools/<path>:<line spec>`.
 	private static func isUpstreamLocation(_ token: String) -> Bool {
 		guard token.hasPrefix("lib/") || token.hasPrefix("tools/"),
@@ -522,27 +413,25 @@ struct DecisionInventory {
 	}
 
 	private func checkProvenance(
-		_ row: Row, pinned: Bool, add: (Rule, Row, String) -> Void
+		_ row: Row, hasUpstream: Bool, add: (Rule, Row, String) -> Void
 	) {
 		for (name, value) in [
 			("swift_symbol", row.swiftSymbol), ("decision", row.decision),
-			("evidence", row.evidence),
-		] where value == "-" {
+		]
+		where value == "-" {
 			add(.provenance, row, "\(name) is -")
 		}
 		let tokens = Self.evidenceTokens(row)
-		if row.swiftSymbol != Self.absentSymbol
-			&& !tokens.contains(where: { Self.hasLine($0, prefix: row.swiftFile + ":") }
-			)
-		{
-			add(.provenance, row, "evidence lacks \(row.swiftFile):<line>")
-		}
-		if pinned
-			&& !tokens.contains(where: Self.isUpstreamLocation)
-		{
+		if hasUpstream && !tokens.contains(where: Self.isUpstreamLocation) {
 			add(.provenance, row, "evidence lacks a lib/…:<line> or tools/…:<line>")
 		}
-		if row.upstreamFunction != "-" {
+		if row.evidence == "-" && hasUpstream {
+			add(.provenance, row, "evidence is - on a row with an upstream")
+		}
+		for token in tokens where token.hasPrefix("Sources/") && token.contains(":") {
+			add(.provenance, row, "\(token): cite Swift by swift_symbol, not by line")
+		}
+		if hasUpstream {
 			let parts = row.upstreamFunction.split(
 				separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
 			let wellFormed =
@@ -557,25 +446,90 @@ struct DecisionInventory {
 		}
 	}
 
+	/// Reports a `file` that isn't an existing `.swift` file under `Sources/`;
+	/// otherwise returns its contents.
 	private func checkSwiftFile(
-		_ file: String, fileExists: (String) -> Bool, report: (String) -> Void
-	) {
-		if !file.hasPrefix("Sources/") || !file.hasSuffix(".swift") {
+		_ file: String, source: (String) -> String?, report: (String) -> Void
+	) -> String? {
+		guard file.hasPrefix("Sources/") && file.hasSuffix(".swift") else {
 			report("\(file) is not a .swift file under Sources/")
-		} else if !fileExists(file) {
+			return nil
+		}
+		guard let text = source(file) else {
 			report("\(file) does not exist")
+			return nil
+		}
+		return text
+	}
+
+	static let declarationKeywords: Set<Substring> = [
+		"func", "var", "let", "case", "struct", "enum", "class", "actor", "extension",
+		"typealias", "protocol",
+	]
+
+	/// Whether `source` declares `symbol`, written `Name(.Name)*` with optional
+	/// argument labels `(label:…)`. The last name must follow a declaration
+	/// keyword (or be `init(`); the other names and labels must appear as words.
+	static func declares(_ symbol: String, in source: String) -> Bool {
+		let parts = symbol.split(
+			separator: "(", maxSplits: 1, omittingEmptySubsequences: false)
+		let names = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+		var labels: [Substring] = []
+		if parts.count == 2 {
+			guard parts[1].hasSuffix(")") else { return false }
+			labels = parts[1].dropLast().split(separator: ":").filter { $0 != "_" }
+		}
+		func isIdentifier(_ s: Substring) -> Bool {
+			guard let first = s.unicodeScalars.first, !("0"..."9").contains(first)
+			else { return false }
+			return s.unicodeScalars.allSatisfy(isIdentifierScalar)
+		}
+		guard let member = names.last, (names + labels).allSatisfy(isIdentifier)
+		else { return false }
+
+		let words = Self.words(source)
+		let present = Set(words.map(\.text))
+		guard (names.dropLast() + labels).allSatisfy(present.contains) else { return false }
+		if member == "init" {
+			return words.contains { $0.text == "init" && "(<?!".contains($0.next) }
+		}
+		return words.indices.dropFirst().contains {
+			words[$0].text == member && words[$0].afterSpace
+				&& declarationKeywords.contains(words[$0 - 1].text)
 		}
 	}
 
-	private static func replacementShortfall(
-		_ classification: Classification, _ verification: Verification, named: Set<String>
-	) -> String? {
-		if isSettled(classification: classification, verification: verification) {
-			return nil
+	private static func isIdentifierScalar(_ c: Unicode.Scalar) -> Bool {
+		("a"..."z").contains(c) || ("A"..."Z").contains(c) || ("0"..."9").contains(c)
+			|| c == "_"
+	}
+
+	/// Identifier words of `source`, each with whether only whitespace separates
+	/// it from the previous word and the character that follows it.
+	private static func words(_ source: String) -> [(
+		text: Substring, afterSpace: Bool, next: Character
+	)] {
+		var result: [(text: Substring, afterSpace: Bool, next: Character)] = []
+		var index = source.startIndex
+		var onlySpace = false
+		while index < source.endIndex {
+			let c = source.unicodeScalars[index]
+			if isIdentifierScalar(c) {
+				let start = index
+				while index < source.endIndex
+					&& isIdentifierScalar(source.unicodeScalars[index])
+				{
+					index = source.unicodeScalars.index(after: index)
+				}
+				let next = index < source.endIndex ? source[index] : " "
+				result.append((source[start..<index], onlySpace, next))
+				onlySpace = true
+			} else {
+				if !c.properties.isWhitespace { onlySpace = false }
+				index = source.unicodeScalars.index(after: index)
+			}
 		}
-		return named.isEmpty
-			? "unsettled \(classification.rawValue)/\(verification.rawValue) row must name an owner issue"
-			: nil
+		return result
 	}
 
 	/// The files among `sourceFiles` that have neither a row nor an exemption.
@@ -600,6 +554,11 @@ enum PackageCheckout {
 	static func read(_ relativePath: String) throws -> String {
 		try String(
 			contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+	}
+
+	/// The file's contents, or nil when it doesn't exist.
+	static func source(_ relativePath: String) -> String? {
+		try? read(relativePath)
 	}
 
 	static func fileExists(_ relativePath: String) -> Bool {

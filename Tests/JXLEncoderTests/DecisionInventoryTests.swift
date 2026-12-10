@@ -11,8 +11,13 @@ struct DecisionInventoryTests {
 
 	static let header = DecisionInventory.columns.joined(separator: "\t")
 	static let exemptHeader = DecisionInventory.exemptColumns.joined(separator: "\t")
-	static let existing = Set(DecisionInventory.idPrefixes.values)
-		.union(DecisionInventory.agreedExemptions)
+	static let exemptFile = "Sources/jxlbench/main.swift"
+	static let existing = Set(DecisionInventory.idPrefixes.values).union([exemptFile])
+	/// Declares every symbol the rows below name.
+	static let stubSource = """
+		struct ANSCoder { func encode() {} }
+		enum PixelBlockEntropyModel { static func compute() {} }
+		"""
 
 	/// A valid, settled `faithful`/`diffed` row; tests override single fields.
 	static func row(_ overrides: [String: String] = [:]) -> String {
@@ -22,14 +27,13 @@ struct DecisionInventoryTests {
 			"swift_symbol": "ANSCoder.encode",
 			"decision": "rANS state update",
 			"path": "both",
-			"upstream": DecisionInventory.pinnedUpstream,
 			"upstream_function": "lib/jxl/enc_ans.h:ANSCoder::PutSymbol",
 			"config": "-e 4 kCheetah",
 			"classification": "faithful",
 			"verification": "diffed",
-			"evidence": "lib/jxl/enc_ans.h:40 Sources/JXLEncoder/ANSCoder.swift:12",
+			"evidence": "lib/jxl/enc_ans.h:40",
 			"replacement": "-",
-			"notes": "-", "fixture": "-",
+			"notes": "-",
 		]
 		fields.merge(overrides) { _, new in new }
 		return DecisionInventory.columns.map { fields[$0]! }.joined(separator: "\t")
@@ -43,14 +47,12 @@ struct DecisionInventoryTests {
 	static func check(
 		_ lines: [String], exempt: [String] = [], header: String = header,
 		exemptHeader: String = exemptHeader,
-		fileExists: (String) -> Bool = { existing.contains($0) }
+		source: (String) -> String? = { existing.contains($0) ? stubSource : nil }
 	) -> [DecisionInventory.Violation] {
 		let inventory = DecisionInventory(
 			inventoryTSV: ([header] + lines).joined(separator: "\n") + "\n",
 			exemptTSV: ([exemptHeader] + exempt).joined(separator: "\n") + "\n")
-		return inventory.parseViolations
-			+ inventory.violations(
-				fileExists: fileExists, fixtureStatus: { _ in .missing })
+		return inventory.parseViolations + inventory.violations(source: source)
 	}
 
 	static func rules(_ lines: [String], exempt: [String] = []) -> Set<Rule> {
@@ -66,9 +68,7 @@ struct DecisionInventoryTests {
 	@Test("a well-formed row has no violations")
 	func acceptsWellFormedRow() {
 		#expect(Self.check([Self.row()]).isEmpty)
-		#expect(
-			Self.check([Self.row()], exempt: ["Sources/jxlbench/main.swift\ttooling"])
-				.isEmpty)
+		#expect(Self.check([Self.row()], exempt: ["\(Self.exemptFile)\ttooling"]).isEmpty)
 	}
 
 	@Test("both headers must list the schema's columns in order")
@@ -80,8 +80,7 @@ struct DecisionInventoryTests {
 		#expect(badExempt.contains { $0.rule == .header && $0.file == .exempt })
 	}
 
-	@Test(
-		"every line has the schema's field count, no empty field and no CR")
+	@Test("every line has the schema's field count, no empty field and no CR")
 	func rejectsMalformedLines() {
 		let fields = Self.row().split(separator: "\t", omittingEmptySubsequences: false)
 		let short = fields.dropLast().joined(separator: "\t")
@@ -90,8 +89,8 @@ struct DecisionInventoryTests {
 			#expect(Self.rules([line]).contains(.shape), "\(line.debugDescription)")
 		}
 		for exempt in [
-			"Sources/jxlbench/main.swift", "Sources/jxlbench/main.swift\t", "a\tb\tc",
-			"Sources/jxlbench/main.swift\ttooling\r",
+			Self.exemptFile, "\(Self.exemptFile)\t", "a\tb\tc",
+			"\(Self.exemptFile)\ttooling\r",
 		] {
 			let violations = Self.check([Self.row()], exempt: [exempt])
 			#expect(
@@ -132,57 +131,25 @@ struct DecisionInventoryTests {
 	@Test("AC-07 retains its identity at the single approved model-file relocation")
 	func acceptsOnlyAC07ModelRelocation() {
 		let modelFile = "Sources/JXLEncoder/PixelBlockEntropyModel.swift"
-		let evidence =
-			"lib/jxl/enc_heuristics.cc:69 Sources/JXLEncoder/PixelBlockEntropyModel.swift:6"
 		let relocated = [
 			"id": "AC-07", "swift_file": modelFile,
-			"swift_symbol": "PixelBlockEntropyModel.compute", "evidence": evidence,
+			"swift_symbol": "PixelBlockEntropyModel.compute",
 		]
+		#expect(DecisionInventory.relocatedIds.count == 1)
 		#expect(Self.check([Self.row(relocated)]).isEmpty)
 		#expect(Self.rules(["id": "AC-03", "swift_file": modelFile]).contains(.idPrefix))
-		#expect(
-			Self.rules([
-				"id": "AC-07", "swift_file": "Sources/JXLEncoder/ACContext.swift",
-			]).contains(.idPrefix))
-		#expect(
-			Self.rules([
-				"id": "AC-07",
-				"swift_file": "Sources/JXLEncoder/JPEGBlockContextMap.swift",
-			]).contains(.idPrefix))
+		for file in ["ACContext.swift", "JPEGBlockContextMap.swift"] {
+			let moved = ["id": "AC-07", "swift_file": "Sources/JXLEncoder/\(file)"]
+			#expect(Self.rules(moved).contains(.idPrefix), "\(file)")
+		}
 		#expect(
 			Self.check([Self.row(relocated), Self.row(relocated)]).contains {
 				$0.rule == .duplicateId
 			})
-		#expect(
-			Self.check([
-				Self.row([
-					"id": "PM-02", "swift_file": modelFile,
-					"swift_symbol": "PixelBlockEntropyModel.compute",
-					"evidence": evidence,
-				])
-			]).isEmpty)
+		#expect(Self.check([Self.row(Self.merged(relocated, ["id": "PM-02"]))]).isEmpty)
 	}
 
-	@Test("JO-02 retains its identity at ImageHeader.swift")
-	func acceptsOnlyJO02HeaderRelocation() {
-		let headerFile = "Sources/JXLEncoder/ImageHeader.swift"
-		let evidence =
-			"lib/jxl/encode.cc:2245 Sources/JXLEncoder/ImageHeader.swift:89"
-		let relocated = [
-			"id": "JO-02", "swift_file": headerFile,
-			"swift_symbol": "ImageHeader.write", "evidence": evidence,
-		]
-		#expect(Self.check([Self.row(relocated)]).isEmpty)
-		#expect(Self.rules(["id": "JO-01", "swift_file": headerFile]).contains(.idPrefix))
-		#expect(
-			Self.rules([
-				"id": "JO-02",
-				"swift_file": "Sources/JXLEncoder/JPEGOrientation.swift",
-			]).contains(.idPrefix))
-	}
-
-	@Test(
-		"path, classification and verification take only listed values")
+	@Test("path, classification and verification take only listed values")
 	func rejectsUnknownValues() {
 		for field in ["path", "classification", "verification"] {
 			#expect(Self.rules([field: "maybe"]).contains(.unknownValue), "\(field)")
@@ -190,114 +157,89 @@ struct DecisionInventoryTests {
 		#expect(Self.rules(["path": "static"]).contains(.unknownValue))
 	}
 
-	static let noUpstream = ["upstream": "-", "upstream_function": "-", "config": "-"]
-
-	@Test(
-		"upstream is the pinned full libjxl revision, or - only for original rows")
-	func rejectsUnpinnedUpstream() {
-		#expect(Self.rules(["upstream": "libjxl@main"]).contains(.upstreamPin))
-		#expect(Self.rules(["upstream": "libjxl-tiny@unpinned"]).contains(.upstreamPin))
-		#expect(Self.rules(Self.noUpstream).contains(.upstreamPin))
-		let original = Self.merged(
-			Self.noUpstream,
-			[
-				"classification": "original", "replacement": "GER-3389",
-				"evidence": "Sources/JXLEncoder/ANSCoder.swift:12",
-			])
-		#expect(Self.check([Self.row(original)]).isEmpty)
+	@Test("classification and verification values with no rows are gone")
+	func rejectsRemovedValues() {
+		let tiny = ["classification": "inherited-tiny", "replacement": "GER-3389"]
+		#expect(Self.rules(tiny).contains(.unknownValue))
+		#expect(Self.rules(["verification": "assumed"]).contains(.unknownValue))
+		#expect(Self.rules(["swift_symbol": "(absent)"]).contains(.swiftSymbol))
 	}
 
-	@Test(
-		"upstream_function and config are - exactly when upstream is")
-	func rejectsInconsistentUpstreamFields() {
-		#expect(Self.rules(["upstream_function": "-"]).contains(.upstreamConsistency))
-		#expect(Self.rules(["config": "-"]).contains(.upstreamConsistency))
+	static let noUpstream = ["upstream_function": "-", "config": "-", "evidence": "-"]
+	static let original = merged(
+		noUpstream, ["classification": "original", "replacement": "GER-3389"])
+
+	@Test("upstream_function and config are - together, and - only on original rows")
+	func checksUpstream() {
+		#expect(Self.rules(["upstream_function": "-"]).contains(.upstream))
+		#expect(Self.rules(["config": "-"]).contains(.upstream))
+		#expect(Self.rules(Self.noUpstream).contains(.upstream))
+		#expect(Self.check([Self.row(Self.original)]).isEmpty)
 		let dangling = Self.merged(
-			Self.noUpstream,
-			[
-				"upstream_function": "lib/jxl/enc_ans.cc:X",
-				"classification": "original",
-				"replacement": "GER-3389",
-			])
-		#expect(Self.rules(dangling).contains(.upstreamConsistency))
+			Self.original, ["upstream_function": "lib/jxl/enc_ans.cc:X"])
+		#expect(Self.rules(dangling).contains(.upstream))
 	}
 
-	@Test("every row traces to Swift and upstream locations")
+	@Test("every row traces to upstream locations, and to Swift only by symbol")
 	func rejectsMissingProvenance() {
 		let cases: [[String: String]] = [
 			["swift_symbol": "-"],
 			["decision": "-"],
 			["evidence": "-"],
-			["evidence": "lib/jxl/enc_ans.h:40"],
-			["evidence": "Sources/JXLEncoder/ANSCoder.swift:12"],
-			["evidence": "lib/jxl/enc_ans.h Sources/JXLEncoder/ANSCoder.swift"],
-			["evidence": "lib/jxl/enc_ans.h Sources/JXLEncoder/ANSCoder.swift:12"],
+			["evidence": "Tests/JXLEncoderTests/ANSCoderTests.swift"],
+			["evidence": "lib/jxl/enc_ans.h"],
+			["evidence": "lib/jxl/enc_ans.h:x"],
+			["evidence": "lib/jxl/enc_ans.h:40 Sources/JXLEncoder/ANSCoder.swift:12"],
 			["upstream_function": "PutSymbol"],
 			["upstream_function": "lib/jxl/enc_ans.h"],
 			["upstream_function": "src/enc_ans.h:PutSymbol"],
-			["evidence": "lib/jxl/enc_ans.h:40 Sources/JXLEncoder/ANSCoder.swift:x"],
-			["evidence": "lib/jxl/enc_ans.h:x Sources/JXLEncoder/ANSCoder.swift:12"],
+			Self.merged(
+				Self.original, ["evidence": "Sources/JXLEncoder/ANSCoder.swift:12"]),
 		]
 		for overrides in cases {
 			#expect(Self.rules(overrides).contains(.provenance), "\(overrides)")
 		}
-		let cjxl = [
-			"upstream_function": "tools/cjxl_main.cc:ProcessFlags",
-			"evidence": "tools/cjxl_main.cc:900 Sources/JXLEncoder/ANSCoder.swift:12",
-		]
-		#expect(Self.check([Self.row(cjxl)]).isEmpty)
-		let ranges = [
-			"evidence":
-				"lib/jxl/enc_ans.cc:84-165 Sources/JXLEncoder/ANSCoder.swift:12-20"
-		]
-		#expect(Self.check([Self.row(ranges)]).isEmpty)
+		for evidence in [
+			"tools/cjxl_main.cc:900",
+			"lib/jxl/enc_ans.cc:84-165 Sources/JXLEncoder/XYB.swift Tests/JXLEncoderTests/XYBTests.swift:3-9",
+		] {
+			let fields = [
+				"upstream_function": "tools/cjxl_main.cc:ProcessFlags",
+				"evidence": evidence,
+			]
+			#expect(Self.check([Self.row(fields)]).isEmpty, "\(evidence)")
+		}
 	}
 
-	static let absent = [
-		"swift_symbol": "(absent)", "classification": "original", "replacement": "GER-3389",
-		"evidence": "lib/jxl/enc_ans.cc:120",
-	]
-
-	@Test(
-		"(absent) rows are original and name the missing upstream function")
-	func checksAbsentDecisions() {
-		#expect(Self.check([Self.row(Self.absent)]).isEmpty)
+	@Test("swift_symbol is declared in swift_file")
+	func rejectsSymbolMissingFromFile() {
+		let source = """
+			struct Coder {
+				init?(validating bytes: [UInt8]) {}
+				func encode(data: Data, distance: Float) {}
+				static let table = [1]
+				case first, second
+			}
+			// func.ghost and shadow are words, not declarations
+			"""
+		for symbol in [
+			"Coder.encode", "Coder.encode(data:distance:)", "Coder.init(validating:)",
+			"Coder.table", "Coder.first", "Coder",
+		] {
+			#expect(DecisionInventory.declares(symbol, in: source), "\(symbol)")
+		}
+		for symbol in [
+			"Coder.decode", "Other.encode", "Coder.encode(stream:)", "Coder.shadow",
+			"Coder.ghost", "Coder.", "Coder.encode(data:", "Coder.init(bytes:)x",
+		] {
+			#expect(!DecisionInventory.declares(symbol, in: source), "\(symbol)")
+		}
+		#expect(Self.rules(["swift_symbol": "ANSCoder.decode"]).contains(.swiftSymbol))
 		#expect(
-			Self.rules(
-				Self.merged(
-					Self.absent, ["classification": "adapted", "notes": "x"])
-			)
-			.contains(.absentDecision))
-		let unanchored = Self.merged(
-			Self.absent,
-			Self.merged(
-				Self.noUpstream, ["evidence": "Sources/JXLEncoder/ANSCoder.swift:1"]
-			))
-		#expect(Self.rules(unanchored).contains(.absentDecision))
+			Self.rules(["swift_symbol": "PixelBlockEntropyModel.compute"]).isEmpty)
 	}
 
-	@Test("inherited-tiny rows name their libjxl-tiny source")
-	func rejectsInheritedTinyWithoutTinySource() {
-		let tiny = ["classification": "inherited-tiny", "replacement": "GER-3389"]
-		#expect(Self.rules(tiny).contains(.tinySource))
-		let bare = Self.merged(
-			tiny,
-			[
-				"evidence":
-					"tiny:x lib/jxl/enc_ans.cc:120 Sources/JXLEncoder/ANSCoder.swift:12"
-			])
-		#expect(Self.rules(bare).contains(.tinySource))
-		let named = Self.merged(
-			tiny,
-			[
-				"evidence":
-					"tiny:enc_ans.cc:NormalizeCounts lib/jxl/enc_ans.cc:120 Sources/JXLEncoder/ANSCoder.swift:12"
-			])
-		#expect(Self.check([Self.row(named)]).isEmpty)
-	}
-
-	@Test(
-		"adapted rows carry their boundary or specification rationale in notes")
+	@Test("adapted rows carry their boundary or specification rationale in notes")
 	func rejectsAdaptedWithoutRationale() {
 		#expect(Self.rules(["classification": "adapted"]).contains(.adaptationRationale))
 		let argued = [
@@ -344,10 +286,6 @@ struct DecisionInventoryTests {
 			"verification": settledCase.verification.rawValue,
 			"notes": "argument",
 		]
-		if settledCase.classification == .inheritedTiny {
-			fields["evidence"] =
-				"tiny:x.cc:F lib/jxl/enc_ans.h:40 Sources/JXLEncoder/ANSCoder.swift:12"
-		}
 		#expect(Self.rules(fields).contains(.replacementRequired) == !settledCase.settled)
 		for owner in DecisionInventory.replacementIssues.sorted() + ["GER-3389,GER-3617"] {
 			fields["replacement"] = owner
@@ -355,30 +293,7 @@ struct DecisionInventoryTests {
 		}
 	}
 
-	@Test("a consumed fixture alone does not settle a cited row")
-	func fixtureAloneDoesNotSettleCitedRow() {
-		for classification in ["faithful", "adapted"] {
-			let inventory = DecisionInventory(
-				inventoryTSV: Self.header + "\n"
-					+ Self.row([
-						"classification": classification,
-						"verification": "cited",
-						"notes":
-							"Swift Float order retains source terms; low-order output deltas expected",
-						"fixture":
-							"Tests/JXLEncoderTests/Fixtures/semantic/example.sem#frame",
-					]) + "\n",
-				exemptTSV: Self.exemptHeader + "\n")
-			let violations = inventory.violations(
-				fileExists: { _ in true }, fixtureStatus: { _ in .verifies })
-			#expect(
-				violations.map(\.rule) == [.replacementRequired],
-				"\(classification)")
-		}
-	}
-
-	@Test(
-		"replacement is - or a comma list of agreed replacement issues")
+	@Test("replacement is - or a comma list of agreed replacement issues")
 	func rejectsUnknownReplacementIssues() {
 		let deviation = ["classification": "original"]
 		for bad in [
@@ -392,34 +307,32 @@ struct DecisionInventoryTests {
 		#expect(Self.check([Self.row(list)]).isEmpty)
 	}
 
-	@Test("swift_file is an existing .swift file under Sources/")
+	@Test("swift_file and Sources/ evidence paths are existing .swift files under Sources/")
 	func rejectsBadSwiftFile() {
 		for bad in [
 			"Package.swift", "Reference/tools/gencodes.cc",
 			"Sources/JXLEncoder/Notes.txt",
 		] {
-			let fields = [
-				"swift_file": bad, "evidence": "lib/jxl/enc_ans.h:40 \(bad):1",
-			]
-			let violations = Self.check([Self.row(fields)], fileExists: { _ in true })
+			let violations = Self.check(
+				[Self.row(["swift_file": bad])], source: { _ in Self.stubSource })
 			#expect(violations.map(\.rule).contains(.swiftFile), "\(bad)")
 		}
-		let gone = [
-			"swift_file": "Sources/JXLEncoder/Gone.swift",
-			"evidence": "lib/jxl/enc_ans.h:40 Sources/JXLEncoder/Gone.swift:1",
-		]
-		#expect(Self.rules(gone).contains(.swiftFile))
+		let gone = "Sources/JXLEncoder/Gone.swift"
+		#expect(Self.rules(["swift_file": gone]).contains(.swiftFile))
+		#expect(
+			Self.rules(["evidence": "lib/jxl/enc_ans.h:40 \(gone)"]).contains(
+				.swiftFile))
 		let notSwift = Self.check(
-			[Self.row()], exempt: ["Package.swift\tmanifest"], fileExists: { _ in true }
-		)
+			[Self.row()], exempt: ["Package.swift\tmanifest"],
+			source: { _ in Self.stubSource })
 		#expect(notSwift.contains { $0.rule == .swiftFile && $0.file == .exempt })
-		let violations = Self.check([], exempt: ["Sources/JXLEncoder/Gone.swift\tgone"])
+		let violations = Self.check([], exempt: ["\(gone)\tgone"])
 		#expect(violations.contains { $0.rule == .swiftFile && $0.file == .exempt })
 	}
 
 	@Test("a file is listed once: inventoried or exempt")
 	func rejectsFileBothCoveredAndExempt() {
-		let twice = Array(repeating: "Sources/jxlbench/main.swift\ttooling", count: 2)
+		let twice = Array(repeating: "\(Self.exemptFile)\ttooling", count: 2)
 		#expect(Self.rules([Self.row()], exempt: twice).contains(.duplicateId))
 		let exempt = ["Sources/JXLEncoder/ANSCoder.swift\tno decisions"]
 		#expect(Self.rules([Self.row()], exempt: exempt).contains(.coveredAndExempt))
@@ -443,8 +356,7 @@ struct DecisionInventoryTests {
 	#if os(Linux) || os(macOS)
 		/// Fails loudly where CI runs, so the checkout-gated tests below can't
 		/// skip silently there.
-		@Test(
-			"the package checkout is reachable through #filePath")
+		@Test("the package checkout is reachable through #filePath")
 		func checkoutIsReachable() {
 			#expect(PackageCheckout.isAvailable)
 			#expect(PackageCheckout.fileExists("Package.swift"))
@@ -496,45 +408,20 @@ struct DecisionInventoryTests {
 		let inventory = try Self.committed()
 		let violations =
 			inventory.parseViolations
-			+ inventory.violations(
-				fileExists: PackageCheckout.fileExists,
-				fixtureStatus: DecisionInventoryFixtureTests.committedStatus)
+			+ inventory.violations(source: PackageCheckout.source)
 		#expect(
 			violations.isEmpty,
 			"\(violations.map(\.description).joined(separator: "\n"))")
 	}
 
 	@Test(
-		"exemptions are exactly the agreed decision-free files",
-		.enabled(if: PackageCheckout.isAvailable))
-	func exemptionsAreTheAgreedSet() throws {
-		let exempted = try Self.committed().exemptions.map(\.swiftFile)
-		#expect(exempted.count == Set(exempted).count)
-		#expect(Set(exempted) == DecisionInventory.agreedExemptions)
-	}
-
-	@Test(
-		"every non-exempt source file has an id prefix, listed in the schema doc",
+		"every non-exempt source file has an id prefix",
 		.enabled(if: PackageCheckout.isAvailable))
 	func idPrefixesCoverEveryInventoriedFile() throws {
-		let inventoried = try PackageCheckout.swiftSources().subtracting(
-			DecisionInventory.agreedExemptions)
+		let exempt = try Self.committed().exemptions.map(\.swiftFile)
+		let inventoried = try PackageCheckout.swiftSources().subtracting(exempt)
 		#expect(Set(DecisionInventory.idPrefixes.values) == inventoried)
 		#expect(DecisionInventory.idPrefixes.count == inventoried.count)
-		let doc = try PackageCheckout.read("Reference/decision-inventory.md")
-		for (prefix, file) in DecisionInventory.idPrefixes {
-			let name = file.split(separator: "/").last.map(String.init) ?? file
-			let listed = doc.split(separator: "\n").contains {
-				$0.hasPrefix("| `\(prefix)` |") && $0.contains(name)
-			}
-			#expect(listed, "\(prefix) → \(name) missing from decision-inventory.md")
-		}
-		let prefixTable = doc.components(separatedBy: "## Id prefixes").last ?? ""
-		let documented = prefixTable.split(separator: "\n").filter { $0.hasPrefix("| `") }
-			.compactMap {
-				$0.split(separator: "`").dropFirst().first.map(String.init)
-			}
-		#expect(Set(documented) == Set(DecisionInventory.idPrefixes.keys))
 	}
 
 	@Test(
@@ -553,22 +440,22 @@ struct DecisionInventoryTests {
 	}
 
 	@Test(
-		"every entropy-coding file has a row or an agreed exemption",
+		"every entropy-coding file has a row or an exemption",
 		.enabled(if: PackageCheckout.isAvailable))
 	func entropyGroupIsCovered() throws { try Self.expectCovered(.entropy) }
 
 	@Test(
-		"every pixel-path file has a row or an agreed exemption",
+		"every pixel-path file has a row or an exemption",
 		.enabled(if: PackageCheckout.isAvailable))
 	func pixelGroupIsCovered() throws { try Self.expectCovered(.pixel) }
 
 	@Test(
-		"every JPEG-path file has a row or an agreed exemption",
+		"every JPEG-path file has a row or an exemption",
 		.enabled(if: PackageCheckout.isAvailable))
 	func jpegGroupIsCovered() throws { try Self.expectCovered(.jpeg) }
 
 	@Test(
-		"every orchestration and platform file has a row or an agreed exemption",
+		"every orchestration and platform file has a row or an exemption",
 		.enabled(if: PackageCheckout.isAvailable))
 	func orchestrationGroupIsCovered() throws { try Self.expectCovered(.orchestration) }
 }

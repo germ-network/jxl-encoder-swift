@@ -49,19 +49,6 @@ struct HistogramCostProofCase: Sendable {
 			decisions: ["HC-02"],
 			retainedOperations: [.combinedMinusFirstMinusSecond, .emptyInputZero]),
 	]
-
-	static func proves(_ reference: DecisionInventory.FixtureReference, decision: String)
-		-> Bool
-	{
-		all.contains {
-			$0.reference == "\(reference.path)#\(reference.category ?? "")"
-				&& $0.decisions.contains(decision)
-		}
-	}
-
-	static func hasActiveConsumer(_ reference: String) -> Bool {
-		all.contains { $0.reference == reference }
-	}
 }
 
 @Suite("Upstream e4 histogram clustering")

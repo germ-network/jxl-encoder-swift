@@ -83,26 +83,6 @@ struct JPEGSemanticCase: Sendable, CustomTestStringConvertible {
 			"Tests/JXLEncoderTests/Fixtures/semantic/cfl_tile_65x8_source.sem#jpeg_cfl",
 		])
 	}
-	static let contextWitnessCategory = "jpeg_context"
-	static var contextWitnessReferences: Set<String> {
-		Set(
-			["420", "422", "440"].map {
-				"Tests/JXLEncoderTests/Fixtures/semantic/jpeg_flower_513x267_\($0)_context.sem#\(contextWitnessCategory)"
-			}
-		)
-		.union([
-			"Tests/JXLEncoderTests/Fixtures/semantic/distinct_quant_tables_context.sem#jpeg_context",
-			"Tests/JXLEncoderTests/Fixtures/semantic/jpeg_tiles_736x720_luma_subsampled_context.sem#jpeg_context",
-		])
-	}
-	static func contextWitnessContains(_ category: String, fixture: String) -> Bool {
-		guard category == contextWitnessCategory,
-			let dump = try? SemanticDump(fixture: fixture)
-		else { return false }
-		return dump.fields.keys.contains {
-			$0.split(separator: ".").first == Substring(category)
-		}
-	}
 }
 
 @Suite("JPEG semantic fixtures")

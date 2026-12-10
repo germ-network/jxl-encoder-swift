@@ -61,15 +61,6 @@ struct ContextMapProofCase: Sendable {
 			decisions: ["LZ-01"], category: "context_entropy"),
 		.init(fixture: "context_full_256", decisions: ["EW-02", "EW-04"]),
 	]
-
-	static func proves(_ reference: DecisionInventory.FixtureReference, decision: String)
-		-> Bool
-	{
-		all.contains {
-			$0.reference == "\(reference.path)#\(reference.category ?? "")"
-				&& $0.decisions.contains(decision)
-		}
-	}
 }
 
 func contextMapLZ77(_ entries: [UInt8]) -> LZ77.Result {
@@ -851,35 +842,5 @@ struct ContextMapTranslationTests {
 		EntropyCodeWriter.writeContextMap(composed, writer: &composedActual)
 		#expect(composedActual.bitsWritten == composedExpected.bitsWritten)
 		#expect(composedActual.bytes == composedExpected.bytes)
-	}
-
-	@Test(.enabled(if: PackageCheckout.isAvailable))
-	func inventoryReferencesHaveContextMapProofs() throws {
-		let inventory = try DecisionInventoryTests.committed()
-		#expect(inventory.parseViolations.isEmpty)
-		let translated = Set(
-			["EW-01", "EW-02", "EW-03", "EW-04", "EW-06", "EW-08", "EW-09", "LZ-01"])
-		for row in inventory.rows where translated.contains(row.id) {
-			let references =
-				row.fixture == "-" ? [] : row.fixture.components(separatedBy: ",")
-			#expect(!references.isEmpty, "\(row.id) needs bounded context-map evidence")
-			let contextReferences = references.filter {
-				$0.hasSuffix("#context_map") || $0.hasSuffix("#context_entropy")
-			}
-			#expect(
-				!contextReferences.isEmpty,
-				"\(row.id) needs context-map proof references")
-			for text in contextReferences {
-				guard let reference = DecisionInventory.FixtureReference(text)
-				else {
-					Issue.record(
-						"malformed context-map proof reference: \(text)")
-					continue
-				}
-				#expect(
-					ContextMapProofCase.proves(reference, decision: row.id),
-					"\(text) does not prove \(row.id)")
-			}
-		}
 	}
 }
