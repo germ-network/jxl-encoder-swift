@@ -3,3 +3,4 @@ Sources/JXLEncoder/EncoderError.swift	error enum; no encoding decision
 Sources/JXLEncoder/EntropyDiagnostics.swift	diagnostic counters; not on the encode path
 Sources/jxlbench/main.swift	benchmark tool; not shipped
 Sources/jxlencode/main.swift	command-line wrapper; not shipped
+Sources/JXLEncoder/EntropyCode.swift	entropy-code value type and initialisers; token writing is EntropyCodeWriter.writeTokens (EW-10)

@@ -139,7 +139,6 @@ struct DecisionInventory {
 		"DP": "Sources/JXLEncoder/DistanceParams.swift",
 		"DPA": "Sources/JXLEncoderDispatch/DispatchParallelRunner.swift",
 		"DPR": "Sources/JXLEncoder/DCPredictor.swift",
-		"EC": "Sources/JXLEncoder/EntropyCode.swift",
 		"ENC": "Sources/JXLEncoder/Encoder.swift",
 		"EW": "Sources/JXLEncoder/EntropyCodeWriter.swift",
 		"FA": "Sources/JXLEncoder/FrameAssembly.swift",
