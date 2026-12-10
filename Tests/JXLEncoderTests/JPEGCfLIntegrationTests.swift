@@ -127,7 +127,8 @@ struct JPEGCfLIntegrationTests {
 			order: CoeffOrder.Result.identity.orders, writer: &mappedWriter)
 		let code = SectionOptimizer.modularCode(
 			tokenStreams: [rawWriter.staged + mappedWriter.staged],
-			contextCount: ACContext.totalCount, extraDCPrecision: 0)
+			contextCount: 1980,
+			extraDCPrecision: 0)
 		rawWriter.flush(code: code)
 		mappedWriter.flush(code: code)
 		#expect(rawDC == [[17], [23], [-19]])

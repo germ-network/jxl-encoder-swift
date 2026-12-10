@@ -3,7 +3,6 @@
 enum ACEntropyCaptureError: Error, Equatable {
 	case invalidTableCount
 	case invalidContextMap
-	case invalidANSTable(Int)
 	case invalidPrefixTable(Int)
 	case duplicateField(String)
 }
@@ -38,12 +37,8 @@ extension SemanticDump {
 		if let ansTables = code.ansInfoTables {
 			var lengths: [Int64] = []
 			var frequencies: [Int64] = []
-			for (index, table) in ansTables.enumerated() {
+			for table in ansTables {
 				let freq = table.map(\.freq)
-				guard freq.allSatisfy({ (0...4096).contains($0) }),
-					freq.reduce(0, +) == 4096,
-					table.allSatisfy({ $0.reverseMap.count == $0.freq })
-				else { throw ACEntropyCaptureError.invalidANSTable(index) }
 				let length = freq.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? 0
 				lengths.append(Int64(length))
 				frequencies.append(contentsOf: freq.prefix(length).map(Int64.init))

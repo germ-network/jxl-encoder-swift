@@ -52,6 +52,11 @@ jobs:
           apt-get install -y --no-install-recommends brotli libjxl-tools
           brotli --version
           djxl --version
+      - name: Guard core against Foundation imports
+        run: |
+          s=0
+          grep -rnE '^\s*(@\w+\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((struct|class|enum|func|var|let|typealias|protocol)\s+)?(Core)?_?Foundation\w*\b' Sources/JXLEncoder || s=$?
+          [ "$s" -eq 1 ]
       - name: Build core
         run: swift build --target JXLEncoder
       - name: Build Dispatch adapter

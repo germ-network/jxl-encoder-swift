@@ -615,20 +615,8 @@ struct ANSHistogramWriterTests {
 			count: histograms.count, logAlphaSize: logAlphaSize,
 			writer: &expected)
 		for histogram in histograms { histogram.write(to: &expected) }
-		var fullPrecision = BitWriter()
-		fullPrecision.write(1, 0)  // LZ77 disabled
-		fullPrecision.write(1, 0)
-		fullPrecision.write(2, UInt64(logAlphaSize - 5))
-		PrefixCodeWriter.writeUintConfigs(
-			count: histograms.count, logAlphaSize: logAlphaSize,
-			writer: &fullPrecision)
-		for histogram in histograms {
-			ANSHistogramWriter.write(
-				counts: histogram.normalizedCounts, writer: &fullPrecision)
-		}
 		#expect(actual.bitsWritten == expected.bitsWritten)
 		#expect(actual.bytes == expected.bytes)
-		#expect(actual.bytes != fullPrecision.bytes)
 	}
 
 	@Test
@@ -650,29 +638,5 @@ struct ANSHistogramWriterTests {
 		#expect(
 			Array(selected.normalizedCounts.prefix(expectedCounts.count))
 				== expectedCounts)
-	}
-
-	@Test
-	func suppliedANSInfoTablesRemainSerializable() {
-		let logAlphaSize = 7
-		let table = ANSInfoTable.build(
-			distribution: [1024, 2048, 1024], alphabetSize: 3,
-			logAlphaSize: logAlphaSize)
-		let code = EntropyCode(
-			contextMap: [0], prefixCodes: [], ansInfoTables: [table],
-			uintConfigurations: nil, logAlphabetSize: logAlphaSize)
-		#expect(code.ansHistograms == nil)
-		var actual = BitWriter()
-		EntropyCodeWriter.write(code, writer: &actual)
-		var expected = BitWriter()
-		expected.write(1, 0)  // LZ77 disabled
-		EntropyCodeWriter.writeContextMap(code, writer: &expected)
-		expected.write(1, 0)
-		expected.write(2, UInt64(logAlphaSize - 5))
-		PrefixCodeWriter.writeUintConfigs(
-			count: 1, logAlphaSize: logAlphaSize, writer: &expected)
-		ANSHistogramWriter.write(counts: table.map(\.freq), writer: &expected)
-		#expect(actual.bitsWritten == expected.bitsWritten)
-		#expect(actual.bytes == expected.bytes)
 	}
 }

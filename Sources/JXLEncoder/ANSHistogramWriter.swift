@@ -7,7 +7,7 @@
 //  the alias table from the selected normalized distribution.
 //
 
-import Foundation
+import RealModule
 
 func floorLog2Nonzero(_ n: Int) -> Int {
 	precondition(n > 0)
@@ -30,24 +30,6 @@ enum ANSHistogramWriter {
 	]
 	private static let minReps = 5
 	private static let repSymbol = ANSConstants.logTabSize + 1  // index 13
-
-	/// The alphabet size the decoder reconstructs for this distribution:
-	/// one past the highest symbol actually in use. Shared by `write` and by
-	/// `ANSInfoTable.build`'s caller — both must agree, since the decoder
-	/// derives the same value from what `write` signals.
-	static func alphabetSize(for counts: [Int]) -> Int {
-		(counts.indices.filter { counts[$0] > 0 }.max() ?? -1) + 1
-	}
-
-	static func write(counts: [Int], writer: inout BitWriter) {
-		let alphabetSize = Self.alphabetSize(for: counts)
-		let nonzero = counts.indices.filter { counts[$0] > 0 }
-		let omit = nonzero.max(by: { counts[$0] < counts[$1] }) ?? -1
-		write(
-			counts: counts, alphabetSize: alphabetSize,
-			method: ANSConstants.logTabSize, omitPosition: omit,
-			shift: ANSConstants.logTabSize - 1, writer: &writer)
-	}
 
 	static func write(
 		counts: [Int], alphabetSize: Int, method: Int, omitPosition: Int,
@@ -191,7 +173,7 @@ private enum ANSFixedShift {
 	static let allowedTables = (0..<ANSConstants.logTabSize).map(buildTable)
 	static let log2Table: [UInt32] = (0...ANSConstants.tabSize).map { value in
 		guard value > 0 else { return 0 }
-		let scaled = Foundation.log2(Double(value)) / Double(ANSConstants.logTabSize)
+		let scaled = Double.log2(Double(value)) / Double(ANSConstants.logTabSize)
 		return UInt32((scaled * Double(1 << 31)).rounded(.toNearestOrAwayFromZero))
 	}
 
@@ -221,7 +203,7 @@ private enum ANSFixedShift {
 				deltaLog = Int32.max
 			} else if let prior = counts.last {
 				stepLog = floorLog2Nonzero(prior.count - count)
-				let delta = Foundation.log2(Double(prior.count) / Double(count))
+				let delta = Double.log2(Double(prior.count) / Double(count))
 				let scaled =
 					delta / Double(ANSConstants.logTabSize) * Double(1 << 31)
 				deltaLog = Int32(scaled.rounded(.toNearestOrAwayFromZero))

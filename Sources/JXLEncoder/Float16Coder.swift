@@ -54,20 +54,4 @@ enum Float16Coder {
 	static func write(_ value: Float, to writer: inout BitWriter) throws {
 		writer.write(16, UInt64(try bits(value)))
 	}
-
-	/// What a decoder reads back, so a round-trip can be checked without one.
-	/// Ported from `F16Coder::Read`.
-	static func value(fromBits bits16: UInt16) -> Float {
-		let sign = UInt32(bits16) >> 15
-		let biasedExponent = (UInt32(bits16) >> 10) & 0x1F
-		let mantissa = UInt32(bits16) & 0x3FF
-
-		if biasedExponent == 0 {
-			let magnitude = (1.0 / 16384) * (Float(mantissa) * (1.0 / 1024))
-			return sign == 1 ? -magnitude : magnitude
-		}
-		let biasedExponent32 = biasedExponent + (127 - 15)
-		let mantissa32 = mantissa << (23 - 10)
-		return Float(bitPattern: (sign << 31) | (biasedExponent32 << 23) | mantissa32)
-	}
 }

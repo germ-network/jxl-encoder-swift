@@ -1,0 +1,6 @@
+jxl-semantic-dump 1
+input.tree_jpeg.dimensions i 2 512 256
+input.tree_jpeg.group_count i 1 2
+input.tree_jpeg.dc_group_count i 1 1
+input.tree_jpeg.stream_count i 1 23
+input.tree_jpeg.jpeg_sha256 i 32 185 103 53 160 128 205 77 79 161 62 224 192 144 210 134 179 73 53 149 242 232 119 122 37 180 8 62 165 59 238 60 179

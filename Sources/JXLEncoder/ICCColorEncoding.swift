@@ -7,7 +7,7 @@
 //  (lib/jxl/cms/color_encoding_cms.h, jxl_cms_internal.h, jxl_cms.cc).
 //
 
-import Foundation
+import RealModule
 
 /// A colour encoding in libjxl's form, used to generate candidate profiles for
 /// `DetectTransferFunction` (lib/jxl/cms/jxl_cms.cc:540-583) from an embedded
@@ -383,10 +383,10 @@ struct ICCColorEncoding: Equatable, Sendable {
 		let c1 = 3424.0 / 4096
 		let c2 = (2413.0 / 4096) * 32
 		let c3 = (2392.0 / 4096) * 32
-		let xp = Foundation.pow(e, 1 / m2)
+		let xp = Double.pow(e, 1 / m2)
 		let num = max(xp - c1, 0)
 		let den = c2 - c3 * xp
-		return Double(Float(Foundation.pow(num / den, 1 / m1)))
+		return Double(Float(Double.pow(num / den, 1 / m1)))
 	}
 
 	private static func hlgDisplay(_ e: Double) -> Double {
@@ -397,6 +397,6 @@ struct ICCColorEncoding: Equatable, Sendable {
 		let b = 1 - 4 * a
 		let c = 0.5599107295
 		let inv12 = 1.0 / 12
-		return Double(Float((Foundation.exp((e - c) * ra) + b) * inv12))
+		return Double(Float((Double.exp((e - c) * ra) + b) * inv12))
 	}
 }

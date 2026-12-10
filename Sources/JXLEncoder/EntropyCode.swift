@@ -17,10 +17,13 @@ public struct EntropyCode: Sendable {
 	/// needs a map over the original context space, so the two compose when the
 	/// context map is written out.
 	public let originalContextMap: [UInt8]?
-	/// Non-nil selects ANS over prefix coding — real libjxl's per-code
+	/// The per-histogram ANS encoding tables, or nil for a prefix-coded code;
+	/// built from `ansHistograms`, and non-nil exactly when they are. Non-nil
+	/// selects ANS over prefix coding — real libjxl's per-code
 	/// `use_prefix_code` bit. `prefixCodes` still holds a valid, unused
-	/// prefix encoding in this case; only `EntropyCodeWriter`/`SectionWriter`
-	/// read this field to decide which one actually gets serialized.
+	/// prefix encoding in this case; only `EntropyCodeWriter` and the
+	/// single-token `BitWriter.write(token:code:)` read this field to decide
+	/// which one actually gets serialized.
 	public let ansInfoTables: [[ANSEncSymbolInfo]]?
 	private(set) var ansHistograms: [ANSEncodingHistogram]? = nil
 
@@ -31,20 +34,19 @@ public struct EntropyCode: Sendable {
 	) {
 		self.init(
 			contextMap: contextMap, prefixCodes: prefixCodes,
-			originalContextMap: originalContextMap, ansInfoTables: nil,
+			originalContextMap: originalContextMap,
 			uintConfigurations: nil, logAlphabetSize: PrefixCodeWriter.prefixMaxBits)
 	}
 
 	init(
 		contextMap: [UInt8], prefixCodes: [PrefixCode],
 		originalContextMap: [UInt8]? = nil,
-		ansInfoTables: [[ANSEncSymbolInfo]]? = nil,
 		uintConfigurations: [HybridUintConfiguration]?, logAlphabetSize: Int
 	) {
 		self.contextMap = contextMap
 		self.prefixCodes = prefixCodes
 		self.originalContextMap = originalContextMap
-		self.ansInfoTables = ansInfoTables
+		self.ansInfoTables = nil
 		self.uintConfigurations = uintConfigurations
 		self.logAlphabetSize = logAlphabetSize
 	}
@@ -83,17 +85,12 @@ public struct EntropyCode: Sendable {
 }
 
 extension BitWriter {
-	/// Writes one token: the prefix code for its symbol, followed by the
-	/// hybrid-uint extra bits packed above it in the same word.
+	/// Writes one token under the code's selected hybrid-uint configuration:
+	/// the prefix code for its symbol, followed by the extra bits.
 	public mutating func write(token: Token, code: EntropyCode) {
 		precondition(
 			code.ansInfoTables == nil,
-			"an ANS-carrying code must be written via flushANS, not this prefix path")
-		let (symbol, bitCount, bits) = UintCoder.encode(token.value)
-		let prefix = code.prefixCodes[Int(code.contextMap[Int(token.context)])]
-		let depth = prefix.isDegenerate ? 0 : Int(prefix.depths[Int(symbol)])
-		var data = prefix.isDegenerate ? 0 : UInt64(prefix.bits[Int(symbol)])
-		data |= UInt64(bits) << UInt64(depth)
-		write(depth + Int(bitCount), data)
+			"an ANS-carrying code cannot be written one token at a time")
+		EntropyCodeWriter.writeTokens([token], code: code, writer: &self)
 	}
 }

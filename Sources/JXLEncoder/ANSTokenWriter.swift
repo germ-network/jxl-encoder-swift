@@ -3,31 +3,16 @@
 //  JXLEncoder
 //
 //  Port of `WriteTokens`' ANS branch (enc_ans.cc). Unlike the prefix path,
-//  which writes tokens one at a time as they're staged, ANS requires the
-//  whole section's token list up front: it encodes in reverse order, since
-//  rANS's state recursion only runs backwards relative to how a decoder
-//  reads it forward. No tiny counterpart.
+//  which writes tokens in order, ANS requires the whole section's token list
+//  up front: it encodes in reverse order, since rANS's state recursion only
+//  runs backwards relative to how a decoder reads it forward. No tiny
+//  counterpart.
 //
 
 enum ANSTokenWriter {
-	/// `infoTables[context]` must hold the built info table for the
-	/// histogram `contextMap[context]` selects — i.e. already composed the
-	/// same way `EntropyCode.contextMap` composes for the prefix path.
-	static func write(
-		tokens: [Token], contextMap: [UInt8], infoTables: [[ANSEncSymbolInfo]],
-		writer: inout BitWriter
-	) {
-		write(
-			contextMapTokens: tokens.map {
-				LZ77.EncodedToken(token: $0, isLength: false)
-			}, contextMap: contextMap, infoTables: infoTables,
-			uintConfigurations: [HybridUintConfiguration](
-				repeating: HybridUintConfiguration(
-					splitExponent: 4, msbInToken: 2, lsbInToken: 0),
-				count: infoTables.count),
-			lengthSymbolOffset: 0, writer: &writer)
-	}
-
+	/// `infoTables[h]` must hold the built info table for histogram `h`, and
+	/// `contextMap` maps each token's context to its histogram, as
+	/// `EntropyCode.contextMap` does for the prefix path.
 	static func write(
 		contextMapTokens tokens: [LZ77.EncodedToken],
 		contextMap: [UInt8], infoTables: [[ANSEncSymbolInfo]],

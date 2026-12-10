@@ -389,6 +389,17 @@ struct EntropyReferenceTests {
 					expected: huffman.expected)
 			}
 		}
+
+		let pastLimit = try EntropyReferenceFixture.load("huffman_tree_past_limit_5")
+		let wrongLimit = try SemanticDump(
+			parsing: pastLimit.input.serialized.replacingOccurrences(
+				of: "input.huffman.tree_limit i 1 5",
+				with: "input.huffman.tree_limit i 1 15"))
+		#expect(throws: Error.self) {
+			try EntropyReferenceFixture.validate(
+				name: "huffman_tree_past_limit_5", input: wrongLimit,
+				expected: pastLimit.expected)
+		}
 	}
 
 	@Test
@@ -1105,13 +1116,13 @@ struct EntropyReferenceTests {
 			}
 			return stream
 		}
-		let info = ANSInfoTable.build(
-			distribution: frequencies.map(Int.init), alphabetSize: frequencies.count,
-			logAlphaSize: Int(logAlpha[0]))
+		let histogram = sharedANSHistogram(streams)
+		#expect(
+			Array(histogram.normalizedCounts.prefix(histogram.alphabetSize))
+				== frequencies.map(Int.init))
 		let code = EntropyCode(
 			contextMap: contextMap.map(UInt8.init), prefixCodes: [],
-			ansInfoTables: [info], uintConfigurations: nil,
-			logAlphabetSize: Int(logAlpha[0]))
+			ansHistograms: [histogram], logAlphabetSize: Int(logAlpha[0]))
 		let actual = SwiftEntropySemanticEncoding.tokenStreams(
 			tokens: streams, code: code)
 		try exportCurrentStreamDump(actual, name: "stream_shared_ans")

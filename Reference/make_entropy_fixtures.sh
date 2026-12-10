@@ -783,6 +783,48 @@ for name in hybrid_uint_4_2_0 pack_signed_full_reference huffman_tree_full_refer
 		"$name" "$expected_hash" "$name" "$pin" >> "$tmp"
 done
 
+# Fibonacci counts make the first CreateHuffmanTree pass n-1 deep for n
+# symbols, so a limit below that exercises the count-floor retry
+# (enc_huffman_tree.cc:126-130). The larger histograms need several effective
+# doublings of the floor before they fit, and one lands exactly on the limit.
+fibonacci_counts() {
+	local n="$1" a=1 b=1 i values=()
+	for ((i = 0; i < n; i++)); do values+=("$a"); local t=$((a + b)); a=$b; b=$t; done
+	(IFS=,; printf '%s' "${values[*]}")
+}
+
+generate_huffman_past_limit() {
+	local name="$1" limit="$2"; shift 2
+	local input="$out/$name.input.sem" histogram lengths=() counts
+	local -a flat=()
+	for histogram in "$@"; do
+		IFS=',' read -r -a counts <<< "$histogram"
+		lengths+=("${#counts[@]}")
+		flat+=("${counts[@]}")
+	done
+	{
+		printf 'jxl-semantic-dump 1\ninput.huffman.tree_limit i 1 %s\n' "$limit"
+		printf 'input.huffman.lengths i %s' "${#lengths[@]}"
+		printf ' %s' "${lengths[@]}"
+		printf '\ninput.huffman.counts i %s' "${#flat[@]}"
+		printf ' %s' "${flat[@]}"
+		printf '\n'
+	} > "$input"
+	"$harness" entropy-primitives huffman "$limit" "$@" > "$out/$name.expected.sem"
+	local input_hash expected_hash
+	input_hash="$(shasum -a 256 "$input" | cut -d ' ' -f 1)"
+	expected_hash="$(shasum -a 256 "$out/$name.expected.sem" | cut -d ' ' -f 1)"
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tfixture\t%s\thand-supplied\tReference/make_entropy_fixtures.sh\tReference/make_entropy_fixtures.sh\tFibonacci counts generated inline\t-\tfirst tree pass deeper than tree_limit=%s\tTests/JXLEncoderTests/PrefixCodeConstructionTests.swift\n' \
+		"$name" "$input_hash" "$limit" >> "$tmp"
+	printf 'Tests/JXLEncoderTests/Fixtures/entropy/%s.expected.sem\tfixture\t%s\tfull-libjxl\tReference/harness/src/cmd_entropy_primitives.cc\tReference/make_entropy_fixtures.sh\tTests/JXLEncoderTests/Fixtures/entropy/%s.input.sem\tlibjxl %s\tdepth-limit retry at tree_limit=%s; hwy=NEON\tTests/JXLEncoderTests/PrefixCodeConstructionTests.swift\n' \
+		"$name" "$expected_hash" "$name" "$pin" "$limit" >> "$tmp"
+}
+
+generate_huffman_past_limit huffman_tree_past_limit_15 15 \
+	"$(fibonacci_counts 17)" "$(fibonacci_counts 36)"
+generate_huffman_past_limit huffman_tree_past_limit_5 5 \
+	"$(fibonacci_counts 7)" "$(fibonacci_counts 16)"
+
 tree_name=tree_merged_multidc_2057x257
 tree_input="$out/$tree_name.input.sem"
 tree_expected="$out/$tree_name.expected.sem"
@@ -923,7 +965,8 @@ for spec in \
 	"tree_jpeg_prop9_768x768 prop9 768 768 9 1" \
 	"tree_jpeg_prop15_512x256 prop15 512 256 2 1" \
 	"tree_jpeg_prop15_768x768 prop15 768 768 9 1" \
-	"tree_jpeg_ndc2_2304x256 prop9 2304 256 9 2"
+	"tree_jpeg_ndc2_2304x256 prop9 2304 256 9 2" \
+	"tree_jpeg_neartie_512x256 neartie 512 256 2 1"
 do
 	read -r tname preset tw th tgroups tdc <<< "$spec"
 	python3 "$root/Reference/make_tree_jpeg_tables.py" \

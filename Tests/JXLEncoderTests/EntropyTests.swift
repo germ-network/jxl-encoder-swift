@@ -69,16 +69,17 @@ struct PackSignedTests {
 
 @Suite("AC context model")
 struct ACContextTests {
-	@Test("context map sizes match the model")
+	@Test("AC context bucket counts match libjxl NumACContexts")
 	func sizes() {
-		#expect(ACContext.totalCount == 1980)
+		#expect(ACContext.nonZeroBuckets == 37)
+		#expect(ACContext.zeroDensityCount == 458)
 	}
 
 	/// The tighter 458 bound holds only under the encoder's invariant that
 	/// non-zeros remaining plus scan position stays below 64 — the tokenizer
 	/// decrements `nonzeros` as `k` advances, so it always does. Without that
-	/// constraint the model reaches 474, which is why the distinction matters
-	/// for sizing the context map.
+	/// constraint the model reaches 474 (a maximum context of 473), which is
+	/// why the distinction matters for sizing the context map.
 	@Test("zero-density contexts respect both documented bounds")
 	func zeroDensityInRange() {
 		var maxUnderInvariant = 0
@@ -99,7 +100,7 @@ struct ACContextTests {
 			}
 		}
 		#expect(maxUnderInvariant == ACContext.zeroDensityCount - 1)
-		#expect(maxOverall == ACContext.zeroDensityLimit - 1)
+		#expect(maxOverall == 473)
 	}
 }
 

@@ -236,7 +236,8 @@ struct SubsampledEncodingTests {
 		var section422 = Self.stage(subsampling: cs422).section
 		let code = SectionOptimizer.modularCode(
 			tokenStreams: [full.staged + section422.staged + section420.staged],
-			contextCount: ACContext.totalCount, extraDCPrecision: 0)
+			contextCount: 1980,
+			extraDCPrecision: 0)
 		full.flush(code: code)
 		section422.flush(code: code)
 		section420.flush(code: code)
@@ -290,7 +291,8 @@ struct SubsampledEncodingTests {
 
 		let code = SectionOptimizer.modularCode(
 			tokenStreams: [writerA.staged + writerB.staged],
-			contextCount: ACContext.totalCount, extraDCPrecision: 0)
+			contextCount: 1980,
+			extraDCPrecision: 0)
 		writerA.flush(code: code)
 		writerB.flush(code: code)
 

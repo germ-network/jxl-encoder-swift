@@ -202,7 +202,8 @@ struct ModularDCContractTests {
 		writer.flush(
 			code: SectionOptimizer.modularCode(
 				tokenStreams: [writer.staged],
-				contextCount: ACContext.totalCount, extraDCPrecision: 0))
+				contextCount: 1980,
+				extraDCPrecision: 0))
 		for channel in 0..<3 {
 			let width = transcode.subsampling.blocksAcross(
 				channel: channel, fullWidthInBlocks: dim.widthInBlocks)

@@ -66,8 +66,7 @@ enum EntropyCodeWriter {
 				code.contextMap
 			}
 		let numHistograms =
-			code.ansHistograms?.count
-			?? code.ansInfoTables?.count ?? code.prefixCodeCount
+			code.ansHistograms?.count ?? code.prefixCodeCount
 		writeContextMapEntries(
 			entries, numHistograms: numHistograms, writer: &writer)
 	}
@@ -90,8 +89,7 @@ enum EntropyCodeWriter {
 	static func writeHistograms(_ code: EntropyCode, writer: inout BitWriter) {
 		writeContextMap(code, writer: &writer)
 		let numHistograms =
-			code.ansHistograms?.count
-			?? code.ansInfoTables?.count ?? code.prefixCodeCount
+			code.ansHistograms?.count ?? code.prefixCodeCount
 		let configurations =
 			code.uintConfigurations
 			?? [HybridUintConfiguration](
@@ -106,15 +104,6 @@ enum EntropyCodeWriter {
 				writer: &writer)
 			for histogram in histograms {
 				histogram.write(to: &writer)
-			}
-		} else if let ansInfoTables = code.ansInfoTables {
-			writer.write(1, 0)  // use_prefix_code = false
-			writer.write(2, UInt64(code.logAlphabetSize - 5))
-			PrefixCodeWriter.writeUintConfigs(
-				configurations, logAlphaSize: code.logAlphabetSize,
-				writer: &writer)
-			for table in ansInfoTables {
-				ANSHistogramWriter.write(counts: table.map(\.freq), writer: &writer)
 			}
 		} else {
 			writer.write(1, 1)  // use_prefix_code
