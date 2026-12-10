@@ -17,9 +17,4 @@ struct PixelBlockContextProofCase: Sendable {
 	static let categoryLookup = Self(
 		fixture: "e4_pixel_block_model_ties", category: "consumer_categories",
 		decision: .categoryLookup)
-
-	static func proves(_ reference: String, decision: String) -> Bool {
-		Self.categoryLookup.reference == reference
-			&& Self.categoryLookup.decision.rawValue == decision
-	}
 }

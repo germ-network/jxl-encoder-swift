@@ -22,7 +22,7 @@ sizes.
 
 | Target | Contents |
 |---|---|
-| `JXLEncoder` | Portable encoder core. No Foundation or platform frameworks. Linux and Android CI build and test the core and Dispatch adapter. |
+| `JXLEncoder` | Portable encoder core. No Foundation or platform frameworks: it imports only swift-numerics' `RealModule` (for `pow`, `exp` and `log2`) and the toolchain's `Synchronization`. Linux and Android CI build and test the core and Dispatch adapter. |
 | `JXLEncoderDispatch` | Optional synchronous worker scheduler backed by Dispatch. |
 | `JXLEncoderApple` | Platform shim. The only target that touches Foundation / CoreGraphics / ImageIO: decodes arbitrary input, handles thumbnails and alpha policy, returns `Data`. |
 

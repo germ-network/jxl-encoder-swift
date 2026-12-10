@@ -49,23 +49,23 @@ struct HistogramCostProofCase: Sendable {
 			decisions: ["HC-02"],
 			retainedOperations: [.combinedMinusFirstMinusSecond, .emptyInputZero]),
 	]
-
-	static func proves(_ reference: DecisionInventory.FixtureReference, decision: String)
-		-> Bool
-	{
-		all.contains {
-			$0.reference == "\(reference.path)#\(reference.category ?? "")"
-				&& $0.decisions.contains(decision)
-		}
-	}
-
-	static func hasActiveConsumer(_ reference: String) -> Bool {
-		all.contains { $0.reference == reference }
-	}
 }
 
 @Suite("Upstream e4 histogram clustering")
 struct HistogramClusteringTranslationTests {
+	@Test("proof descriptors bind active cluster diagnostics")
+	func proofDescriptorsBindNativeFields() throws {
+		for proof in HistogramCostProofCase.all {
+			let fixture = try EntropyReferenceFixture.load(proof.fixture)
+			#expect(proof.reference.hasSuffix("#clusters"))
+			#expect(
+				proof.nativeFields.allSatisfy {
+					fixture.expected.fields[$0] != nil
+				},
+				"\(proof.fixture)")
+		}
+	}
+
 	@Test
 	func shannonCostUsesAnalyticTermsAndSwiftReduction() throws {
 		let analyticCounts: [[UInt32]] = [[], [8], [4, 4], [2, 2, 2, 2]]
