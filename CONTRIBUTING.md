@@ -14,7 +14,8 @@ So the contributions that fit are:
 - **Closing gaps against the reference** — a stage not yet ported, a case it
   handles and this does not, a place the output diverges.
 - **Correctness, safety and portability** — bugs, memory behaviour, keeping the
-  core free of platform dependencies, following the pinned arm64 build's
+  core free of Foundation and platform frameworks (it imports only
+  `RealModule` and `Synchronization`), following the pinned arm64 build's
   floating-point behaviour on every target (see
   [Determinism](README.md#determinism)).
 - **Tests, tooling and documentation**, especially anything that makes a
