@@ -12,28 +12,28 @@
 //
 
 /// Per-block state a DC group encodes alongside the DC image.
-public struct DCGroupData: Sendable {
+struct DCGroupData: Sendable {
 	/// One plane per channel, each at its own subsampled size.
-	public var quantDC: [[Int32]]
+	var quantDC: [[Int32]]
 	/// Additional precision used to prepare the DC image.
-	public var extraDCPrecision: UInt8 = 0
-	public var rawQuantField: [UInt8]
+	var extraDCPrecision: UInt8 = 0
+	var rawQuantField: [UInt8]
 	/// Uniform per-block EPF sharpness for the selected encoding path.
-	public let epfSharpness: UInt8
-	public let widthInBlocks: Int
-	public let heightInBlocks: Int
-	public let subsampling: ChromaSubsampling
+	let epfSharpness: UInt8
+	let widthInBlocks: Int
+	let heightInBlocks: Int
+	let subsampling: ChromaSubsampling
 	/// Per-channel plane dimensions, which differ from the block grid whenever
 	/// chroma is subsampled.
-	public let planeWidths: [Int]
-	public let planeHeights: [Int]
+	let planeWidths: [Int]
+	let planeHeights: [Int]
 	/// Chroma-from-luma maps, one entry per 64-pixel colour tile.
-	public var ytoxMap: [Int8]
-	public var ytobMap: [Int8]
-	public let cmapWidth: Int
-	public let cmapHeight: Int
+	var ytoxMap: [Int8]
+	var ytobMap: [Int8]
+	let cmapWidth: Int
+	let cmapHeight: Int
 
-	public init(
+	init(
 		widthInBlocks: Int, heightInBlocks: Int,
 		subsampling: ChromaSubsampling = .none, epfSharpness: UInt8 = 4
 	) {
@@ -60,7 +60,7 @@ public struct DCGroupData: Sendable {
 	}
 }
 
-public enum DCGroupEncoder {
+enum DCGroupEncoder {
 	static let inverseDCQuant: [Float] = [4096, 512, 256]
 	static let dcQuant: [Float] = [1 / 4096, 1 / 512, 1 / 256]
 

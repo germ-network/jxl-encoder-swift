@@ -130,7 +130,7 @@ enum ANSAliasTable {
 
 /// Port of `ANSEncSymbolInfo`, minus prefix-coding fields (unused here) and
 /// `ifreq_` (the reciprocal-multiplication trick this port skips).
-public struct ANSEncSymbolInfo: Sendable {
+struct ANSEncSymbolInfo: Sendable {
 	var freq = 0
 	var reverseMap: [UInt16] = []
 }

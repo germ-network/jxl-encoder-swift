@@ -120,13 +120,4 @@ struct UintConfigurationRoutingTests {
 			writer: &expected)
 		#expect(Self.writtenBits(section.finished()) == Self.writtenBits(expected))
 	}
-
-	@Test("a single token written through BitWriter uses the selected configuration")
-	func bitWriterTokenUsesSelectedConfiguration() {
-		let code = Self.prefixCode(configurations: Self.selected)
-		var actual = BitWriter()
-		for token in Self.tokens { actual.write(token: token, code: code) }
-		let expected = Self.expectedPrefixBits(Self.tokens, configurations: Self.selected)
-		#expect(Self.writtenBits(actual) == Self.writtenBits(expected))
-	}
 }

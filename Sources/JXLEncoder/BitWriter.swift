@@ -10,19 +10,19 @@
 
 /// Writes bits into bytes in increasing address order, least-significant-bit
 /// first within each byte, per the JPEG XL codestream convention.
-public struct BitWriter: Sendable {
+struct BitWriter: Sendable {
 	/// Shifting a 64-bit word left by up to 7 already-valid bits must not
 	/// overflow, so a single call tops out at 56 bits.
-	public static let maxBitsPerCall = 56
+	static let maxBitsPerCall = 56
 
-	public private(set) var bytes: [UInt8] = []
-	public private(set) var bitsWritten: Int = 0
+	private(set) var bytes: [UInt8] = []
+	private(set) var bitsWritten: Int = 0
 
-	public init() {}
+	init() {}
 
-	public var isByteAligned: Bool { bitsWritten % 8 == 0 }
+	var isByteAligned: Bool { bitsWritten % 8 == 0 }
 
-	public mutating func write(_ nBits: Int, _ bits: UInt64) {
+	mutating func write(_ nBits: Int, _ bits: UInt64) {
 		precondition(
 			nBits >= 0 && nBits <= Self.maxBitsPerCall,
 			"nBits \(nBits) out of range 0...\(Self.maxBitsPerCall)")
@@ -77,13 +77,13 @@ public struct BitWriter: Sendable {
 		}
 	}
 
-	public mutating func zeroPadToByte() {
+	mutating func zeroPadToByte() {
 		let remainder = (8 - bitsWritten % 8) % 8
 		guard remainder > 0 else { return }
 		write(remainder, 0)
 	}
 
-	public mutating func append(_ other: BitWriter) {
+	mutating func append(_ other: BitWriter) {
 		let fullBytes = other.bitsWritten / 8
 		for i in 0..<fullBytes {
 			write(8, UInt64(other.bytes[i]))
@@ -97,7 +97,7 @@ public struct BitWriter: Sendable {
 
 	/// Byte-aligned concatenation, used where later sections are referenced by
 	/// byte offset (the TOC points at groups this way).
-	public mutating func appendByteAligned(_ others: [BitWriter]) {
+	mutating func appendByteAligned(_ others: [BitWriter]) {
 		precondition(isByteAligned, "appendByteAligned requires byte alignment")
 		for other in others {
 			var padded = other
@@ -126,7 +126,7 @@ public struct BitWriter: Sendable {
 	}
 
 	/// Finished bytes. Requires byte alignment so no uninitialized bits escape.
-	public func take() -> [UInt8] {
+	func take() -> [UInt8] {
 		precondition(isByteAligned, "take() requires byte alignment")
 		return Array(bytes.prefix(bitsWritten / 8))
 	}

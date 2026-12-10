@@ -40,7 +40,8 @@ struct DegenerateCodeTests {
 
 		let (value, extraBits) = try #require(Self.value(for: UInt32(symbol)))
 		var writer = BitWriter()
-		writer.write(token: Token(context: 0, value: value), code: code)
+		EntropyCodeWriter.writeTokens(
+			[Token(context: 0, value: value)], code: code, writer: &writer)
 		#expect(writer.bitsWritten == extraBits)
 	}
 
@@ -54,7 +55,8 @@ struct DegenerateCodeTests {
 		#expect(code.prefixCodes[0].isDegenerate)
 
 		var writer = BitWriter()
-		writer.write(token: Token(context: 0, value: value), code: code)
+		EntropyCodeWriter.writeTokens(
+			[Token(context: 0, value: value)], code: code, writer: &writer)
 		#expect(writer.bitsWritten == bitCount)
 	}
 
