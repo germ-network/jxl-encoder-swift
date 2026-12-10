@@ -141,7 +141,8 @@ struct TokenWriterTests {
 			])
 
 		var writer = BitWriter()
-		writer.write(token: Token(context: context, value: value), code: code)
+		EntropyCodeWriter.writeTokens(
+			[Token(context: context, value: value)], code: code, writer: &writer)
 		#expect(writer.bitsWritten == bitCount)
 		writer.zeroPadToByte()
 		#expect(writer.take() == bytes)

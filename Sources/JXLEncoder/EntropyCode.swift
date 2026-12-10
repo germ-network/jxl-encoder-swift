@@ -7,28 +7,27 @@
 //
 
 /// A context map plus the prefix codes it selects between.
-public struct EntropyCode: Sendable {
+struct EntropyCode: Sendable {
 	var uintConfigurations: [HybridUintConfiguration]? = nil
 	let logAlphabetSize: Int
 
-	public let contextMap: [UInt8]
-	public let prefixCodes: [PrefixCode]
+	let contextMap: [UInt8]
+	let prefixCodes: [PrefixCode]
 	/// Set when this code re-clusters an earlier one's buckets. The decoder
 	/// needs a map over the original context space, so the two compose when the
 	/// context map is written out.
-	public let originalContextMap: [UInt8]?
+	let originalContextMap: [UInt8]?
 	/// The per-histogram ANS encoding tables, or nil for a prefix-coded code;
 	/// built from `ansHistograms`, and non-nil exactly when they are. Non-nil
 	/// selects ANS over prefix coding — real libjxl's per-code
 	/// `use_prefix_code` bit. `prefixCodes` still holds a valid, unused
-	/// prefix encoding in this case; only `EntropyCodeWriter` and the
-	/// single-token `BitWriter.write(token:code:)` read this field to decide
-	/// which one actually gets serialized.
-	public let ansInfoTables: [[ANSEncSymbolInfo]]?
+	/// prefix encoding in this case; only `EntropyCodeWriter` reads this
+	/// field to decide which one actually gets serialized.
+	let ansInfoTables: [[ANSEncSymbolInfo]]?
 	private(set) var ansHistograms: [ANSEncodingHistogram]? = nil
 
 	/// Prefix-only code; records `PREFIX_MAX_BITS` (enc_ans.cc:717-718).
-	public init(
+	init(
 		contextMap: [UInt8], prefixCodes: [PrefixCode],
 		originalContextMap: [UInt8]? = nil
 	) {
@@ -72,25 +71,14 @@ public struct EntropyCode: Sendable {
 		}
 	}
 
-	public var contextCount: Int { contextMap.count }
-	public var prefixCodeCount: Int { prefixCodes.count }
+	var contextCount: Int { contextMap.count }
+	var prefixCodeCount: Int { prefixCodes.count }
 	/// Contexts the decoder sees, which is the original space when this code
 	/// was built by re-clustering.
-	public var transmittedContextCount: Int {
+	var transmittedContextCount: Int {
 		originalContextMap?.count ?? contextMap.count
 	}
 
 	/// The stream's LZ77 header; nil writes `enabled = 0` (dec_ans.cc:304-315).
 	var lz77: LZ77.Parameters? = nil
-}
-
-extension BitWriter {
-	/// Writes one token under the code's selected hybrid-uint configuration:
-	/// the prefix code for its symbol, followed by the extra bits.
-	public mutating func write(token: Token, code: EntropyCode) {
-		precondition(
-			code.ansInfoTables == nil,
-			"an ANS-carrying code cannot be written one token at a time")
-		EntropyCodeWriter.writeTokens([token], code: code, writer: &self)
-	}
 }

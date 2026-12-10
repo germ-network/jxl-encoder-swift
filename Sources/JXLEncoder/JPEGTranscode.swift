@@ -15,7 +15,7 @@
 /// A parsed JPEG viewed as JXL channels.
 public struct JPEGTranscode {
 	public let image: JPEGImage
-	public let subsampling: ChromaSubsampling
+	let subsampling: ChromaSubsampling
 	/// JXL channel index to JPEG component index.
 	public let componentMap: [Int]
 	/// A single-component source. JXL still codes three channels, and the two

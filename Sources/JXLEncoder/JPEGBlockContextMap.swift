@@ -13,7 +13,7 @@
 //  context at a block position reads the same full-resolution luma bucket.
 //
 
-public enum JPEGBlockContextMap {
+enum JPEGBlockContextMap {
 	/// AC-strategy-order buckets the wire format reserves regardless of which
 	/// orders a frame actually uses (`kNumOrders`, coeff_order_fwd.h). JPEG
 	/// transcode only ever emits DCT8 (order 0), so only the first
@@ -27,7 +27,7 @@ public enum JPEGBlockContextMap {
 		channel < 2 ? channel ^ 1 : 2
 	}
 
-	public struct Result: Sendable {
+	struct Result: Sendable {
 		/// Ascending luma DC thresholds; empty for pixel models, 1 to 7 for JPEG.
 		let thresholds: [Int]
 		/// Ascending raw-quant thresholds; empty for JPEG models.

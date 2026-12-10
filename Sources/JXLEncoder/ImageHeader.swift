@@ -26,14 +26,14 @@ enum TransferFunction: Sendable {
 
 /// The sample type the encoder's input arrives in, which libjxl copies into
 /// `BitDepth` (encode.cc:1316-1333). For XYB it is metadata only.
-public enum SampleFormat: Sendable {
+enum SampleFormat: Sendable {
 	/// 8-bit integer samples: `ImageBuffer` input.
 	case uint8
 	/// 32-bit IEEE float samples (8 exponent bits).
 	case float32
 }
 
-public enum ImageHeader {
+enum ImageHeader {
 	/// Reserved by ISO/IEC 10918-1; the 0xFF prefix also rules out 7-bit
 	/// transmission damage.
 	static let codestreamMarker: UInt64 = 0x0A
@@ -47,7 +47,7 @@ public enum ImageHeader {
 	/// is always sRGB. `xybEncoded` is false when the frame carries a JPEG's own
 	/// YCbCr coefficients rather than XYB; it also decides whether the frame
 	/// header carries a colour-transform field at all, so the two must agree.
-	public static func write(
+	static func write(
 		width: Int,
 		height: Int,
 		xybEncoded: Bool = true,

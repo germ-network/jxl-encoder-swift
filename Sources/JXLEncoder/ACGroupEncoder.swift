@@ -8,7 +8,7 @@
 //  Only tokens reach the bit writer; DC is carried separately by the DC image.
 //
 
-public enum ACGroupEncoder {
+enum ACGroupEncoder {
 
 	/// `-e 4` never computes a non-default color-correlation map (both
 	/// `CfLHeuristics` gates are stricter than `kCheetah` — see
@@ -40,7 +40,7 @@ public enum ACGroupEncoder {
 	/// DC coefficients for later full-DC-group preparation. Returns one flat
 	/// array of quantized coefficients per channel, block-major
 	/// (`coefficients[channel][block * 64 ..< block * 64 + 64]`).
-	public static func computeGroup(
+	static func computeGroup(
 		xyb: PaddedStripe,
 		widthInBlocks: Int,
 		heightInBlocks: Int,
@@ -69,7 +69,7 @@ public enum ACGroupEncoder {
 	/// codes only where its own grid aligns, which is how the format interleaves
 	/// channels of different resolutions in one scan. With 4:4:4 every channel
 	/// codes every block and this reduces to the simple case.
-	public static func computeGroup(
+	static func computeGroup(
 		planes: ChannelPlanes,
 		widthInBlocks: Int,
 		heightInBlocks: Int,
