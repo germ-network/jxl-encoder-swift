@@ -10,9 +10,9 @@
 //  zero. The decoder tracks the same count, so trailing zeros cost nothing.
 //
 
-public enum ACTokenizer {
+enum ACTokenizer {
 	/// Zig-zag scan order for an 8x8 block, from `kCoeffOrders`.
-	public static let coeffOrder: [Int] = [
+	static let coeffOrder: [Int] = [
 		0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4,
 		5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14,
 		21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30,
@@ -21,14 +21,14 @@ public enum ACTokenizer {
 	]
 
 	/// `AcStrategy::StrategyCode()` for DCT8, the only strategy this port emits.
-	public static let dct8StrategyCode = 0
+	static let dct8StrategyCode = 0
 
 	/// Channels are coded Y, X, B — Y first because the others are
 	/// decorrelated against it.
-	public static let channelOrder = [1, 0, 2]
+	static let channelOrder = [1, 0, 2]
 
 	/// Non-zero coefficients in a block, excluding DC.
-	public static func nonZeroCountExcludingDC(_ block: ArraySlice<Int32>) -> Int {
+	static func nonZeroCountExcludingDC(_ block: ArraySlice<Int32>) -> Int {
 		let base = block.startIndex
 		var count = 0
 		for i in 1..<DCT.blockSize where block[base + i] != 0 { count += 1 }
@@ -38,7 +38,7 @@ public enum ACTokenizer {
 	/// Predicts a block's non-zero count from its already-coded neighbours.
 	/// `top` is nil on the first block row of a group, which is what keeps
 	/// groups independently decodable.
-	public static func predictFromTopAndLeft(
+	static func predictFromTopAndLeft(
 		top: ArraySlice<UInt8>?, row: ArraySlice<UInt8>, x: Int, defaultValue: Int
 	) -> Int {
 		guard x > 0 else {

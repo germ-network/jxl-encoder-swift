@@ -10,13 +10,13 @@
 //  to be worth signalling.
 //
 
-public enum ACContext {
+enum ACContext {
 	/// Predicted non-zero counts run 0...1008 and are bucketed by
 	/// ceil(log2(predicted + 1)).
-	public static let nonZeroBuckets = 37
+	static let nonZeroBuckets = 37
 	/// Supremum of `zeroDensityContext` + 1 given the encoder's invariant that
 	/// non-zeros remaining plus scan position stays under 64.
-	public static let zeroDensityCount = 458
+	static let zeroDensityCount = 458
 
 	/// 0xBAD marks the DC slot, which never reaches this table.
 	static let coeffFreqIndex: [UInt16] = [
@@ -37,7 +37,7 @@ public enum ACContext {
 	/// Clusters (nonzerosLeft, k) into a manageable number of buckets; keeping
 	/// every combination would need 2016 of them before block context is even
 	/// considered.
-	public static func zeroDensityContext(
+	static func zeroDensityContext(
 		nonzerosLeft: Int, k: Int, coveredBlocks: Int, log2CoveredBlocks: Int, previous: Int
 	) -> Int {
 		let nonzeros = (nonzerosLeft + coveredBlocks - 1) >> log2CoveredBlocks
@@ -48,7 +48,7 @@ public enum ACContext {
 
 	/// Returns the first zero-density context for `blockContext`, past the
 	/// non-zero-count contexts of all `numCategories` block categories.
-	public static func zeroDensityContextsOffset(
+	static func zeroDensityContextsOffset(
 		blockContext: Int, numCategories: Int
 	) -> Int {
 		numCategories * nonZeroBuckets + zeroDensityCount * blockContext
@@ -56,7 +56,7 @@ public enum ACContext {
 
 	/// Groups contexts with the same non-zero count together, which clusters
 	/// better than interleaving them with block context.
-	public static func nonZeroContext(
+	static func nonZeroContext(
 		nonZeros: Int, blockContext: Int, numCategories: Int
 	) -> Int {
 		let bucket = nonZeros < 8 ? nonZeros : (nonZeros >= 64 ? 36 : 4 + nonZeros / 2)
