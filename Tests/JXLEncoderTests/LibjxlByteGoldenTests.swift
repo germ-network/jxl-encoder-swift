@@ -39,7 +39,7 @@ struct LibjxlByteGoldenTests {
 
 	@Test("the golden manifest lists every case")
 	func manifestIsComplete() {
-		#expect(Self.goldens.filter { $0.distance != nil }.count == 13)
+		#expect(Self.goldens.filter { $0.distance != nil }.count == 14)
 		#expect(Self.goldens.filter { $0.distance == nil }.count == 11)
 	}
 

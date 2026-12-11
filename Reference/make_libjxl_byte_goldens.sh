@@ -20,6 +20,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 
 pixel_cases=(
 	'semantic/flower_512.ppm 1'
+	'semantic/flower_512.ppm 2.5'
 	'semantic/flower_512.ppm 3'
 	'semantic/flower_1024.ppm 1'
 	'semantic/flower_resampled_d10_48x48.ppm 10'
