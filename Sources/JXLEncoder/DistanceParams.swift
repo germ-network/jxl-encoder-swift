@@ -20,22 +20,22 @@ func clamp1<T: Comparable>(_ value: T, _ low: T, _ high: T) -> T {
 }
 
 /// Frame-level quantizer settings derived from the requested distance.
-public struct DistanceParams: Equatable, Sendable {
-	public let distance: Float
+struct DistanceParams: Equatable, Sendable {
+	let distance: Float
 
 	let originalDistance: Float
 	let upsampling: Int
-	public let globalScale: Int
-	public let quantDC: Int
-	public let scale: Float
-	public let inverseScale: Float
-	public let xQuantMatrixScale: UInt32
+	let globalScale: Int
+	let quantDC: Int
+	let scale: Float
+	let inverseScale: Float
+	let xQuantMatrixScale: UInt32
 	/// Edge-preserving filter iterations the decoder will run.
-	public let epfIterations: UInt32
+	let epfIterations: UInt32
 	/// The per-block AC quant value every block gets: `-e 4`'s own quant
 	/// field is uniform (`ComputeUsedOrders`'s speed tier — kCheetah — never
 	/// calls the adaptive map), so there is only one value to compute.
-	public let uniformQuant: UInt8
+	let uniformQuant: UInt8
 
 	static let globalScaleDenominator = 1 << 16
 	static let globalScaleNumerator = 4096
@@ -48,7 +48,7 @@ public struct DistanceParams: Equatable, Sendable {
 	/// Creates quantizer settings for a positive finite Butteraugli distance.
 	/// Values below the source minimum are normalized to 0.05; the exposed
 	/// `distance` is the effective value after optional automatic 2x resampling.
-	public init(distance: Float) throws {
+	init(distance: Float) throws {
 		guard distance.isFinite && distance >= 0 else {
 			throw EncoderError.invalidDistance(distance)
 		}

@@ -12,22 +12,22 @@
 
 /// Three planar float channels covering one rectangle of an image, padded out
 /// to whole blocks.
-public struct PaddedStripe: Sendable {
-	public let width: Int
-	public let height: Int
-	public var planes: [[Float]]
+struct PaddedStripe: Sendable {
+	let width: Int
+	let height: Int
+	var planes: [[Float]]
 
-	public init(width: Int, height: Int, planes: [[Float]]) {
+	init(width: Int, height: Int, planes: [[Float]]) {
 		self.width = width
 		self.height = height
 		self.planes = planes
 	}
 
-	public func plane(_ channel: Int) -> [Float] { planes[channel] }
+	func plane(_ channel: Int) -> [Float] { planes[channel] }
 
 	/// Every channel at the same resolution, which is what the pixel path
 	/// always produces.
-	public var channelPlanes: ChannelPlanes {
+	var channelPlanes: ChannelPlanes {
 		ChannelPlanes(
 			planes: planes,
 			widths: [width, width, width],
@@ -39,19 +39,13 @@ public struct PaddedStripe: Sendable {
 ///
 /// Chroma subsampling is the only thing that makes them differ, and it only
 /// arises from JPEG recompression — the pixel path is always 4:4:4.
-public struct ChannelPlanes: Sendable {
-	public let planes: [[Float]]
-	public let widths: [Int]
-	public let heights: [Int]
-
-	public init(planes: [[Float]], widths: [Int], heights: [Int]) {
-		self.planes = planes
-		self.widths = widths
-		self.heights = heights
-	}
+struct ChannelPlanes: Sendable {
+	let planes: [[Float]]
+	let widths: [Int]
+	let heights: [Int]
 }
 
-public enum PlaneBuffer {
+enum PlaneBuffer {
 	/// Copies `rect` out of an interleaved 8-bit sRGB source, linearizing on the
 	/// way in, and pads it up to whole blocks by repeating the last real column,
 	/// then the last real row. The whole-image linear plane never has to be
@@ -63,7 +57,7 @@ public enum PlaneBuffer {
 	/// that are already linearized, so the order does not matter. `channels` is
 	/// the source read-stride only (input may be RGB or RGBA); exactly three
 	/// planes are always produced, matching the pixel path.
-	public static func copyAndPadLinearizing(
+	static func copyAndPadLinearizing(
 		source: [UInt8],
 		sourceWidth: Int,
 		channels: Int = 3,
