@@ -202,6 +202,13 @@ semantic dump apart from section placement, and stay within its bound; delete
 its row once it is byte-identical. The corpus is drawn through CoreGraphics, so
 the suite runs on macOS only and takes a few minutes.
 
+`LibjxlByteGoldenTests` needs no harness, so it runs on every CI host. It
+compares Swift's output with the length and SHA-256 of the pinned libjxl's e4
+output for a small pixel and JPEG set, which
+`Reference/make_libjxl_byte_goldens.sh` records in
+`Tests/JXLEncoderTests/Fixtures/libjxl_e4_byte_goldens.tsv`. JPEG cases compare
+the codestream only.
+
 `Reference/regenerate-fixtures.sh` reruns every `Reference/make_*.sh` in place
 and fails if any committed fixture or provenance row changes. A new generator
 joins it by running with no arguments; the script's `exceptions` list covers
