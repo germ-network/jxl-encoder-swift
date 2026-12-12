@@ -16,4 +16,4 @@ Explicit `--allow_jpeg_reconstruction=0` together with `-x strip=exif -x strip=x
 
 The pixel path has no original JPEG bytes and does not take this JPEG-container branch. This proof therefore makes no container claim about pixel-only input. For the selected JPEG path, `Encoder.recompressJPEG` returns libjxl's container: the `jbrd` reconstruction box, Exif and XMP in `brob` boxes (an empty XMP payload writes none, as libjxl), and `jxll` when level 10 is required. JR-03 and JR-04 are met by it and verified by djxl rebuilding each accepted fixture byte for byte. The public `encodeJPEG` and the pixel path still write a bare codestream.
 
-ICC and orientation decoded meaning remain required. There is no blanket metadata waiver or programme feature exclusion here. No source/spec conflict was identified in this review; this note does not claim broad JPEG XL standard conformance.
+ICC and orientation decoded meaning remain required. There is no blanket metadata waiver or programme feature exclusion here. No source/spec conflict was identified in this review; this note does not claim broad ISO/IEC 18181 conformance.
