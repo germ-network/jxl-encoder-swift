@@ -174,3 +174,17 @@ Recorded as rule 7 of [`decision-inventory.md`](decision-inventory.md): a
 kind (`Scope gap`, `API boundary`, `Target pin`) is named only for an
 accepted divergence that changes acceptance or output; a row whose accepted
 output difference an existing D-x covers cites that D-x and names no kind.
+
+## D-80: The block-context cluster sort keeps Swift's tie order
+
+`FindBestBlockEntropyModel` merges its lowest-count clusters after a
+`std::sort` by count (`enc_heuristics.cc:169-171`), and the C++ standard
+leaves the order of equal counts unspecified, so libjxl's context map depends
+on its standard library. AC-07 sorts with Swift's `Array.sort` and does not
+reproduce libc++'s order: when counts tie, the map can differ (the tie
+witness records 51 differing entries). The codestream stays valid, since the
+standard leaves this encoder choice open, and reproducing one library's
+unstable-sort internals would add an algorithm libjxl itself does not
+specify. The difference is accepted. No rule 7 kind applies (the order
+matches no libjxl build, so it is not a `Target pin`), and the row, being
+`adapted`/`diffed`, has owner `-`.

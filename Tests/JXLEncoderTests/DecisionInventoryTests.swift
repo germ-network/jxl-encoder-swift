@@ -207,12 +207,17 @@ struct DecisionInventoryTests {
 			["upstream_function": "lib/jxl/enc_ans.h"],
 			["upstream_function": "src/enc_ans.h:PutSymbol"],
 			["upstream_function": "lib/jxl/enc_ans.cc:915-987"],
+			["notes": "kept in order (ANSCoder.swift:12)"],
+			["notes": "see Tests/JXLEncoderTests/ANSCoderTests.swift:3-9"],
 			Self.merged(
 				Self.original, ["evidence": "Sources/JXLEncoder/ANSCoder.swift:12"]),
 		]
 		for overrides in cases {
 			#expect(Self.rules(overrides).contains(.provenance), "\(overrides)")
 		}
+		let symbolNotes =
+			"enc_ans.cc:12, kept by ANSCoder.encode in ANSCoder.swift: see AN-02"
+		#expect(Self.check([Self.row(["notes": symbolNotes])]).isEmpty)
 		for evidence in [
 			"tools/cjxl_main.cc:900",
 			"lib/jxl/enc_ans.cc:84-165 Sources/JXLEncoder/XYB.swift Tests/JXLEncoderTests/XYBTests.swift:3-5",
