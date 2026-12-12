@@ -18,6 +18,17 @@ struct DecisionInventoryTests {
 		struct ANSCoder { func encode() {} }
 		enum PixelBlockEntropyModel { static func compute() {} }
 		"""
+	static let testFile = "Tests/JXLEncoderTests/XYBTests.swift"
+	/// Line 3 starts a test; lines 4 and 5 are its body.
+	static let testStubSource = """
+		import Testing
+		struct XYBTests {
+			@Test func matches() {
+				let x = 1
+				#expect(x == 1)
+			}
+		}
+		"""
 
 	/// A valid, settled `faithful`/`diffed` row; tests override single fields.
 	static func row(_ overrides: [String: String] = [:]) -> String {
@@ -47,7 +58,9 @@ struct DecisionInventoryTests {
 	static func check(
 		_ lines: [String], exempt: [String] = [], header: String = header,
 		exemptHeader: String = exemptHeader,
-		source: (String) -> String? = { existing.contains($0) ? stubSource : nil }
+		source: (String) -> String? = {
+			$0 == testFile ? testStubSource : existing.contains($0) ? stubSource : nil
+		}
 	) -> [DecisionInventory.Violation] {
 		let inventory = DecisionInventory(
 			inventoryTSV: ([header] + lines).joined(separator: "\n") + "\n",
@@ -193,6 +206,7 @@ struct DecisionInventoryTests {
 			["upstream_function": "PutSymbol"],
 			["upstream_function": "lib/jxl/enc_ans.h"],
 			["upstream_function": "src/enc_ans.h:PutSymbol"],
+			["upstream_function": "lib/jxl/enc_ans.cc:915-987"],
 			Self.merged(
 				Self.original, ["evidence": "Sources/JXLEncoder/ANSCoder.swift:12"]),
 		]
@@ -201,7 +215,7 @@ struct DecisionInventoryTests {
 		}
 		for evidence in [
 			"tools/cjxl_main.cc:900",
-			"lib/jxl/enc_ans.cc:84-165 Sources/JXLEncoder/XYB.swift Tests/JXLEncoderTests/XYBTests.swift:3-9",
+			"lib/jxl/enc_ans.cc:84-165 Sources/JXLEncoder/XYB.swift Tests/JXLEncoderTests/XYBTests.swift:3-5",
 		] {
 			let fields = [
 				"upstream_function": "tools/cjxl_main.cc:ProcessFlags",
@@ -306,6 +320,34 @@ struct DecisionInventoryTests {
 		}
 		let list = Self.merged(deviation, ["replacement": "GER-3389,GER-3617"])
 		#expect(Self.check([Self.row(list)]).isEmpty)
+	}
+
+	@Test("Tests/ evidence names an existing file, and a range lands on a test or declaration")
+	func rejectsUnresolvedTestCitations() {
+		for cite in [
+			"Tests/JXLEncoderTests/Gone.swift", "Tests/JXLEncoderTests/Gone.swift:1",
+			"\(Self.testFile):4-5", "\(Self.testFile):6-9", "\(Self.testFile):0-3",
+			"\(Self.testFile):5-3", "\(Self.testFile):x",
+		] {
+			let evidence = "lib/jxl/enc_ans.h:40 \(cite)"
+			#expect(Self.rules(["evidence": evidence]) == [.testCitation], "\(cite)")
+		}
+		for cite in [
+			Self.testFile, "\(Self.testFile):3", "\(Self.testFile):2-4",
+			"\(Self.testFile):1-7",
+		] {
+			let evidence = "lib/jxl/enc_ans.h:40 \(cite)"
+			#expect(Self.check([Self.row(["evidence": evidence])]).isEmpty, "\(cite)")
+		}
+		for line in [
+			"\t@Test(\"name\")", "\tprivate static func f()", "init(x: Int) {",
+			"\tstatic let table = [", "@MainActor struct S {", "extension T {",
+		] {
+			#expect(DecisionInventory.isTestDeclarationLine(line[...]), "\(line)")
+		}
+		for line in ["\t\tlet x = 1", "\tvar y = 2", "\t#expect(f())", "", "// func"] {
+			#expect(!DecisionInventory.isTestDeclarationLine(line[...]), "\(line)")
+		}
 	}
 
 	@Test("swift_file and Sources/ evidence paths are existing .swift files under Sources/")
@@ -413,6 +455,30 @@ struct DecisionInventoryTests {
 		#expect(
 			violations.isEmpty,
 			"\(violations.map(\.description).joined(separator: "\n"))")
+	}
+
+	@Test("decision ids are found as whole words and read from headings")
+	func findsDecisionIds() {
+		let cited = DecisionInventory.citedDecisions(
+			in: "D-2; (D-62 R-5) DG-10 AD-7 D-x D-13a D-43")
+		#expect(cited == ["D-2", "D-62", "D-43"])
+		let recorded = DecisionInventory.recordedDecisions(
+			in: "# Title\n\n## D-2: one\ntext D-9\n## D-62: two\n### D-5: no\n")
+		#expect(recorded == ["D-2", "D-62"])
+	}
+
+	@Test(
+		"every decision the inventory cites is recorded in Reference/decisions.md",
+		.enabled(if: PackageCheckout.isAvailable))
+	func citedDecisionsAreRecorded() throws {
+		let cited = DecisionInventory.citedDecisions(
+			in: try PackageCheckout.read("Reference/decision-inventory.tsv"))
+		let recorded = DecisionInventory.recordedDecisions(
+			in: try PackageCheckout.read("Reference/decisions.md"))
+		#expect(!cited.isEmpty)
+		#expect(
+			cited.subtracting(recorded).isEmpty,
+			"\(cited.subtracting(recorded).sorted())")
 	}
 
 	@Test(
