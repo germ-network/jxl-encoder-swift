@@ -75,7 +75,7 @@ struct DecisionInventory {
 		/// 5: `swift_symbol` or `decision` is `-`; `upstream_function` isn't
 		/// `(lib|tools)/<path>:<Function>`; `evidence` lacks a `lib/…:<line>` or
 		/// `tools/…:<line>` on a row with an upstream, is `-` on one, or cites a
-		/// Swift source by line.
+		/// Swift source by line; `notes` cite a `.swift` file by line.
 		case provenance
 		/// 6: `adapted` row whose `notes` lacks its boundary/specification rationale.
 		case adaptationRationale
@@ -412,6 +412,16 @@ struct DecisionInventory {
 			}
 	}
 
+	/// Whether `text` holds `<file>.swift:<digit>`.
+	static func citesSwiftLine(_ text: String) -> Bool {
+		var rest = text[...]
+		while let range = rest.range(of: ".swift:") {
+			if rest[range.upperBound...].first?.isNumber == true { return true }
+			rest = rest[range.upperBound...]
+		}
+		return false
+	}
+
 	/// Whether `token` is `lib/<path>:<line spec>` or `tools/<path>:<line spec>`.
 	private static func isUpstreamLocation(_ token: String) -> Bool {
 		guard token.hasPrefix("lib/") || token.hasPrefix("tools/"),
@@ -438,6 +448,9 @@ struct DecisionInventory {
 		}
 		for token in tokens where token.hasPrefix("Sources/") && token.contains(":") {
 			add(.provenance, row, "\(token): cite Swift by swift_symbol, not by line")
+		}
+		if Self.citesSwiftLine(row.notes) {
+			add(.provenance, row, "notes cite a .swift file by line; cite the symbol")
 		}
 		if hasUpstream {
 			let parts = row.upstreamFunction.split(
