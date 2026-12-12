@@ -1,5 +1,59 @@
 # @germ-network/jxl-encoder-swift
 
+## 0.6.0
+
+### Minor Changes
+
+- [#92](https://github.com/germ-network/jxl-encoder-swift/pull/92) [`666a9c2`](https://github.com/germ-network/jxl-encoder-swift/commit/666a9c29c3fa6544fada2f65c968c3b3ab2fd879) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Recompress rotated JPEGs losslessly and declare their Exif orientation in the codestream header, matching `cjxl`:
+
+  - Remove `JXLEncoderApple.hasIdentityOrientation(_:)` and its orientation gate: `JXLEncoderApple.encode(data:)` (including `encodeConcurrently` and the `ParallelRunner` overload) now recompresses full-size JPEGs regardless of Exif orientation, so rotated full-size JPEGs, like upright ones, skip the ImageIO decode and are not bounded by `maxSourceBytes` (see `ignoresDecodeBudget`).
+  - Code the source's first-Exif orientation (`1...8`, defaulting to `1`) in the image header from `Encoder.encodeJPEG(_:)` and `Encoder.recompressJPEG(_:maxCoefficientBytes:)`.
+  - Update `JPEGParser.exifOrientation(_:)` to follow libjxl's `InterpretExif` rules on the first pre-scan Exif APP1 segment without falling through to later APP1 segments.
+  - Matching `cjxl`, a source whose orientation only ImageIO recognises (a second Exif APP1, a `LONG` or out-of-range value, or XMP-only `tiff:Orientation`) recompresses as orientation `1` and can display differently from the source in ImageIO.
+
+- [#98](https://github.com/germ-network/jxl-encoder-swift/pull/98) [`e218033`](https://github.com/germ-network/jxl-encoder-swift/commit/e218033927793fe562941a2479e9c12026f92f2a) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove `JPEGParseError.losslessNotSupported`, `.differentialNotSupported`, `.arithmeticCodingNotSupported` and `.unsupportedFrameType(marker:)`. Like libjxl's reader, `JPEGParser` now treats the C3, C5–CF, DE and DF marker codes as inter-marker data, so `FF C8`, `FF DE` or `FF C5` bytes between segments no longer block recompression. A lossless, differential or arithmetic JPEG now throws `.missingFrameHeader`, and cjxl refuses it too.
+
+- [#93](https://github.com/germ-network/jxl-encoder-swift/pull/93) [`17a0885`](https://github.com/germ-network/jxl-encoder-swift/commit/17a08856eb5395374ec91d543d6adcb050aa0ce7) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Write libjxl's level 10 container for images past the level 5 limits, matching `cjxl` for pixel input and for JPEGs without Exif, XMP or JUMBF:
+
+  - `Encoder.encode(_:distance:)`, `encodeConcurrently(_:distance:)`, `encode(_:distance:runner:)` and `encodeJPEG(_:)` return the signature, `ftyp`, `jxll` (10) and one `jxlc` box holding the codestream when a side exceeds 2^18, the area exceeds 2^28 pixels or (for `encodeJPEG`) the ICC profile exceeds 4 MiB. Smaller images are still the bare codestream. `encodeJPEG` still writes no `jbrd` or metadata boxes; use `recompressJPEG` for those.
+  - Box headers use the 16-byte large form where libjxl does, so a large frame box no longer traps.
+
+- [#107](https://github.com/germ-network/jxl-encoder-swift/pull/107) [`0db0133`](https://github.com/germ-network/jxl-encoder-swift/commit/0db01332382e404a52f8baa8feb278fea1dbea60) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Narrow the remaining encoder-only types from `public` to `internal`: `Geometry`, `Rect`, `ImageDim`, `PlaneBuffer`, `PaddedStripe`, `ChannelPlanes`, `DistanceParams`, `ACTokenizer` and `ACContext`. Pass the distance straight to `Encoder` to encode; encoder output bytes are unchanged.
+
+- [#104](https://github.com/germ-network/jxl-encoder-swift/pull/104) [`7dcf3d3`](https://github.com/germ-network/jxl-encoder-swift/commit/7dcf3d334fc7711acd3ed19322c44de40e31f8ce) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Narrow the encoder's low-level building blocks from `public` to `internal`: `BitWriter`, `EntropyCode`, `PrefixCode`, `ANSEncSymbolInfo`, `Token`, `UintCoder`, `packSigned(_:)`, `ImageHeader`, `SampleFormat`, `ChromaSubsampling`, `DCGroupEncoder`, `DCGroupData`, `ACGroupEncoder` and `JPEGBlockContextMap`, and the `JPEGTranscode.subsampling` property. Remove `BitWriter.write(token:code:)`. Use `Encoder` and `JPEGTranscode` to encode; encoder output bytes are unchanged.
+
+- [#90](https://github.com/germ-network/jxl-encoder-swift/pull/90) [`6758690`](https://github.com/germ-network/jxl-encoder-swift/commit/6758690e0208647a43d235781bdfe5ccb4145f85) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the public `ACContext.numAcStrategyCodes`, which nothing read. Encoder output bytes are unchanged.
+
+- [#99](https://github.com/germ-network/jxl-encoder-swift/pull/99) [`dddab3a`](https://github.com/germ-network/jxl-encoder-swift/commit/dddab3a582eb12acdad95ffaacc986c17115f3e7) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - - Remove `DistanceParams.scaleDC`, which nothing read.
+
+  - Add `EncoderError.incompleteParallelRun`: `Encoder.encode(_:distance:runner:)` now throws it when a `ParallelRunner` returns with work left undone, instead of trapping or writing a short frame. This breaks exhaustive `switch` statements over `EncoderError`.
+
+- [#79](https://github.com/germ-network/jxl-encoder-swift/pull/79) [`bef29a4`](https://github.com/germ-network/jxl-encoder-swift/commit/bef29a46e05488444bbca0db0d589a1a92eb6ea4) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the static entropy code tables (`StaticEntropyCodes`, `EntropyCode.staticDC`, and `EntropyCode.staticAC`), narrow `SectionWriter` and `ACTokenizer.writeBlockAdaptive` from `public` to `internal`, and remove the `ansInfoTables:` parameter from the public `EntropyCode.init(contextMap:prefixCodes:originalContextMap:)` initializer. Encoder output bytes are unchanged.
+
+- [#84](https://github.com/germ-network/jxl-encoder-swift/pull/84) [`6a43c2d`](https://github.com/germ-network/jxl-encoder-swift/commit/6a43c2db5062b0f92b44f52f514cd80389303962) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the public `PlaneBuffer.copyAndPad(source:sourceWidth:channels:rect:)`, narrow `TransferFunction` from `public` to `internal`, and remove the `transferFunction:` parameter from the public `Encoder.encode(_:distance:)`, `Encoder.encodeConcurrently`, the runner overload of `Encoder.encode` and `ImageHeader.write(width:height:xybEncoded:sampleFormat:to:)`. The encoder always signals sRGB; callers passing `transferFunction:` must drop the argument. Encoder output bytes for the default call are unchanged.
+
+- [#103](https://github.com/germ-network/jxl-encoder-swift/pull/103) [`f70e4d0`](https://github.com/germ-network/jxl-encoder-swift/commit/f70e4d02e5d7ed587bce795278d098c33a96c652) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Remove the public `ACContext.numBlockCategories`, `ACContext.totalCount` and `ACContext.zeroDensityLimit`, and make `numCategories:` a required argument of `ACContext.zeroDensityContextsOffset(blockContext:numCategories:)` and `ACContext.nonZeroContext(nonZeros:blockContext:numCategories:)`; callers that omitted it must pass it. Encoder output bytes are unchanged.
+
+### Patch Changes
+
+- [#76](https://github.com/germ-network/jxl-encoder-swift/pull/76) [`ea5f49c`](https://github.com/germ-network/jxl-encoder-swift/commit/ea5f49c4bfccd67e2a669173c7c42b824d7a19a5) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - JPEG recompression carries an embedded ICC profile whenever libjxl's encoder accepts it: v2 to v4 matrix/TRC profiles with parametric or sampled curves, Gray profiles, cicp profiles and profiles with A2B lookup tables (mft1, mft2, mAB), on any component count. The header colour space follows the profile. A profile libjxl detects as PQ or HLG, from a cicp tag it applies or from the profile's tone curves, still falls back to pixel encoding, as does a profile with a malformed lookup-table tag or primaries libjxl cannot store.
+
+- [#101](https://github.com/germ-network/jxl-encoder-swift/pull/101) [`dae56f8`](https://github.com/germ-network/jxl-encoder-swift/commit/dae56f84e3cb5ef5716c57e19509ec0b2158bc1d) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - JPEG recompression declines an ICC profile whose white point or a primary rounds to zero millionths, as libjxl does when it stores the colour encoding. Such a JPEG now falls back to pixel encoding.
+
+- [#98](https://github.com/germ-network/jxl-encoder-swift/pull/98) [`e218033`](https://github.com/germ-network/jxl-encoder-swift/commit/e218033927793fe562941a2479e9c12026f92f2a) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Three JPEG recompression changes:
+
+  - A bare XMP APP1 before a real one no longer drops the `xml` box: the box holds the first XMP payload, as cjxl writes it.
+  - `JXLEncoderApple.encode(data:)`, `encodeConcurrently(data:)` and the `ParallelRunner` overload now recompress a JPEG when `maxPixelSize` would leave it at full size (a non-positive cap, or one at least the long edge). The output is the same as with no cap.
+  - An A2B-only ICC profile with a PQ or HLG `cicp` that libjxl's `ApplyCICP` does not apply now recompresses. A PQ or HLG `cicp` that it applies, or one on a profile with a to-XYZ matrix (colorants, or a Gray `kTRC`), still falls back to pixel encoding, as libjxl detects it as HDR.
+
+- [#101](https://github.com/germ-network/jxl-encoder-swift/pull/101) [`dae56f8`](https://github.com/germ-network/jxl-encoder-swift/commit/dae56f84e3cb5ef5716c57e19509ec0b2158bc1d) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - JPEG recompression learns a modular tree for the quantization table and codes the table with the frame's global tree and entropy code, as libjxl does at effort 4, instead of as a standalone stream. Output bytes of `Encoder.encodeJPEG` and `Encoder.recompressJPEG` change; the public API is unchanged.
+
+- [#95](https://github.com/germ-network/jxl-encoder-swift/pull/95) [`6a48731`](https://github.com/germ-network/jxl-encoder-swift/commit/6a4873164f5f25282620fa1c098fdce7bea9916b) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Fix JPEG recompression of JPEGs whose luma is the subsampled component (for example `cjpeg -sample 1x1,2x2,2x2`). At positions where luma codes no block, chroma AC contexts now take the DC bucket from luma at its own subsampled position, as libjxl does, instead of from DC 0. Such images with three or more DC buckets previously produced codestreams that decoders rejected.
+
+- [#78](https://github.com/germ-network/jxl-encoder-swift/pull/78) [`79d42ac`](https://github.com/germ-network/jxl-encoder-swift/commit/79d42ac6a6c11600ac40a7cefcc883cc33b7d6a0) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - One-shot (non-streaming) frames now code AC with `log_alpha_size` 7, matching libjxl at effort 4. Output bytes of `Encoder.encode` and JPEG recompression change; the public API is unchanged.
+
+- [#100](https://github.com/germ-network/jxl-encoder-swift/pull/100) [`133f46f`](https://github.com/germ-network/jxl-encoder-swift/commit/133f46fc087c7b8fbf36794f37a70c446b50ec4b) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Pixel-path codestreams match libjxl's byte for byte at more distances, including distances of 10 and above. The encoder now computes the CfL DC correction, the resampling downsampler's kernel sum and two quantizer roundings with a single fused multiply-add, as libjxl's arm64 build does; the ICC-profile LZ77 cost estimate and the JPEG tree learner's cost threshold follow the same rule. Output bytes change for some pixel encodes at both low and high distances.
+
 ## 0.5.0
 
 ### Minor Changes
