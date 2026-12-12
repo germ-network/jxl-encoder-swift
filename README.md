@@ -4,8 +4,9 @@
 [![Linux](https://github.com/germ-network/jxl-encoder-swift/actions/workflows/ci-linux.yml/badge.svg)](https://github.com/germ-network/jxl-encoder-swift/actions/workflows/ci-linux.yml)
 [![Android](https://github.com/germ-network/jxl-encoder-swift/actions/workflows/ci-android.yml/badge.svg)](https://github.com/germ-network/jxl-encoder-swift/actions/workflows/ci-android.yml)
 
-A narrow JPEG XL **encoder** in pure Swift, with no `Unsafe*` constructs and no
-C or C++ dependencies.
+A narrow JPEG XL **encoder** in pure Swift, with no C or C++ dependencies. The
+encoder core uses no `Unsafe*` pointer APIs; the Apple shim reads one
+CoreGraphics bitmap through `bindMemory`.
 
 Apple platforms decode JPEG XL natively (iOS 17+, macOS 14+) but ship no
 encoder — `public.jpeg-xl` is absent from `CGImageDestinationCopyTypeIdentifiers()`
@@ -23,8 +24,11 @@ sizes.
 | Target | Contents |
 |---|---|
 | `JXLEncoder` | Portable encoder core. No Foundation or platform frameworks: it imports only swift-numerics' `RealModule` (for `pow`, `exp` and `log2`) and the toolchain's `Synchronization`. Linux and Android CI build and test the core and Dispatch adapter. |
-| `JXLEncoderDispatch` | Optional synchronous worker scheduler backed by Dispatch. |
-| `JXLEncoderApple` | Platform shim. The only target that touches Foundation / CoreGraphics / ImageIO: decodes arbitrary input, handles thumbnails and alpha policy, returns `Data`. |
+| `JXLEncoderDispatch` | Optional synchronous worker scheduler backed by Dispatch (imports Foundation). |
+| `JXLEncoderApple` | Platform shim. The only target that touches CoreGraphics / ImageIO: decodes arbitrary input, handles thumbnails and alpha policy, returns `Data`. |
+
+Linux CI fails if the core imports Foundation. The `jxlencode` and `jxlbench`
+executables also import it.
 
 ## Usage
 
@@ -68,12 +72,13 @@ alpha is composited onto `alphaPolicy`'s background, white by default.
 
 Encoding is memory-hungry and untrusted headers are cheap to write, so
 `encode(data:)` estimates what a source will cost and refuses to start past
-`maxSourceBytes` (640 MB by default). That admits about 14 MP: a 12 MP encode
-measured **503 MB**, and a full-size 48 MP photograph needs roughly 1.4 GB, so
-it needs an explicitly raised budget.
+`maxSourceBytes` (640 MiB by default). That admits about 14 MP: a 12 MP encode
+peaked at **503 MiB**, and a full-size 48 MP photograph at 1388 MiB, so it
+needs an explicitly raised budget. These peaks, and the 24 MiB below, are
+constants recorded in `BudgetEstimateTests`, not re-measured by the tests.
 
 `maxPixelSize` is the cheaper answer, because ImageIO reaches it by DCT-scaling
-*during* the decode rather than after: the same 48 MP source costs 24 MB at
+*during* the decode rather than after: the same 48 MP source costs 24 MiB at
 200 px. The budget is applied to that scaled size, so capping a large
 photograph is never refused for the source's sake.
 
@@ -166,6 +171,8 @@ Reference/build.sh
 ```
 
 This builds the reference encoder `cjxl` (Release, evaluated at `-e 4`), `djxl` (Release), and debug decoder `djxl-dbg` into `Reference/build/`.
+The parity gate below needs `jxl-harness` instead, built into
+`Reference/build/harness/` by `Reference/build-harness.sh`.
 
 The main gate is `CorpusParityTests`: Swift's output must be byte-identical to
 `jxl-harness encode` (libjxl's API at effort 4) for every corpus image and
@@ -214,7 +221,7 @@ says which fit.
   pixels instead.
 - **Resource control beyond a budget.** `maxPixelSize` caps the longest
   edge during decode, and a source whose estimated encode memory exceeds the
-  budget (640 MB by default) is refused. A source that reports no pixel
+  budget (640 MiB by default) is refused. A source that reports no pixel
   dimensions bypasses the check.
 - **Progressive JPEG recompression.** Progressive JPEGs take the pixel path.
 - **JPEGs past the coefficient budget.** `recompressJPEG` declines a JPEG whose

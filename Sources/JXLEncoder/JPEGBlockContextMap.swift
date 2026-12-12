@@ -3,14 +3,15 @@
 //  JXLEncoder
 //
 //  Shared result and wire mapping for adaptive block contexts. The JPEG
-//  transcode model below buckets each block by its own luma DC value against
-//  per-image thresholds. The optimized DCT8 pixel model is implemented in
+//  transcode model below buckets each block position by a luma DC value
+//  against per-image thresholds. The optimized DCT8 pixel model is implemented in
 //  PixelBlockEntropyModel and stores its qf thresholds in the same result.
 //  JPEG thresholds follow libjxl's `ComputeJPEGTranscodingData` (enc_frame.cc);
 //  the wire mapping follows `EncodeBlockCtxMap` (lib/jxl/enc_context_map.cc).
 //
 //  On the JPEG path, chroma carries no thresholds of its own — every channel's
-//  context at a block position reads the same full-resolution luma bucket.
+//  context at a full-resolution block position reads one bucket, taken from
+//  luma at luma's own subsampled position (`DequantDC`, compressed_dc.cc).
 //
 
 enum JPEGBlockContextMap {

@@ -153,7 +153,7 @@ root=Path(sys.argv[1]); output=Path(sys.argv[2])
 manifest={line.split('\t')[0]:line.split('\t') for line in (root/'Reference/provenance.tsv').read_text().splitlines() if not line.startswith('#')}
 fixtures=sorted(p for p in output.iterdir() if p.is_file())
 names={'bounded_quantized.sem','edge_fixed_quantized.sem','e4_bounded_quantized.sem','e4_edge_quantized.sem','e4_caller_witness.sem','coded_dimensions.sem','distance_params.sem','distance_filters.sem','dc_boundary.sem','dc_boundary.ppm','quant_bias.sem','srgb_transfer.sem'}
-for stem in ('flower_1024','pixel_lifecycle_2057x521'):
+for stem in ('flower_1024','pixel_lifecycle_2057x521','flower_cfl_dc_d2_48x24','flower_resampled_d10_48x48'):
  names.update({stem+'.ppm',stem+'.ac.bin',stem+'.dc.bin',stem+'.stages.sem'})
 expected={name:manifest['Tests/JXLEncoderTests/Fixtures/semantic/'+name][2] for name in names}
 assert {p.name for p in fixtures}==names

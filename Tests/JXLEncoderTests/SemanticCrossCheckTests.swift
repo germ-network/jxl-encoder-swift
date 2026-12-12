@@ -91,7 +91,10 @@ struct SemanticCrossCheckTests {
 		if ProcessInfo.processInfo.environment["JXL_CROSSCHECK_ELIGIBLE_INPUT"] != nil {
 			#expect(files.contains { $0.lastPathComponent == "swift_2057x257.jxl" })
 		}
-		#expect(files.filter { $0.lastPathComponent.hasSuffix(".swift.sem") }.count == 17)
+		#expect(
+			files.filter { $0.lastPathComponent.hasSuffix(".swift.sem") }.count
+				== SemanticCorpusEntry.all.count + JPEGSemanticCorpusEntry.all.count
+		)
 	}
 
 	@Test(
@@ -113,8 +116,6 @@ struct SemanticCrossCheckTests {
 				compared: Set($0.applicableCategories)
 			)
 		}
-		#expect(pixelEntries.count == 5)
-		#expect(jpegEntries.count == 12)
 		for entry in pixelEntries + jpegEntries {
 			let reference = try SemanticDump(
 				parsing: String(

@@ -46,7 +46,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 [skcms](https://github.com/google/skcms), as vendored by libjxl at
 `a7a9c787` (`third_party/skcms`, commit `96d9171c`). `ICCTransform.swift`,
 `ICCProfile.swift` and `ICCColorEncoding.swift` port its ICC parsing, transform
-and profile-comparison code. BSD-3-Clause:
+and profile-comparison code, and the test fixture
+`Reference/fixtures/Rec2020_PQ_cicp.icc` (with the profiles derived from it) is
+copied from its `profiles/misc/`. BSD-3-Clause:
 
 ```
 Copyright (c) 2018 Google Inc. All rights reserved.
@@ -88,6 +90,19 @@ A package dependency for `RealModule`, not vendored.
 Five test-fixture ICC profiles under `Reference/fixtures/` come from
 [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles),
 CC0 1.0. See [`Reference/fixtures/README.md`](Reference/fixtures/README.md).
+
+## libjxl testdata
+
+The `flower` test fixtures are adapted from `jxl/flower/flower.pnm` in
+[libjxl/testdata](https://github.com/libjxl/testdata) (commit `73695d30`,
+libjxl's `testdata` submodule at `a7a9c787`), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: cropped
+(`Reference/crop_ppm.py`), and some crops re-encoded as JPEG with libjpeg-turbo
+`cjpeg`. The adapted images are `flower_*.ppm` and `jpeg_flower_*.jpg` under
+`Tests/JXLEncoderTests/Fixtures/semantic/` and
+`Tests/JXLEncoderTests/Fixtures/entropy/tree_jpeg_flower_1024.jpg`; the other
+`*flower*` fixtures are reference data computed from them.
+[`Reference/provenance.tsv`](Reference/provenance.tsv) records each derivation.
 
 ## Trademarks and endorsement
 

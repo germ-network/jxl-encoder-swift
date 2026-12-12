@@ -88,6 +88,9 @@ struct DecisionInventory {
 		case swiftFile
 		/// 8: `swift_symbol` is not declared in `swift_file`.
 		case swiftSymbol
+		/// 8: a `Tests/` path in `evidence` doesn't exist, or its line range runs
+		/// past the file or holds no test or declaration.
+		case testCitation
 		/// 9: file both has rows and is listed as exempt.
 		case coveredAndExempt
 	}
@@ -355,6 +358,11 @@ struct DecisionInventory {
 					add(.swiftFile, row, $0)
 				}
 			}
+			for token in Self.evidenceTokens(row) where token.hasPrefix("Tests/") {
+				if let problem = Self.testCitationProblem(token, source: source) {
+					add(.testCitation, row, problem)
+				}
+			}
 		}
 
 		var seenExempt = Set<String>()
@@ -435,7 +443,11 @@ struct DecisionInventory {
 			let parts = row.upstreamFunction.split(
 				separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
 			let wellFormed =
-				parts.count == 2 && !parts[1].isEmpty
+				parts.count == 2
+				&& parts[1].unicodeScalars.first.map {
+					$0 == "_" || ("a"..."z").contains($0)
+						|| ("A"..."Z").contains($0)
+				} == true
 				&& (parts[0].hasPrefix("lib/") || parts[0].hasPrefix("tools/"))
 				&& !parts[0].hasSuffix("/")
 			if !wellFormed {
@@ -444,6 +456,59 @@ struct DecisionInventory {
 					"upstream_function must be (lib|tools)/<path>:<Function>")
 			}
 		}
+	}
+
+	/// Why a `Tests/<file>` or `Tests/<file>:<line spec>` citation doesn't
+	/// resolve, or nil when it does: the file exists and the range lies inside
+	/// it and holds at least one line that starts a test or declaration.
+	static func testCitationProblem(_ token: String, source: (String) -> String?)
+		-> String?
+	{
+		let parts = token.split(
+			separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+		let file = String(parts[0])
+		guard let text = source(file) else { return "\(file) does not exist" }
+		guard parts.count == 2 else { return nil }
+		guard isLineSpec(parts[1]) else { return "\(token): malformed line range" }
+		let bounds = parts[1].split(separator: "-").compactMap { Int($0) }
+		let first = bounds[0]
+		let last = bounds.last!
+		let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+		guard 1 <= first, first <= last, last <= lines.count else {
+			return "\(token): range is outside the file's \(lines.count) lines"
+		}
+		guard lines[(first - 1)..<last].contains(where: isTestDeclarationLine) else {
+			return "\(token): range holds no test or declaration"
+		}
+		return nil
+	}
+
+	static let testDeclarationKeywords: Set<Substring> = [
+		"func", "init", "struct", "enum", "class", "actor", "extension", "protocol",
+		"typealias",
+	]
+	static let declarationModifiers: Set<Substring> = [
+		"private", "fileprivate", "internal", "public", "static", "final", "mutating",
+		"nonisolated", "override",
+	]
+
+	/// Whether `line` starts a `@Test`/`@Suite`, a function, initializer or
+	/// type, or a `static let`/`static var`. Local `let`/`var` don't count.
+	static func isTestDeclarationLine(_ line: Substring) -> Bool {
+		let trimmed = line.drop { $0 == " " || $0 == "\t" }
+		if trimmed.hasPrefix("@Test") || trimmed.hasPrefix("@Suite") { return true }
+		var isStatic = false
+		for word in trimmed.split(separator: " ") {
+			if word.hasPrefix("@") { continue }
+			let name = word.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+			if declarationModifiers.contains(name) {
+				isStatic = isStatic || name == "static"
+				continue
+			}
+			return testDeclarationKeywords.contains(name)
+				|| (isStatic && (name == "let" || name == "var"))
+		}
+		return false
 	}
 
 	/// Reports a `file` that isn't an existing `.swift` file under `Sources/`;
@@ -551,6 +616,38 @@ struct DecisionInventory {
 			}
 		}
 		return result
+	}
+
+	/// The decision ids (`D-<n>`) `text` cites, ignoring ones inside a longer
+	/// word such as a row id.
+	static func citedDecisions(in text: String) -> Set<String> {
+		var found = Set<String>()
+		let scalars = Array(text.unicodeScalars)
+		var index = 0
+		while index + 2 < scalars.count {
+			defer { index += 1 }
+			guard scalars[index] == "D", scalars[index + 1] == "-",
+				index == 0 || !isIdentifierScalar(scalars[index - 1])
+			else { continue }
+			let digits = scalars[(index + 2)...].prefix { ("0"..."9").contains($0) }
+			let end = index + 2 + digits.count
+			guard !digits.isEmpty,
+				end == scalars.count || !isIdentifierScalar(scalars[end])
+			else { continue }
+			found.insert("D-" + String(String.UnicodeScalarView(digits)))
+		}
+		return found
+	}
+
+	/// The decision ids `Reference/decisions.md` records, one `## D-<n>:` heading each.
+	static func recordedDecisions(in markdown: String) -> Set<String> {
+		Set(
+			markdown.split(separator: "\n").compactMap { line in
+				guard line.hasPrefix("## D-"), let colon = line.firstIndex(of: ":")
+				else { return nil }
+				return String(
+					line[line.index(line.startIndex, offsetBy: 3)..<colon])
+			})
 	}
 
 	/// The files among `sourceFiles` that have neither a row nor an exemption.
