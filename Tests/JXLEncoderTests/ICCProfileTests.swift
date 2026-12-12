@@ -663,7 +663,7 @@ struct ICCProfileTests {
 		}
 	}
 
-	/// skcms_Transform still evaluates a cicp PQ/HLG curve in place of the TRCs (skcms.cc:2608-2616, 2852-2858), for primaries and, through DetectTransferFunction (jxl_cms.cc:1054; skcms.cc:1741-1781), for Gray too. So every transfer 16 or 18 is HDR. Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
+	/// When ApplyCICP declines the cicp (matrix_coefficients ≠ 0, full_range ≠ 1, or unknown primaries; jxl_cms.cc:961-967), skcms_Transform still evaluates its PQ/HLG curve in place of the TRCs for any profile with `has_toXYZD50` (skcms.cc:2608-2616, 2852-2858), for primaries and, through DetectTransferFunction (jxl_cms.cc:1054; skcms.cc:1741-1781), for Gray too. So transfer 16 or 18 is HDR here; A2B-only profiles differ (next test). Covers an RGB matrix and a Gray kTRC profile, each otherwise usable.
 	@Test("a PQ or HLG cicp that ApplyCICP declines is rejected as HDR")
 	func declinedHDRCICPRejected() {
 		let declined = [

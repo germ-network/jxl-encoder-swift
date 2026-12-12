@@ -52,10 +52,6 @@ formatter and linter:
 swift format . -ri && swift format lint . -r
 ```
 
-## Static Analyzer
-We also use the [periphery static analyzer](https://github.com/peripheryapp/periphery) and have a configured `periphery.yml`
-
-
 ## Changesets
 We use [Changesets](https://github.com/changesets/changesets) to document changes and releases.
 Please [generate a changeset](https://github.com/changesets/changesets/blob/main/docs/adding-a-changeset.md) for your pull requests.
